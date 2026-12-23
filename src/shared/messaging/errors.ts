@@ -4,6 +4,10 @@
  */
 import { z } from "zod";
 
+// Zod would try `new Function` to check faster. The CSP forbids that and reports each attempt. This
+// is the first module with schemas, so the setting applies to all of them.
+z.config({ jitless: true });
+
 /** Request errors of ux-spec §6.2, and E14 of RS-02. */
 export const ERROR_CODES = [
   "E1",
@@ -57,3 +61,12 @@ export type PolicyReason = (typeof POLICY_REASONS)[number];
 export type ProviderType = z.infer<typeof providerType>;
 export type SearchServiceId = z.infer<typeof searchServiceId>;
 export type AppError = z.infer<typeof appError>;
+
+/** Thrown by worker code to give the asking screen this error. Its message holds no other text. */
+export class AppFailure extends Error {
+  override readonly name = "AppFailure";
+
+  constructor(readonly error: AppError) {
+    super(`${error.code}: ${error.reason}`);
+  }
+}

@@ -206,7 +206,10 @@ describe("invalid token files", () => {
   });
 });
 
-describe("command", () => {
+/** Each `run` compiles every Tailwind class, which is slow under coverage on a busy machine. */
+const TOKEN_BUILD_LIMIT_MS = 30_000;
+
+describe("command", { timeout: TOKEN_BUILD_LIMIT_MS }, () => {
   let outDir: string;
   let errors: MockInstance<typeof console.error>;
   beforeEach(() => {
@@ -224,7 +227,7 @@ describe("command", () => {
   });
 
   it("fails the check and names a file that is stale or missing", async () => {
-    await run([], outDir);
+    writeFileSync(join(outDir, "tokens.extension.css"), extension);
     writeFileSync(join(outDir, "tokens.in-page.css"), `${inPage}\n`);
 
     expect(await run(["--check"], outDir)).toBe(1);

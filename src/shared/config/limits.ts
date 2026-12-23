@@ -1,5 +1,5 @@
 /**
- * Every fixed limit of architecture §7.2 (time) and §7.4 (size). `limits.test.ts` compares them
+ * Every fixed limit of architecture §6, §7.1, §7.2 (time) and §7.4 (size). `limits.test.ts` compares them
  * with the architecture document.
  */
 
@@ -39,3 +39,13 @@ export const LOCAL_CONTEXT_TOKENS = 8_192;
 export const ANSWER_RESERVE_TOKENS = 2_048;
 /** An estimate, not a count: tokens = UTF-8 bytes / 3. */
 export const BYTES_PER_TOKEN_ESTIMATE = 3;
+
+// Jobs, message rule 6 of architecture §7.1
+export const JOBS_PER_TAB_MAX_COUNT = 1;
+export const JOBS_TOTAL_MAX_COUNT = 2;
+export const PAGE_JOBS_PER_MINUTE_MAX_COUNT = 10;
+
+// What is kept, architecture §6
+export const WORKSPACES_MAX_COUNT = 20;
+export const DIAGNOSTICS_MAX_COUNT = 50;
+export const USAGE_RETENTION_DAYS = 90;

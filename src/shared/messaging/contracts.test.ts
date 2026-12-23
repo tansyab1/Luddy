@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   DRAFT_MAX_CHARS,
   PASTED_TEXT_MAX_CHARS,
@@ -611,4 +611,8 @@ describe("errors", () => {
   ])("rejects %j", (error) => {
     expect(appError.safeParse(error).success).toBe(false);
   });
+});
+
+it("checking a message never tries to run text as code, which Luddy's CSP would report", () => {
+  expect(z.config().jitless).toBe(true);
 });

@@ -6,7 +6,7 @@
 | Commit range | Not known yet: the conductor commits. Filled in with T-087 |
 | CI run | Not run. CI needs a push to GitHub by the project owner |
 
-This report grows with each task. So far it covers T-001 to T-015.
+This report grows with each task. So far it covers T-001 to T-020.
 
 ## 1. Task status
 No pull requests exist, so the PR column says "none". Every test file named here was run and seen to fail before the code was written.
@@ -29,6 +29,34 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-013 | NR-008, NR-013 | done | none | `pnpm exec vitest run tests/mock-provider` with a server that does not listen: `29 failed (29)` | Same command: `29 passed (29)` |
 | T-014 | R-008, NR-008, NR-013, NR-014 | done | none | Installer: `7 failed (7)`. Time limits: `9 failed (9)`. `playwright test --project=chromium` without host mapping and guard: `17 failed, 5 passed`, among them "Expected to fail, but passed" | Installer `7 passed (7)`, time limits `9 passed (9)`. `pnpm test:e2e`: `47 passed, 7 skipped`; `pnpm test:e2e:116`: `32 passed`. With the guard's `throw` removed, its three tests fail again |
 | T-015 | NR-002, NR-003, NR-004, NR-014 | done | none | `pnpm exec vitest run scripts/ci-workflow.test.ts` with an empty `nightly.yml`: `8 failed \| 9 passed (17)` | Same command: `17 passed (17)`. The three `--pass-with-no-tests` commands exit 0 here. CI itself: not run |
+| T-016 | R-016, R-017, R-019, R-025, NR-107, NR-126 | done | none | `pnpm exec vitest run src/shared/storage src/shared/config/limits.test.ts` with empty modules: `41 failed \| 16 passed (57)`, for example "expected null to be 'given'" | `vitest run src/shared/storage src/shared/config`: `87 passed (87)`. Survives a real worker restart in Chromium and Chrome 116 |
+| T-017 | R-019, R-022, NR-006, NR-116, NR-117 | done | none | `vitest run src/shared/storage/vault.test.ts` with an empty vault: `50 failed (50)` | `vitest run src/shared/storage`: `91 passed (91)`. `vault.ts`: 100% lines and branches. In both browsers `exportKey` fails with `InvalidAccessError` |
+| T-018 | R-033, NR-009, NR-119 | done | none | `vitest run src/shared/storage/session-store.test.ts` with an empty store: `28 failed \| 1 passed (29)`; the one that passed is a type test, for which `tsc` reported errors. Later one more, a damaged order list: `1 failed \| 29 passed (30)` | `vitest run src/shared/storage`: `121 passed (121)` |
+| T-019 | R-032, R-034, NR-101, NR-102, NR-103, NR-107 | done | none | `vitest run src/shared/messaging src/shared/lib src/features` with empty modules: `253 failed \| 509 passed (762)`. Chrome 116: `worker error: TypeError: URL.canParse is not a function` | `vitest run src/shared src/features`: `1093 passed (1093)`. `gate.ts`: 100% lines and branches. `playwright test security-core` in Chromium and Chrome 116: `14 passed` |
+| T-020 | NR-008, NR-109, NR-116, NR-121 | done | none | `vitest run src/shared/net` with empty modules: `91 failed (91)` | Same command: `91 passed (91)`. `src/shared/net`: 100% lines and branches. `playwright test security-core` in both browsers: `16 passed` |
+| Review fixes, T-016 to T-020 | NR-006, NR-008, NR-101, NR-107, NR-109, NR-116 | done, one decision open | none | `vitest run src/shared/net/streams.test.ts -t "tiny pieces"`: `2 failed \| 2 passed`, 104.7 s and 219.1 s of processor time. `vitest run` for address, gate and vault: `44 failed \| 308 passed (352)`. Details below | `vitest run src/shared/net`: `95 passed (95)`, the same two in under 1 s. Address, gate and vault: `353 passed (353)`. `playwright test security-core smoke` in Chromium 160 and Chrome 116: `60 passed` |
+
+**Fixes after the security review of T-016 to T-020**
+
+| Finding | Change | RED evidence | GREEN evidence |
+|---|---|---|---|
+| M1 slow streams | `readSse` adds to one list instead of copying it. `readNdjson` had the same fault with one long line in many chunks; it now keeps the parts and joins them once. `eventsource-parser` and `guarded-fetch.ts` were read: linear | 1 MB of `data:\n\n` in one chunk: 104.7 s. One line of 1 MB in 2-byte chunks: 219.1 s. The limit in the test is 15 s of processor time, not of clock time | 0.06 s and 0.45 s |
+| M2 sender | An extension sender needs `sender.origin` of Luddy, and its tab, if it has one, must show Luddy. A page sender needs the origin `https://www.linkedin.com`. A missing origin is refused | 15 forged senders in `gate.test.ts` were let through | All refused. The app page and the real side panel are accepted in both browsers |
+| M3 private pages | Any part of the path that is exactly `messaging` or `inbox` is private, also with `;` parameters. So is a path that is still encoded after one decoding | 12 paths, for example `/fr/messaging/`, `/%256Dessaging` | All private. `/messaging-tips` stays allowed |
+| L1 key in errors | `withSecret` passes on only `VaultError`, `NetworkFailure`, `AppFailure` and `StorageError`, and only if no field at any depth shows the key. Everything else becomes `work_failed` | 9 cases, for example a plain object, a custom field, `AggregateError.errors` | All replaced |
+| L2 error answers | The gate checks an error of a handler with `appError`. One outside the contract becomes `internal_error` | 5 cases, for example a sentence as `reason` | All `internal_error` |
+| L3 overlapping writes | All writes of the vault run one after the other. The change signal is sent outside the queue, so that it cannot block it | A deletion during a save left the key in `storage.session`; the older of two saves stayed there; a deleted voice profile came back | 5 tests, one of them for a failed write that does not stop the next. One more test, for two vaults on one database, keeps `vault.ts` at 100% |
+| L4 cookies | The test sets a cookie for `api.openai.com` and first shows that an ordinary request carries it | With `credentials: "include"` in `guarded-fetch.ts` the old test passed. The new one fails in both browsers: `Expected value: not "cookie"` | Passes in both with `omit` |
+| L5 key mode | Test only: the record decrypts with `stored` in the authenticated data and not with `session` | With `keyMode` taken out of `secretContext`: `1 failed \| 71 passed (72)` | Passes with the unchanged code |
+
+What Chrome fills in `sender`, read with a small test extension. Messages and ports gave the same fields, and both browsers did too:
+
+| Sender | `origin` | `url` | `frameId` | `tab.url` |
+|---|---|---|---|---|
+| Side panel | Luddy's own | `/sidepanel.html` | missing | no `tab` |
+| `app.html` in a tab | Luddy's own | `/app.html` | 0 | `/app.html` |
+| `app.html` as a frame of another own page | Luddy's own | `/app.html` | above 0 | the outer page |
+| Content script | the page's | the page's, not updated by `pushState` | 0, or above 0 in a frame | the current one |
 
 **Files**
 
@@ -50,23 +78,29 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-013 | `tests/mock-provider/{server,format}.ts`, `server.test.ts`, `formats/{openai,anthropic,gemini,compatible,ollama,tavily}.ts` |
 | T-014 | `playwright.config.ts`, `scripts/install-browsers.mjs` and test, `src/shared/config/{time-limits,test-limits-key}.ts` and test, `tests/e2e/{smoke,gallery,bundle.production}.spec.ts`, `tests/e2e/support/{certificate,fixtures,guard,hosts,time-limits}.ts`, `tests/fixtures/linkedin/server.ts` |
 | T-015 | `.github/workflows/{ci,nightly}.yml`, `scripts/ci-workflow.test.ts` |
+| T-016 | `src/shared/storage/{database,records,state-repository}.ts`, `state-repository.test.ts`, `src/shared/config/{limits,disclosure}.ts`, `limits.test.ts`, `tests/setup/indexed-db.ts` |
+| T-017 | `src/shared/storage/{vault,session-area}.ts`, `vault.test.ts`, `tests/setup/session-area.ts` |
+| T-018 | `src/shared/storage/session-store.ts` and test, `src/shared/lib/uuid.ts` and test |
+| T-019 | `src/entrypoints/background.ts`, `src/shared/messaging/{gate,client,broadcast,worker-events}.ts` and tests, `src/shared/messaging/{errors.ts,contracts.test.ts}`, `src/shared/lib/{logger,address}.ts` and tests, ten `src/features/*/worker.ts`, `src/features/panel/worker.test.ts`, `tests/e2e/security-core.spec.ts`, `tests/e2e/support/{worker-code,worker-code-entry}.ts` |
+| T-020 | `src/shared/net/{address-rules,guarded-fetch,network-failure,streams}.ts` and three tests |
+| Review fixes | `src/shared/net/streams.ts`, `src/shared/messaging/gate.ts`, `src/shared/lib/address.ts`, `src/shared/storage/vault.ts` and their tests, `tests/e2e/security-core.spec.ts` |
 
 ## 2. Checks actually run
-State after T-015, on the development machine, 2026-12-23.
+State after T-020, on the development machine, 2026-12-23. After the review fixes only these ran again: format, lint, typecheck, tokens, coverage (which runs all unit tests), `pnpm build:all`, and `playwright test security-core smoke` in both browsers. The other rows are from before the fixes.
 
 | Check | Command | Result | Output / log |
 |---|---|---|---|
 | Install | `pnpm install --frozen-lockfile` | pass | Exit 0. All ADR-0001 versions installed as pinned |
 | Format, lint, typecheck | `pnpm verify:quick` | pass | 0 errors, 0 warnings |
 | Tokens | `pnpm tokens:check` | pass | 194 pairs pass WCAG 2.2 AA |
-| Unit + integration | `pnpm test` | pass | 22 files, 890 passed, 0 failed |
-| Coverage | `pnpm test:coverage` | pass | Lines 95.37%, branches 94.92%, of the whole code base |
+| Unit + integration | `pnpm test` | pass | 36 files, 1439 passed, 0 failed, run with coverage |
+| Coverage | `pnpm test:coverage` | pass | Lines 96.78%, branches 96.69%, of the whole code base. `gate.ts`, `vault.ts` and `src/shared/net/**`: 100% and 100% |
 | Build and size | `pnpm size` | pass | All eight budgets kept. The scripts are still nearly empty, so this proves the check, not the product |
 | Manifest | `pnpm check:manifest` | pass | Both builds match the snapshot; 7 packaged files scanned |
 | Dependency audit | `pnpm audit:deps` | pass | No known vulnerabilities found; no advisory is ignored |
 | Secret scan | `pnpm secrets:scan` | pass | gitleaks 8.30.1: no leaks in the history or the folder |
-| E2E | `pnpm test:e2e` | pass | 47 passed, 7 skipped, 0 failed. The skipped ones need host rights, which the production build does not have without the user |
-| E2E, Chrome 116.0.5845.96 | `pnpm test:e2e:116` | pass | 32 passed |
+| E2E | `pnpm test:e2e` | pass | 55 passed, 7 skipped, 0 failed. The skipped ones need host rights, which the production build does not have without the user |
+| E2E, Chrome 116.0.5845.96 | `pnpm test:e2e:116` | pass | 40 passed |
 | Accessibility (axe) | `pnpm test:a11y` | pass | 9 passed. Gallery only, light and dark, 320 and 640 px, also with an open list and dialog. No product screen exists yet |
 | Everything | `pnpm verify` | pass | Exit 0. The first run failed: the secret scan reported 7 false alarms, see section 5 |
 | CI | `.github/workflows/ci.yml`, `nightly.yml` | not run | Needs a push to GitHub by the project owner |
@@ -75,6 +109,7 @@ State after T-015, on the development machine, 2026-12-23.
 | Requirement | Criteria met? | Evidence |
 |---|---|---|
 | R-008 | partial | AC-008c: `tests/lint/rules.test.ts`. The spies of AC-008a are watched after every end-to-end test; the real fixture pages come with T-055. AC-008b comes with a later task |
+| R-016, R-017, R-019, R-025, R-032 to R-034 | partial | Storage, vault, gate and change signal only: tests of T-016 to T-019. The screens and message handlers come with later tasks |
 | R-030 | partial | Build parts are validated, and left-out code is dropped: `src/shared/config/build-settings.test.ts`. A build without in-page mode has no trigger, card or font script (RS-21): `scripts/check-manifest.test.ts`. The screens come with later tasks |
 | R-014, R-023, R-027 | partial | Contract and texts only: `src/shared/messaging/contracts.test.ts`, `src/shared/i18n/en.test.ts` |
 
@@ -107,6 +142,7 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-010 files | `src/shared/styles/motion.css`, `cn.test.ts`, `classes.test.ts` added; `src/entrypoints/{app,sidepanel}/main.tsx` import the new CSS entry | Skeleton pulse for both surfaces; tests; pages need their style | not approved |
 | T-010 shadcn init | `init` does not know WXT and stopped. It was repeated in the copy with a stand-in `vite.config.ts`. It also added the packages `cn`, `shadcn` and Geist there; none was taken over | No pinned version may change | not approved |
 | T-002 test | The two type-aware lint tests have a limit of 30 s in place of 5 s | Loading the TypeScript program took 5.6 s under coverage and failed the run | not approved |
+| T-003 test | The three `command` tests in `scripts/build-tokens.test.ts` have a limit of 30 s in place of 5 s. One of them writes its starting files itself instead of building them | Every build compiles all Tailwind classes. Under coverage, with a load average of 55 to 71 on 32 cores, two of these tests passed 5 s and failed `pnpm verify` twice | not approved |
 | T-011 files | `common.ts` has three new texts: "(optional)", Show, Hide. `tests/gallery/parts.tsx` added | The components need them; two gallery files share the parts | not approved |
 | T-011 Select | While the list is open the rest of the page is `inert` | Radix hides it from screen readers but leaves it focusable: a serious axe finding | not approved |
 | T-014 spike | No fallback needed. The worker's `fetch` accepts the self-signed certificate in Chromium 160 and in Chrome 116. Names, IP addresses and other local ports that are not listed fail in both | Spike result | not approved |
@@ -115,6 +151,14 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-014 browser folder | Chrome 116 is in `node_modules/.cache/luddy/`, not in `.tools/`. The scanner's default rules skip that folder | The secret scan read Chrome's own files and took 4 public strings for keys. The other 3 false alarms were a type name, which was changed. The scanner's rules were not touched | not approved |
 | T-014 files | `gallery.spec.ts`, `bundle.production.spec.ts` and the time limit files added | `pnpm test:a11y` needs a first test; the limits decision needs code and proof | not approved |
 | T-015 action | The commit of `actions/upload-artifact` v7.0.2 comes from workflow files on this computer and was not compared with GitHub | A GitHub lookup was outside the network permission. Check it before the first push | not approved |
+| T-016 to T-020 files | Not in the task lists: `disclosure.ts`, `session-area.ts`, `uuid.ts`, `address.ts`, `network-failure.ts`, test helpers, `security-core.spec.ts` and its support files. `messaging/errors.ts` got `AppFailure` | Shared by several tasks, or needed for proof in a real browser | not approved |
+| T-017 session key | For a session-only key IndexedDB keeps a note with ID, origin and mode. It holds no part of the key and not its last four characters | The task says a session key leaves nothing in IndexedDB. The contract needs the state `gone` after Chrome was closed, and that needs a note | not approved |
+| T-018 last edit | "Oldest" workspace means the one that was not changed for the longest time | No document defines it | not approved |
+| T-019 paths | From LinkedIn the gate refuses private pages (any part of the path that is exactly `messaging` or `inbox`) and accepts every other path. Open decision, see section 6 | Architecture §7.1 rule 1 says "on a supported path", but no approved document lists them | not approved |
+| T-019 without consent | These messages work without consent: `state.get`, `worker.health`, `page.open-setup`, `consent.*`, `data.*`, `secret.delete`, `voice.delete` | The user must be able to set up, look and delete without agreeing. Architecture rule 3 names no exception | not approved |
+| T-019 Zod | `errors.ts` switches off Zod's code generation | Zod tries `new Function` at start-up. The CSP refuses that and reports a violation | not approved |
+| Review fix M3, too strict | `/posts/messaging`, `/company/inbox` and similar pages are private now. An earlier test said that `/posts/messaging` is not; it was changed | The review asks for any part of the path. Refusing too much is the safe side | not approved |
+| Review fix L1, errors | An unexpected error inside `withSecret` arrives as `work_failed` and no longer as itself. An earlier test said that it passes through; it was changed. Provider code must turn its failures into `NetworkFailure` or `AppFailure` | Only known kinds can be trusted not to hold the key | not approved |
 
 ## 6. Known issues & risks
 - **Dependency audit: settled by an override.** `htmlparser2@10>domutils` is set to 4.1.2 in `pnpm-workspace.yaml`, with the six advisory IDs. htmlparser2 10 asked for domutils 3, so this pair is not tested by its makers. It runs only at build time, through `wxt > linkedom`. Remove it when linkedom uses a fixed version.
@@ -122,5 +166,12 @@ Nobody has approved these. They are listed for the conductor and the project own
 - `en.ts` joins all texts. Code for LinkedIn's page must import its own area file, or a build without in-page mode would contain in-page wording (RS-21).
 - The storage rule allows only worker files to import `src/shared/storage`. Application code gets the vault or a repository passed in, and may import its types.
 - Tailwind's own colours, text sizes, radii, shadows and breakpoints are switched off. A class outside the design system, such as `bg-red-500` or `font-normal`, has no effect. In `src/shared/ui` a test reports it; in feature folders nothing does yet.
-- The guard sees worker errors only from the moment a test starts. After Chrome restarts the worker it listens again, but shortened time limits are gone.
+- The guard sees worker errors only from the moment a test starts. T-019 found that Playwright keeps the same worker object after a restart, so the guard does not listen again: errors of a restarted worker are not reported. Shortened time limits are gone too.
 - The mock of the OpenAI format is written from documentation. It has never been compared with the real service.
+- The vault's key lies in the same Chrome profile as the data. It protects against a look at the files, not against malware or a copy of the whole profile (ADR-0003). Chrome may keep old, encrypted records in its files for a while after a deletion.
+- A refused redirect looks like a failed connection, because `fetch` gives no other reason with `redirect: "error"`.
+- `URL.canParse` does not exist in Chrome 116; use `parseAddress`. Neither the type check nor Node finds such a call, only `pnpm test:e2e:116` does.
+- **Open decision for the project owner: on which LinkedIn pages may Luddy work?** Architecture §7.1 rule 1 says "on a supported path", but no approved document lists the paths. Until then the gate refuses the private pages that it knows and accepts all others. The review names two more that may hold private messages and are still accepted: `/sales/chat` and `/mynetwork/invitation-manager/`. An allow-list was not invented.
+- The field `reason` of an error is free text in the form of a code word: 40 small letters, digits and `_`. A key of that form would pass. Proposal, not done because it changes the contract: a closed list `ERROR_REASONS` in `errors.ts`, like `POLICY_REASONS`, to which each task adds its words.
+- One-shot messages from a page have no rate limit (review finding L6); only jobs have one. To be settled with the handlers in T-042 and T-063.
+- `deleteSecret` removes the record first and the session copy second. If Chrome refuses the second step, the user sees an error and the session copy stays until the deletion is repeated or Chrome closes.

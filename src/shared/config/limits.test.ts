@@ -48,6 +48,24 @@ describe("limits", () => {
     expect(values).toEqual(documented(item));
   });
 
+  it("equals the architecture for jobs, message rule 6", () => {
+    const words = ["", "one", "two"];
+    const { JOBS_PER_TAB_MAX_COUNT, JOBS_TOTAL_MAX_COUNT, PAGE_JOBS_PER_MINUTE_MAX_COUNT } = limits;
+
+    expect(architecture).toContain(
+      `At most ${words[JOBS_PER_TAB_MAX_COUNT]} job per tab and ${words[JOBS_TOTAL_MAX_COUNT]} in total.`,
+    );
+    expect(architecture).toContain(`limited to ${PAGE_JOBS_PER_MINUTE_MAX_COUNT} a minute`);
+  });
+
+  it("equals the architecture for what is kept", () => {
+    const { DIAGNOSTICS_MAX_COUNT, USAGE_RETENTION_DAYS, WORKSPACES_MAX_COUNT } = limits;
+
+    expect(architecture).toContain(`Usage counts older than ${USAGE_RETENTION_DAYS} days`);
+    expect(architecture).toContain(`at most ${WORKSPACES_MAX_COUNT}, oldest removed first`);
+    expect(architecture).toContain(`| \`Diagnostics\` | last ${DIAGNOSTICS_MAX_COUNT}:`);
+  });
+
   it("equals the architecture for the text budget of local models", () => {
     const { ANSWER_RESERVE_TOKENS, BYTES_PER_TOKEN_ESTIMATE, LOCAL_CONTEXT_TOKENS } = limits;
 
