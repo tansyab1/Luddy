@@ -1,7 +1,7 @@
 {
   "workflow": "master-ai-app-workflow",
   "version": "2.1",
-  "current_stage": "design",
+  "current_stage": "architecture",
   "status": "not_started",
   "cycle": 1,
   "stages": {
@@ -43,18 +43,28 @@
       ]
     },
     "design": {
-      "status": "in_progress",
-      "approved": false,
-      "approved_by": null,
-      "approved_at": null,
-      "approval_type": null,
-      "gate_report": null,
-      "attempts": 0,
-      "artifacts": [],
-      "evidence": []
+      "status": "completed",
+      "approved": true,
+      "approved_by": "auto:gate-reviewer",
+      "approved_at": "2026-12-23T14:00:45+00:00",
+      "approval_type": "auto",
+      "gate_report": "docs/reports/gates/design.md",
+      "attempts": 1,
+      "artifacts": [
+        "docs/design/ux-spec.md",
+        "docs/design/design-system.md",
+        "docs/design/accessibility.md",
+        "design/tokens.json"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-23T14:00:45+00:00",
+          "text": "check design: 4/4 ok; gate review 1 FAIL (2 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 3 minor); reviewer recomputed 93 contrast pairs per theme, 0 failures; 206 tokens typed, aliases resolve; report docs/reports/gates/design.md"
+        }
+      ]
     },
     "architecture": {
-      "status": "pending",
+      "status": "in_progress",
       "approved": false,
       "approved_by": null,
       "approved_at": null,
@@ -153,6 +163,28 @@
       "event": "completed",
       "stage": "product",
       "evidence": "check product: brief.md ok, prd.md ok; gate review 1 FAIL (2 major, 5 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 4 minor non-blocking); report docs/reports/gates/product.md"
+    },
+    {
+      "time": "2026-12-23T13:56:27+00:00",
+      "event": "failed",
+      "stage": "design",
+      "reason": "Destination line omits provider/model and lacks cloud+Tavily variant (FR-20); private-message warning missing in Ready state and SP2 (FR-24); 6 minor findings in docs/reports/gates/design.md",
+      "attempts": 1
+    },
+    {
+      "time": "2026-12-23T14:00:45+00:00",
+      "event": "approved",
+      "stage": "design",
+      "by": "auto:gate-reviewer",
+      "kind": "auto",
+      "report": "docs/reports/gates/design.md",
+      "note": ""
+    },
+    {
+      "time": "2026-12-23T14:00:45+00:00",
+      "event": "completed",
+      "stage": "design",
+      "evidence": "check design: 4/4 ok; gate review 1 FAIL (2 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 3 minor); reviewer recomputed 93 contrast pairs per theme, 0 failures; 206 tokens typed, aliases resolve; report docs/reports/gates/design.md"
     }
   ]
 }
