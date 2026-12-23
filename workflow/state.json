@@ -1,7 +1,7 @@
 {
   "workflow": "master-ai-app-workflow",
   "version": "2.1",
-  "current_stage": "architecture",
+  "current_stage": "specification",
   "status": "not_started",
   "cycle": 1,
   "stages": {
@@ -64,18 +64,27 @@
       ]
     },
     "architecture": {
-      "status": "in_progress",
-      "approved": false,
-      "approved_by": null,
-      "approved_at": null,
-      "approval_type": null,
-      "gate_report": null,
-      "attempts": 0,
-      "artifacts": [],
-      "evidence": []
+      "status": "completed",
+      "approved": true,
+      "approved_by": "auto:gate-reviewer",
+      "approved_at": "2026-12-23T14:48:13+00:00",
+      "approval_type": "auto",
+      "gate_report": "docs/reports/gates/architecture.md",
+      "attempts": 1,
+      "artifacts": [
+        "docs/architecture/architecture.md",
+        "docs/architecture/threat-model.md",
+        "docs/architecture/adr/"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-23T14:48:13+00:00",
+          "text": "check architecture: 3/3 ok; gate review 1 FAIL (3 major, 9 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 5 minor); R1, R6, Q7, Q8, C1 and scope decision S1 remain open and unaccepted, release-blocking; report docs/reports/gates/architecture.md"
+        }
+      ]
     },
     "specification": {
-      "status": "pending",
+      "status": "in_progress",
       "approved": false,
       "approved_by": null,
       "approved_at": null,
@@ -185,6 +194,28 @@
       "event": "completed",
       "stage": "design",
       "evidence": "check design: 4/4 ok; gate review 1 FAIL (2 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 3 minor); reviewer recomputed 93 contrast pairs per theme, 0 failures; 206 tokens typed, aliases resolve; report docs/reports/gates/design.md"
+    },
+    {
+      "time": "2026-12-23T14:34:17+00:00",
+      "event": "failed",
+      "stage": "architecture",
+      "reason": "Consent/mode/provider state writable by content scripts in storage.local and keys not bound to origin; R6 legal basis blocks only public release though exposure starts at beta; scope effect of dropping Tavily not stated (FR-14, Brave alternative PRD A5); 9 minor findings in docs/reports/gates/architecture.md",
+      "attempts": 1
+    },
+    {
+      "time": "2026-12-23T14:48:13+00:00",
+      "event": "approved",
+      "stage": "architecture",
+      "by": "auto:gate-reviewer",
+      "kind": "auto",
+      "report": "docs/reports/gates/architecture.md",
+      "note": ""
+    },
+    {
+      "time": "2026-12-23T14:48:13+00:00",
+      "event": "completed",
+      "stage": "architecture",
+      "evidence": "check architecture: 3/3 ok; gate review 1 FAIL (3 major, 9 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 5 minor); R1, R6, Q7, Q8, C1 and scope decision S1 remain open and unaccepted, release-blocking; report docs/reports/gates/architecture.md"
     }
   ]
 }
