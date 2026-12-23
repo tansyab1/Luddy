@@ -1,7 +1,7 @@
 {
   "workflow": "master-ai-app-workflow",
   "version": "2.1",
-  "current_stage": "specification",
+  "current_stage": "implementation",
   "status": "not_started",
   "cycle": 1,
   "stages": {
@@ -84,18 +84,28 @@
       ]
     },
     "specification": {
-      "status": "in_progress",
-      "approved": false,
-      "approved_by": null,
-      "approved_at": null,
-      "approval_type": null,
-      "gate_report": null,
-      "attempts": 0,
-      "artifacts": [],
-      "evidence": []
+      "status": "completed",
+      "approved": true,
+      "approved_by": "auto:gate-reviewer",
+      "approved_at": "2026-12-23T15:17:32+00:00",
+      "approval_type": "auto",
+      "gate_report": "docs/reports/gates/specification.md",
+      "attempts": 1,
+      "artifacts": [
+        "specs/constitution.md",
+        "specs/requirements.md",
+        "specs/plan.md",
+        "specs/tasks.md"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-23T15:17:32+00:00",
+          "text": "check specification: 4/4 ok; gate review 1 FAIL (4 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 4 minor); reviewer recomputed traceability, no cycles, no [P] overlaps; owner decisions R1, R6, Q7, Q8, C1, S1 remain open; report docs/reports/gates/specification.md"
+        }
+      ]
     },
     "implementation": {
-      "status": "pending",
+      "status": "in_progress",
       "approved": false,
       "approved_by": null,
       "approved_at": null,
@@ -216,6 +226,28 @@
       "event": "completed",
       "stage": "architecture",
       "evidence": "check architecture: 3/3 ok; gate review 1 FAIL (3 major, 9 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 5 minor); R1, R6, Q7, Q8, C1 and scope decision S1 remain open and unaccepted, release-blocking; report docs/reports/gates/architecture.md"
+    },
+    {
+      "time": "2026-12-23T15:09:55+00:00",
+      "event": "failed",
+      "stage": "specification",
+      "reason": "Reversed dependency T-065/T-066 and no owner for page.open-setup; usage counts miss draft.used and installedAt (T-071); constitution commands not exact, CI jobs lack build step; 23 UI tasks name no tokens (DoR); 6 minor findings in docs/reports/gates/specification.md",
+      "attempts": 1
+    },
+    {
+      "time": "2026-12-23T15:17:32+00:00",
+      "event": "approved",
+      "stage": "specification",
+      "by": "auto:gate-reviewer",
+      "kind": "auto",
+      "report": "docs/reports/gates/specification.md",
+      "note": ""
+    },
+    {
+      "time": "2026-12-23T15:17:32+00:00",
+      "event": "completed",
+      "stage": "specification",
+      "evidence": "check specification: 4/4 ok; gate review 1 FAIL (4 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 4 minor); reviewer recomputed traceability, no cycles, no [P] overlaps; owner decisions R1, R6, Q7, Q8, C1, S1 remain open; report docs/reports/gates/specification.md"
     }
   ]
 }
