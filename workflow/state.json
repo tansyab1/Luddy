@@ -1,0 +1,128 @@
+{
+  "workflow": "master-ai-app-workflow",
+  "version": "2.1",
+  "current_stage": "product",
+  "status": "not_started",
+  "cycle": 1,
+  "stages": {
+    "intake": {
+      "status": "completed",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [
+        "docs/idea.md"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-23T13:31:14+00:00",
+          "text": "Artifacts verified."
+        }
+      ]
+    },
+    "product": {
+      "status": "in_progress",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    },
+    "design": {
+      "status": "pending",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    },
+    "architecture": {
+      "status": "pending",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    },
+    "specification": {
+      "status": "pending",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    },
+    "implementation": {
+      "status": "pending",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    },
+    "qa": {
+      "status": "pending",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    },
+    "deployment": {
+      "status": "pending",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    },
+    "maintenance": {
+      "status": "pending",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    }
+  },
+  "history": [
+    {
+      "time": "2026-12-23T13:30:32+00:00",
+      "event": "init",
+      "stage": "intake"
+    },
+    {
+      "time": "2026-12-23T13:31:14+00:00",
+      "event": "completed",
+      "stage": "intake",
+      "evidence": ""
+    }
+  ]
+}

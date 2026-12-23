@@ -1,0 +1,25 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+.venv/
+node_modules/
+dist/
+build/
+coverage/
+__pycache__/
+*.pyc
+# Test artifacts
+.coverage
+.pytest_cache/
+playwright-report/
+test-results/
+# Local logs
+*.log
+# App build output
+.next/
+out/
+.turbo/
+.vercel/
+*.tsbuildinfo
+next-env.d.ts
