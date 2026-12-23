@@ -10,3 +10,11 @@ engineStrict: true
 # No package needs an install script today. An update that adds one stops the installation.
 onlyBuiltDependencies: []
 strictDepBuilds: true
+
+# Security fix for one build-time path: wxt > linkedom > htmlparser2 10 > domutils 3.2.2.
+# Not part of the extension package. Advisories, all fixed in domutils 4.1.0 or later:
+#   high      GHSA-42h4-gpjh-8xhf, GHSA-67qx-9g9r-35qr
+#   moderate  GHSA-qx47-vpjg-465w, GHSA-f3vc-4w2g-4762, GHSA-5pwf-qwq7-cwxj, GHSA-pvqx-4ghw-x6gp
+# Remove it when linkedom (through a WXT update) uses an htmlparser2 that asks for domutils >= 4.1.0.
+overrides:
+  "htmlparser2@10>domutils": 4.1.2

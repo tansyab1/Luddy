@@ -1,0 +1,10 @@
+{
+  "extension_name": {
+    "message": "Luddy",
+    "description": "Name of the extension"
+  },
+  "extension_description": {
+    "message": "Understand public LinkedIn posts and draft your own replies, with the AI you choose.",
+    "description": "Short description in Chrome and in the store, at most 132 characters"
+  }
+}

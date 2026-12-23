@@ -1,0 +1,62 @@
+[
+  {
+    "name": "Trigger script",
+    "path": ".output/production/chrome-mv3/trigger.js",
+    "limit": "25 kB",
+    "gzip": true
+  },
+  {
+    "name": "Card script",
+    "path": ".output/production/chrome-mv3/card.js",
+    "limit": "150 kB",
+    "gzip": true
+  },
+  {
+    "name": "Font script",
+    "path": ".output/production/chrome-mv3/font.js",
+    "limit": "200 kB",
+    "gzip": true
+  },
+  {
+    "name": "Service worker",
+    "path": ".output/production/chrome-mv3/background.js",
+    "limit": "120 kB",
+    "gzip": true
+  },
+  {
+    "name": "Side panel JS",
+    "path": [
+      ".output/production/chrome-mv3/chunks/*.js",
+      "!.output/production/chrome-mv3/chunks/app-*.js"
+    ],
+    "limit": "300 kB",
+    "gzip": true
+  },
+  {
+    "name": "Side panel CSS",
+    "path": [
+      ".output/production/chrome-mv3/assets/*.css",
+      "!.output/production/chrome-mv3/assets/app-*.css"
+    ],
+    "limit": "50 kB",
+    "gzip": true
+  },
+  {
+    "name": "App page JS",
+    "path": [
+      ".output/production/chrome-mv3/chunks/*.js",
+      "!.output/production/chrome-mv3/chunks/sidepanel-*.js"
+    ],
+    "limit": "300 kB",
+    "gzip": true
+  },
+  {
+    "name": "App page CSS",
+    "path": [
+      ".output/production/chrome-mv3/assets/*.css",
+      "!.output/production/chrome-mv3/assets/sidepanel-*.css"
+    ],
+    "limit": "50 kB",
+    "gzip": true
+  }
+]

@@ -289,7 +289,10 @@ describe("allowed code", () => {
   });
 });
 
-describe("lint setup", () => {
+/** The first of these loads the whole TypeScript program, which grows with the project. */
+const PROGRAM_LOAD_LIMIT_MS = 30_000;
+
+describe("lint setup", { timeout: PROGRAM_LOAD_LIMIT_MS }, () => {
   it.each([
     ["no-floating-promises", "const work = async () => Promise.resolve();\nwork();\n"],
     ["no-implied-eval", 'setTimeout("a()", 1);\n'],
