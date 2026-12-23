@@ -296,8 +296,9 @@ const secretsPart = ({ session, onWrite, queue }: Parts) => ({
   deleteSecret: async (id: SecretId): Promise<void> => {
     const key = recordKey("secret", id);
     await queue(async () => {
-      await erase(key);
+      // The live key first. If a step fails, the record still shows the key, and the user can retry.
       await inSession(session.remove(key));
+      await erase(key);
     });
     await onWrite();
   },

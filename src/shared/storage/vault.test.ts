@@ -365,6 +365,28 @@ describe("describeSecret and deleteSecret", () => {
     expect(session.contents()).not.toHaveProperty(RECORD);
     expect(await readKey("search:tavily")).toBe(KEY);
   });
+
+  it("a deletion that fails in the session leaves the key visible, so it can be deleted again", async () => {
+    await vault.putSecret(ID, forSession);
+    const remove = () => Promise.reject(new Error("made-up failure"));
+    const failing = createVault({ session: { ...session.area, remove }, onWrite });
+
+    await expect(failing.deleteSecret(ID)).rejects.toBeInstanceOf(StorageError);
+
+    expect(await vault.describeSecret(ID)).toMatchObject({ status: "ok", keyMode: "session" });
+    await vault.deleteSecret(ID);
+    expect(await vault.describeSecret(ID)).toBeNull();
+    expect(session.contents()).toEqual({});
+  });
+
+  it("a deletion that fails on disk leaves no live key in the session", async () => {
+    await vault.putSecret(ID, forSession);
+    breakDatabase();
+
+    await expect(vault.deleteSecret(ID)).rejects.toBeInstanceOf(StorageError);
+
+    expect(session.contents()).toEqual({});
+  });
 });
 
 describe("writes that overlap", () => {

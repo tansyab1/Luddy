@@ -51,7 +51,11 @@ const withoutCss = (system: DesignSystem, names: string[]) => {
   return candidates.filter((_, index) => css[index] === null);
 };
 
-const files = globSync("src/shared/ui/**/*.tsx").filter((path) => !path.includes(".test."));
+const files = globSync([
+  "src/shared/ui/**/*.tsx",
+  "src/features/*/ui/**/*.tsx",
+  "src/entrypoints/{app,sidepanel}/**/*.tsx",
+]).filter((path) => !path.includes(".test."));
 
 describe("classes of the components", () => {
   let system: DesignSystem;
@@ -82,7 +86,8 @@ describe("classes of the components", () => {
   it.each(files)("%s: every class resolves to CSS", (path) => {
     const names = classNamesIn(path, readFileSync(path, "utf8"));
 
-    expect(names.length).toBeGreaterThan(0);
+    // A screen can be made of components only. A component without classes was not read correctly.
+    if (path.startsWith("src/shared/ui/")) expect(names.length).toBeGreaterThan(0);
     expect(withoutCss(system, names)).toEqual([]);
   });
 

@@ -35,3 +35,72 @@ describe("worker.health", () => {
     expect(health).toMatchObject({ storage: "unreadable" });
   });
 });
+
+describe("state.get", () => {
+  const settings = {
+    mode: "in-page",
+    activeProvider: "openai",
+    searchSource: "native",
+    searchNoticeAcceptedFor: null,
+  };
+  const config = { type: "openai", model: "model-a", baseUrl: "https://api.openai.com" };
+  const stateWith = (stored: object, consent = "given") => {
+    const state = {
+      consentStatus: () => Promise.resolve(consent),
+      readSettings: () => Promise.resolve(stored),
+      readProvider: () => Promise.resolve({ status: "ok", value: config }),
+    };
+    const { "state.get": get } = panelWorker({ state } as unknown as WorkerServices);
+    return get?.({ from: "app", message: { v: 1, type: "state.get" } });
+  };
+
+  it("says what is set up, in the words of the destination line", async () => {
+    const answer = await stateWith({ status: "ok", value: settings });
+
+    expect(answer).toMatchObject({
+      consent: "given",
+      mode: "in-page",
+      page: "unknown",
+      destination: {
+        providerLabel: "OpenAI",
+        researchText: "Sends to OpenAI, model-a, including its web search.",
+      },
+      textBudget: null,
+      search: { source: "native", label: "OpenAI", needsNotice: true },
+    });
+    expect(MESSAGES["state.get"].response.safeParse(answer).success).toBe(true);
+  });
+
+  it("the notice is needed only until it was accepted for this source", async () => {
+    const value = { ...settings, searchNoticeAcceptedFor: "native" };
+
+    expect(await stateWith({ status: "ok", value })).toMatchObject({
+      search: { needsNotice: false },
+    });
+  });
+
+  it("a search service that this build cannot use counts as none", async () => {
+    const value = { ...settings, searchSource: "tavily" };
+
+    expect(await stateWith({ status: "ok", value })).toMatchObject({
+      search: { source: "none", label: null, needsNotice: false },
+    });
+  });
+
+  it("a new installation has nothing set up", async () => {
+    expect(await stateWith({ status: "missing" }, "missing")).toEqual({
+      consent: "missing",
+      mode: null,
+      page: "unknown",
+      destination: null,
+      textBudget: null,
+      search: { source: "none", label: null, needsNotice: false },
+    });
+  });
+
+  it("damaged settings are an error, not a new installation", async () => {
+    await expect(stateWith({ status: "unreadable" })).rejects.toMatchObject({
+      error: { code: "E9", reason: "settings_unreadable" },
+    });
+  });
+});

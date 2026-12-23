@@ -10,8 +10,10 @@
   * {
     @apply border-border;
   }
+}
 
-  body {
-    @apply bg-background font-sans text-base text-foreground antialiased;
-  }
+/* Not in a layer: Chrome gives the body of extension pages its own font and size, and a rule in a
+   layer always loses against that. */
+body {
+  @apply bg-background font-sans text-base text-foreground antialiased;
 }

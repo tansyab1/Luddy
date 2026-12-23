@@ -12,7 +12,7 @@ const buttons = {
   close: common.buttons.close,
   editDraft: "Edit draft",
   editInSidePanel: "Edit in side panel",
-  editText: "Edit text",
+  editText: common.buttons.editText,
   openSettings: "Open settings",
   openSidePanel: "Open the side panel",
   reviewAndDecide: "Review and decide",

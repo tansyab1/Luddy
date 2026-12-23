@@ -1,0 +1,31 @@
+import { ExternalLink } from "lucide-react";
+import { common } from "@/shared/i18n/en/common";
+
+type TextLinkProps = Readonly<{
+  href: string;
+  children: string;
+  /** Opens a new tab, and says so. */
+  isExternal?: boolean;
+}>;
+
+/** A link in or below a text. */
+export function TextLink({ href, children, isExternal = false }: TextLinkProps) {
+  return (
+    <a
+      href={href}
+      {...(isExternal && { target: "_blank", rel: "noopener noreferrer" })}
+      className="inline-flex min-h-6 items-center gap-1 rounded-sm text-primary underline underline-offset-4 outline-ring transition-colors duration-fast ease-standard hover:text-primary-hover focus-visible:outline-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
+    >
+      {isExternal ? (
+        <>
+          <span>
+            {children} <span className="sr-only">{`(${common.opensInNewTab})`}</span>
+          </span>
+          <ExternalLink aria-hidden="true" strokeWidth={1.75} className="size-4 shrink-0" />
+        </>
+      ) : (
+        children
+      )}
+    </a>
+  );
+}

@@ -363,3 +363,40 @@ test("the guarded fetch reaches its destination only, without cookies, and follo
   expect(await ask()).toContain("connection_failed");
   expect(provider.requests()).toHaveLength(3);
 });
+
+test("a job port answers, and nothing is sent without consent or a destination", async ({
+  context,
+  worker,
+  extensionId,
+  provider,
+}) => {
+  const app = await openApp(context, extensionId);
+  const runTest = () =>
+    app.evaluate(
+      () =>
+        new Promise<unknown>((resolve) => {
+          const port = chrome.runtime.connect({ name: "job" });
+          port.onMessage.addListener(resolve);
+          port.onDisconnect.addListener(() => resolve("closed"));
+          port.postMessage({
+            v: 1,
+            requestId: "request-1",
+            destinationId: "never-shown",
+            kind: "test",
+            target: "openai",
+          });
+        }),
+    );
+  const refusedJob = (reason: string) => ({
+    v: 1,
+    requestId: "request-1",
+    type: "error",
+    error: { code: "policy", reason },
+  });
+
+  expect(await runTest()).toEqual(refusedJob("consent_missing"));
+  await loadWorkerCode(worker);
+  await agree(worker);
+  expect(await runTest()).toEqual(refusedJob("destination_changed"));
+  expect(provider.requests()).toEqual([]);
+});

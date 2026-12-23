@@ -200,7 +200,7 @@ const createChecks = ({ state, hasInPage }: Pick<Options, "state" | "hasInPage">
 type Checks = ReturnType<typeof createChecks>;
 
 /** Only an error of the contract goes out. Any other one may quote text or a key, so it ends here. */
-function reportable(error: unknown): AppError {
+export function reportable(error: unknown): AppError {
   const { data } = appError.safeParse(error instanceof AppFailure ? error.error : null);
   return data ?? internal("internal_error");
 }
@@ -223,6 +223,10 @@ async function runHandler(
   }
 }
 
+/** Consent and mode only: a job that is already running was counted when it began. */
+const jobRefusal = async (checks: Checks, caller: AnyCaller) =>
+  checks.callerRefusal(caller) ?? (await checks.refusal(caller));
+
 /** Decides on a job. The runner adds the limits for running jobs and checks the destination. */
 async function decideJob(
   request: unknown,
@@ -234,7 +238,7 @@ async function decideJob(
   if (typeof caller === "string") return caller;
   const job = checkJob(request, caller);
   if (!job) return "invalid_request";
-  const reason = checks.callerRefusal(caller) ?? (await checks.refusal(caller));
+  const reason = await jobRefusal(checks, caller);
   if (reason) return reason;
   const isFree = caller.from !== "page" || (await isYes(session.takePageJobSlot()));
   return isFree ? job : "rate_limited";
@@ -285,6 +289,9 @@ export function createGate(options: Options) {
       const { error } = await refuse(decision);
       return { ok: false, error };
     },
+
+    /** Whether a job that was admitted may still run. Null: go on. */
+    recheckJob: (job: AdmittedJob): Promise<PolicyReason | null> => jobRefusal(checks, job),
   };
 }
 

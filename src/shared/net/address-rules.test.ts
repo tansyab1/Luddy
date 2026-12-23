@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allowedAddress } from "./address-rules";
+import { allowedAddress, isLoopback } from "./address-rules";
 
 describe("addresses that Luddy may send to", () => {
   it.each([
@@ -49,5 +49,18 @@ describe("addresses that Luddy may send to", () => {
     ["nothing", ""],
   ])("not %s", (_name, address) => {
     expect(allowedAddress(address)).toBeNull();
+  });
+});
+
+describe("isLoopback", () => {
+  it.each([
+    ["http://localhost:11434", true],
+    ["http://127.0.0.1", true],
+    ["https://localhost:8443", true],
+    ["https://localhost.example.com", false],
+    ["https://127.0.0.1.example.com", false],
+    ["https://provider.invalid", false],
+  ])("%s: %s", (address, expected) => {
+    expect(isLoopback(new URL(address))).toBe(expected);
   });
 });

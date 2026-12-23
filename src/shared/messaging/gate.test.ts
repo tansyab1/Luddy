@@ -4,7 +4,7 @@ import type { Settings } from "@/shared/storage/records";
 import { StorageError } from "@/shared/storage/database";
 import { MESSAGES, type MessageType, type PostContext, type Sender } from "./contracts";
 import { type AppError, AppFailure } from "./errors";
-import { createGate, type Handlers, joinHandlers } from "./gate";
+import { type AdmittedJob, createGate, type Handlers, joinHandlers } from "./gate";
 
 const OWN_ID = "abcdefghijklmnopabcdefghijklmnop";
 const OWN_ORIGIN = `chrome-extension://${OWN_ID}`;
@@ -604,6 +604,20 @@ describe("jobs", () => {
     expect(log).toHaveBeenCalledWith(
       expect.objectContaining({ event: "message_refused", code: "rate_limited" }),
     );
+  });
+
+  it("checks consent and mode of a running job again, and does not count it twice", async () => {
+    const page = { from: "page", tabId: TAB, request: draft } as AdmittedJob;
+    const panel = { from: "panel", request: research } as AdmittedJob;
+    expect(await gate.recheckJob(page)).toBeNull();
+
+    setMode("side-panel");
+    expect(await gate.recheckJob(page)).toBe("mode_off");
+    expect(await gate.recheckJob(panel)).toBeNull();
+
+    consentStatus.mockRejectedValue(new StorageError("made up"));
+    expect(await gate.recheckJob(panel)).toBe("consent_missing");
+    expect(takePageJobSlot).not.toHaveBeenCalled();
   });
 });
 

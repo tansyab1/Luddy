@@ -1,18 +1,19 @@
 import { defineBackground } from "wxt/utils/define-background";
 import { consentWorker } from "@/features/consent/worker";
-import { draftingWorker } from "@/features/drafting/worker";
+import { draftingJobs, draftingWorker } from "@/features/drafting/worker";
 import { inPageWorker } from "@/features/in-page/worker";
 import { modeWorker } from "@/features/mode/worker";
 import { panelWorker } from "@/features/panel/worker";
 import { privacyDataWorker } from "@/features/privacy-data/worker";
-import { providersWorker } from "@/features/providers/worker";
-import { researchWorker } from "@/features/research/worker";
+import { currentDestination, providersJobs, providersWorker } from "@/features/providers/worker";
+import { researchJobs, researchWorker } from "@/features/research/worker";
 import { usageWorker } from "@/features/usage/worker";
 import { voiceWorker } from "@/features/voice/worker";
 import { HAS_IN_PAGE } from "@/shared/config/build-parts";
 import { createLogger } from "@/shared/lib/logger";
 import { createBroadcast } from "@/shared/messaging/broadcast";
 import { createGate, joinHandlers, type WorkerServices } from "@/shared/messaging/gate";
+import { createJobRunner, joinJobs } from "@/shared/messaging/jobs";
 import { createWorkerEvents } from "@/shared/messaging/worker-events";
 import { createSessionStore } from "@/shared/storage/session-store";
 import { createStateRepository } from "@/shared/storage/state-repository";
@@ -30,13 +31,18 @@ const FEATURES = [
   privacyDataWorker,
   inPageWorker,
 ];
+const FEATURE_JOBS = [providersJobs, draftingJobs, researchJobs];
 
 /**
  * Wiring only. Chrome ends this worker when it is idle and starts it again for the next event, so
  * every listener is registered before anything is waited for, and nothing is remembered here.
  */
 export default defineBackground(() => {
-  const onWrite = createBroadcast({ api: chrome, hasInPage: HAS_IN_PAGE });
+  const broadcast = createBroadcast({ api: chrome, hasInPage: HAS_IN_PAGE });
+  /** A write may have taken consent back or changed the mode, so running jobs are checked too. */
+  const onWrite = async () => {
+    await Promise.all([broadcast(), jobs.recheck()]);
+  };
   const session = createSessionStore(chrome.storage.session);
   const state = createStateRepository({ onWrite });
   const logger = createLogger({ state, session });
@@ -55,6 +61,15 @@ export default defineBackground(() => {
     handlers: joinHandlers(FEATURES.map((feature) => feature(services))),
   });
 
+  const jobs = createJobRunner({
+    gate,
+    destinationOf: currentDestination(services),
+    handlers: joinJobs(FEATURE_JOBS.map((feature) => feature(services))),
+    events: services.events,
+    logger,
+  });
+
+  chrome.runtime.onConnect.addListener(jobs.accept);
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     void gate.answer(message, sender).then(sendResponse);
     // Chrome keeps the channel open for the answer.

@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BasicSection } from "./basic";
+import { CompositionsSection } from "./compositions";
 import { FormsSection } from "./forms";
 import "./gallery.css";
 import { StructureSection } from "./structure";
@@ -16,6 +17,7 @@ createRoot(root).render(
       <BasicSection />
       <FormsSection />
       <StructureSection />
+      <CompositionsSection />
     </main>
   </StrictMode>,
 );
