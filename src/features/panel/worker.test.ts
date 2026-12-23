@@ -104,3 +104,30 @@ describe("state.get", () => {
     });
   });
 });
+
+describe("workspace.get", () => {
+  const readWorkspace = vi.fn();
+  const getWorkspace = () => {
+    const services = { session: { readWorkspace } } as unknown as WorkerServices;
+    const message = { v: 1, type: "workspace.get", tabId: 7 } as const;
+    return panelWorker(services)["workspace.get"]?.({ from: "panel", message });
+  };
+
+  it.each([
+    ["the work of that tab", { status: "ok", value: "a workspace" }, "a workspace"],
+    ["null for a tab without any", { status: "missing" }, null],
+  ])("gives %s", async (_name, stored, workspace) => {
+    readWorkspace.mockResolvedValue(stored);
+
+    expect(await getWorkspace()).toEqual({ workspace });
+    expect(readWorkspace).toHaveBeenLastCalledWith(7);
+  });
+
+  it("fails if it cannot be read", async () => {
+    readWorkspace.mockResolvedValue({ status: "unreadable" });
+
+    await expect(getWorkspace()).rejects.toMatchObject({
+      error: { code: "E9", reason: "workspace_unreadable" },
+    });
+  });
+});

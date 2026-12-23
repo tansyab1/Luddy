@@ -184,3 +184,13 @@ describe("policy refusals (RS-16)", () => {
     expect(buttons[policy.mode_off.action]).toBe("Open the side panel");
   });
 });
+
+it("no code uses the whole catalogue, which would bring the in-page words into every build", () => {
+  const files = globSync("src/**/*.{ts,tsx}").filter((file) => !file.includes(".test."));
+  const users = files.filter((file) =>
+    /from "@\/shared\/i18n\/en"/.test(readFileSync(file, "utf8")),
+  );
+
+  expect(files.length).toBeGreaterThan(50);
+  expect(users).toEqual([]);
+});

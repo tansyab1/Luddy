@@ -2,7 +2,8 @@
  * Where text goes with these settings, in words (FR-20, ux-spec §6.3 with RS-05). The screens show
  * what comes out of here and never write such a line themselves.
  */
-import { en } from "@/shared/i18n/en";
+import { destination as text } from "@/shared/i18n/en/destination";
+import { providers } from "@/shared/i18n/en/providers";
 import type { Destination, PublicState } from "@/shared/messaging/contracts";
 import type { ProviderType, SearchServiceId } from "@/shared/messaging/errors";
 import { allowedAddress, isLoopback } from "@/shared/net/address-rules";
@@ -48,8 +49,7 @@ export type UnsetLine = Lines &
   Readonly<{ key: "DL13"; isReady: false; missing: "provider" | "model" }>;
 export type DestinationLine = ReadyLine | UnsetLine;
 
-const text = en.destination;
-const names = en.providers.names;
+const { names } = providers;
 
 export const hasOwnSearch = (provider: ProviderType): boolean =>
   provider === "openai" || provider === "anthropic";

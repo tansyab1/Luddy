@@ -29,11 +29,13 @@ const errorBody = z.object({
   error: z.object({ code: z.unknown(), type: z.unknown() }).partial(),
 });
 
-/** The code words of an error answer. Its text stays here. */
+/**
+ * The code words of an error answer. Its text stays here. A body that cannot be read has none, and
+ * the status alone says what went wrong. If the job was stopped, `cleaned` sees that itself.
+ */
 async function wordsOf(response: GuardedResponse): Promise<string[]> {
-  const text = await response.text();
   try {
-    const { error } = errorBody.parse(JSON.parse(text));
+    const { error } = errorBody.parse(JSON.parse(await response.text()));
     return [error.code, error.type].filter((word) => typeof word === "string");
   } catch {
     return [];

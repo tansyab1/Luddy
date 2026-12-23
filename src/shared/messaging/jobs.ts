@@ -24,7 +24,11 @@ export type JobDestination = Readonly<{
   destinationId: string;
   /** Null for a search service. */
   providerType: ProviderType | null;
+  model: string;
+  baseUrl: string;
   isLoopback: boolean;
+  /** Whether a usable key is saved for it. Some providers need none. */
+  hasKey: boolean;
 }>;
 export type DestinationOf = (job: AdmittedJob) => Promise<JobDestination | null>;
 
@@ -42,9 +46,15 @@ export type JobContext = Readonly<{
   report: (event: Report) => void;
   /**
    * The only way to send anything: every request goes through its own call. Consent, mode and
-   * destination are checked right before `request` runs.
+   * destination are checked right before `request` runs. It gets the destination that was checked, so
+   * use that one and do not read the settings again.
    */
-  send: <T>(request: (signal: AbortSignal) => Promise<T>) => Promise<T>;
+  send: <T>(request: (signal: AbortSignal, to: JobDestination) => Promise<T>) => Promise<T>;
+  /**
+   * The only way to store what the job made. The same checks run right before `write`, so nothing is
+   * kept for a user who has taken consent back or deleted everything.
+   */
+  store: <T>(write: () => Promise<T>) => Promise<T>;
 }>;
 
 /** One function for each kind of job. A feature adds its own in its `worker.ts`. */
@@ -119,11 +129,17 @@ type Options = Readonly<{
   events: Pick<WorkerEvents, "publish">;
   logger: Logger;
 }>;
-type Running = Readonly<{ job: AdmittedJob; post: Post; controller: AbortController }>;
+type Running = Readonly<{
+  job: AdmittedJob;
+  post: Post;
+  controller: AbortController;
+  /** Filled by the first check. */
+  start: { hadKey: boolean };
+}>;
 
-/** The last check before anything is sent. It gives the destination that the user was shown. */
-async function confirm(
-  { job, controller }: Running,
+/** Whether the job may go on now. It gives the destination that the user was shown, or fails. */
+async function check(
+  { job, start }: Running,
   { gate, destinationOf }: Options,
 ): Promise<JobDestination> {
   const reason = await gate.recheckJob(job);
@@ -132,8 +148,42 @@ async function confirm(
   if (destination?.destinationId !== job.request.destinationId) {
     throw refusal("destination_changed");
   }
-  controller.signal.throwIfAborted();
+  if (start.hadKey && !destination.hasKey) throw refusal("destination_changed");
   return destination;
+}
+
+/** The last check before anything is sent or stored. */
+async function confirm(running: Running, options: Options): Promise<JobDestination> {
+  const { signal } = running.controller;
+  signal.throwIfAborted();
+  const destination = await check(running, options);
+  signal.throwIfAborted();
+  return destination;
+}
+
+const timeUp = (provider: ProviderType | null) =>
+  new AppFailure({ code: "E4", reason: "time_limit", provider: provider ?? undefined });
+
+/** Research makes several calls, so each one also has a limit of its own (architecture §7.2). */
+async function sendTo<T>(
+  destination: JobDestination,
+  { job, controller }: Running,
+  request: (signal: AbortSignal, to: JobDestination) => Promise<T>,
+): Promise<T> {
+  const { kind } = job.request;
+  if (kind !== "research" && kind !== "check-claim") return request(controller.signal, destination);
+  const call = new AbortController();
+  const limit = setTimeout(
+    () => call.abort(timeUp(destination.providerType)),
+    timeLimit("RESEARCH_CALL_TIMEOUT_MS"),
+  );
+  const signal = AbortSignal.any([controller.signal, call.signal]);
+  try {
+    // It listens first, so the reason of the stop comes before whatever the request makes of it.
+    return await Promise.race([whenStopped(signal), request(signal, destination)]);
+  } finally {
+    clearTimeout(limit);
+  }
 }
 
 /** Runs the feature's part. Gives the result, or fails with what stopped it. */
@@ -150,10 +200,10 @@ async function perform(running: Running, options: Options): Promise<JobResult> {
     report: (event) => {
       if (!signal.aborted) post(event);
     },
-    send: async (send) => {
-      signal.throwIfAborted();
+    send: async (request) => sendTo(await confirm(running, options), running, request),
+    store: async (write) => {
       await confirm(running, options);
-      return send(signal);
+      return write();
     },
   };
   const result = await handler({ from, tabId: tabOf(job), request }, context);
@@ -179,15 +229,21 @@ async function runToEnd(
 ): Promise<End> {
   const { job, post, controller } = running;
   const beat = setInterval(() => post({ type: "heartbeat" }), timeLimit("HEARTBEAT_INTERVAL_MS"));
+  const startedAt = performance.now();
   let limit: ReturnType<typeof setTimeout> | undefined;
+  const limitTo = (isLoopback: boolean, provider: ProviderType | null) => {
+    clearTimeout(limit);
+    const limitMs = timeLimit(limitFor(job.request.kind, isLoopback));
+    const leftMs = limitMs - (performance.now() - startedAt);
+    limit = setTimeout(() => controller.abort(timeUp(provider)), leftMs);
+  };
+  // The first check has a limit too: if the storage never answers, the job must not keep its place.
+  limitTo(false, null);
   const work = async () => {
     const destination = await confirm(running, options);
+    running.start.hadKey = destination.hasKey;
     onDestination(destination);
-    const provider = destination.providerType ?? undefined;
-    limit = setTimeout(
-      () => controller.abort(new AppFailure({ code: "E4", reason: "time_limit", provider })),
-      timeLimit(limitFor(job.request.kind, destination.isLoopback)),
-    );
+    limitTo(destination.isLoopback, destination.providerType);
     const result = await perform(running, options);
     controller.signal.throwIfAborted();
     post({ type: "result", result });
@@ -275,7 +331,7 @@ export function createJobRunner(options: Options) {
     if (!admission.ok) return refuse(port, request, admission.error);
     const { job } = admission;
     const post = createPost(port, job.request.requestId);
-    return runAndTell({ job, post, controller }, options, places);
+    return runAndTell({ job, post, controller, start: { hadKey: false } }, options, places);
   };
 
   return {
@@ -292,13 +348,16 @@ export function createJobRunner(options: Options) {
       });
     },
 
-    /** Call it after every write: a job ends when consent was taken back or the mode changed. */
+    /**
+     * Call it after every write. A job ends when consent was taken back, or when the mode, its
+     * destination or the key for it changed or went away (NR-109).
+     */
     recheck: async (): Promise<void> => {
-      const check = async ({ job, controller }: Running) => {
-        const reason = await gate.recheckJob(job);
-        if (reason) controller.abort(refusal(reason));
-      };
-      await Promise.all(places.all().map(check));
+      const stopIfRefused = (running: Running) =>
+        check(running, options).catch((error: unknown) =>
+          running.controller.abort(new AppFailure(reportable(error))),
+        );
+      await Promise.all(places.all().map(stopIfRefused));
     },
   };
 }

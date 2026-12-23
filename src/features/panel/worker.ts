@@ -32,8 +32,16 @@ async function publicState(state: WorkerServices["state"]): Promise<PublicState>
   };
 }
 
-export const panelWorker: FeatureWorker = ({ state }) => ({
+export const panelWorker: FeatureWorker = ({ state, session }) => ({
   "state.get": () => publicState(state),
+  "workspace.get": async ({ message: { tabId } }) => {
+    const stored = await session.readWorkspace(tabId);
+    // Not the same as an empty tab: the user's drafts may still be there.
+    if (stored.status === "unreadable") {
+      throw new AppFailure({ code: "E9", reason: "workspace_unreadable" });
+    }
+    return { workspace: stored.status === "ok" ? stored.value : null };
+  },
   "worker.health": async () => {
     const records = await Promise.all([state.readSettings(), state.readConsent()]);
     return {

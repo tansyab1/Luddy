@@ -512,7 +512,11 @@ export const MESSAGES = {
       model: label,
       baseUrl: webAddress,
     }),
-    response: nothing,
+    /**
+     * Where a request to this provider goes now, for its connection test. `state.get` names only the
+     * active provider, and a job runs only for the destination that its screen was told.
+     */
+    response: z.strictObject({ destination: destination.nullable() }),
   },
   "settings.use-provider": {
     requests: fromApp("settings.use-provider", { provider: providerType }),

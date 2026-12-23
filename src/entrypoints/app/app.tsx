@@ -8,7 +8,7 @@ import { ProviderSettings } from "@/features/providers/ui/provider-settings";
 import { SearchSettings } from "@/features/research/ui/search-settings";
 import { FinishSetup } from "@/features/voice/ui/finish-setup";
 import { VoiceSettings } from "@/features/voice/ui/voice-settings";
-import { PRIVACY_POLICY_URL } from "@/shared/config/build-parts";
+import { PRIVACY_POLICY_HREF } from "@/shared/config/privacy-policy";
 import {
   hrefOf,
   isStep,
@@ -21,9 +21,6 @@ import { common } from "@/shared/i18n/en/common";
 import { PageLayout } from "@/shared/ui/page-layout";
 import { SettingsNav } from "@/shared/ui/settings-nav";
 import { Start } from "./start";
-
-/** In the package. Used until the build names the real policy (RS-28). */
-const PRIVACY_DRAFT = "/privacy-draft.html";
 
 const text = common.app;
 
@@ -91,7 +88,7 @@ export function App() {
     <PageLayout
       nav={isSettings && <SettingsNav items={items} />}
       disclosureHref={hrefOf(isSettings ? "data" : "consent")}
-      privacyHref={PRIVACY_POLICY_URL || PRIVACY_DRAFT}
+      privacyHref={PRIVACY_POLICY_HREF}
     >
       {route ? SCREENS[route.name](route) : <Start />}
     </PageLayout>

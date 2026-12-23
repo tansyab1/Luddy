@@ -278,7 +278,7 @@ const ONE_SHOT: Record<
     requests: {
       app: { provider: "compatible", model: "a-model", baseUrl: "http://localhost:8080/v1" },
     },
-    response: {},
+    response: { destination },
   },
   "settings.use-provider": { requests: { app: { provider: "ollama" } }, response: {} },
   "settings.remove-provider": { requests: { app: { provider: "ollama" } }, response: {} },

@@ -1,6 +1,6 @@
 import { cva } from "class-variance-authority";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
-import { type ComponentProps, type ReactNode, useId } from "react";
+import { type ComponentProps, Fragment, type ReactNode, useId } from "react";
 import { cn } from "@/shared/lib/cn";
 import { useFieldControl } from "./field";
 
@@ -10,6 +10,8 @@ type RadioOption = Readonly<{
   description?: ReactNode;
   /** The option stays reachable. Say in the description why it cannot be chosen. */
   isDisabled?: boolean;
+  /** Stands above this option, for it and the ones that follow. */
+  heading?: string;
 }>;
 type RadioVariant = "default" | "choice";
 
@@ -96,13 +98,19 @@ export function RadioGroup(props: RadioGroupProps) {
       className={cn("flex flex-col gap-3", className)}
     >
       {options.map((option) => (
-        <Option
-          key={option.value}
-          option={option}
-          variant={variant}
-          isInvalid={Boolean(links["aria-invalid"])}
-          isGroupDisabled={Boolean(links["aria-disabled"])}
-        />
+        <Fragment key={option.value}>
+          {option.heading && (
+            <p className="text-sm font-medium text-muted-foreground not-first:mt-3">
+              {option.heading}
+            </p>
+          )}
+          <Option
+            option={option}
+            variant={variant}
+            isInvalid={Boolean(links["aria-invalid"])}
+            isGroupDisabled={Boolean(links["aria-disabled"])}
+          />
+        </Fragment>
       ))}
     </RadioGroupPrimitive.Root>
   );

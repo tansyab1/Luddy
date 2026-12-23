@@ -3,13 +3,15 @@ import { PROVIDER_TYPES, type ProviderType } from "@/shared/messaging/errors";
 import type { WorkerServices } from "@/shared/messaging/gate";
 import type { DestinationOf } from "@/shared/messaging/jobs";
 import { allowedAddress, isLoopback } from "@/shared/net/address-rules";
-import { describeDestination, type DestinationLine } from "../domain/destination";
+import { describeDestination, type DestinationLine, ollamaModelFact } from "../domain/destination";
 import { PROVIDERS_IN_BUILD } from "../infrastructure/registry";
 
 type State = Pick<WorkerServices["state"], "readSettings" | "readProvider">;
+type Services = Readonly<{ state: State; vault: Pick<WorkerServices["vault"], "describeSecret"> }>;
 
 type Found = Readonly<{
   provider: ProviderType | null;
+  model: string;
   baseUrl: string;
   line: DestinationLine;
 }>;
@@ -26,31 +28,39 @@ async function find(state: State, target?: ProviderType): Promise<Found> {
     model,
     baseUrl,
     searchSource: settings?.searchSource ?? "none",
-    // The Ollama task asks Ollama for it. Until then nothing is called "on this device".
-    modelFact: "unknown",
+    // The Ollama task asks Ollama for its list. Until then only a cloud tag says something, and no
+    // model is called "on this device".
+    modelFact: provider === "ollama" ? ollamaModelFact(model, null) : "unknown",
     // The search task adds the descriptions of the services.
     build: { providers: PROVIDERS_IN_BUILD, searchServices: [] },
   });
-  return { provider, baseUrl, line };
+  return { provider, model, baseUrl, line };
 }
 
-export const storedDestination = async (state: State): Promise<DestinationLine> =>
-  (await find(state)).line;
+/** Of the active provider, or of `target`, which may not be active yet. */
+export const storedDestination = async (
+  state: State,
+  target?: ProviderType,
+): Promise<DestinationLine> => (await find(state, target)).line;
 
 const isProvider = (target: string): target is ProviderType =>
   PROVIDER_TYPES.some((type) => type === target);
 
 export const jobDestination =
-  (state: State): DestinationOf =>
+  ({ state, vault }: Services): DestinationOf =>
   async ({ request }) => {
     const target = request.kind === "test" ? request.target : undefined;
     if (target !== undefined && !isProvider(target)) return null;
-    const { provider, baseUrl, line } = await find(state, target);
+    const { provider, model, baseUrl, line } = await find(state, target);
     const address = allowedAddress(baseUrl);
-    if (!line.isReady || !address) return null;
+    if (!provider || !line.isReady || !address) return null;
+    const secret = await vault.describeSecret(`provider:${provider}`);
     return {
       destinationId: line.destinationId,
       providerType: provider,
+      model,
+      baseUrl,
       isLoopback: isLoopback(address),
+      hasKey: secret?.status === "ok",
     };
   };

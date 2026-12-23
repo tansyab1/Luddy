@@ -14,7 +14,15 @@ import {
 const REQUEST_ID = "3f0c1a52-6a0e-4f0b-9a53-0d6a5a1f2b11";
 const PRIVATE_TEXT = "made-up private text";
 const HEARTBEAT_MS = 20_000;
-const cloud: JobDestination = { destinationId: "shown", providerType: "openai", isLoopback: false };
+const RESEARCH_CALL_MS = 120_000;
+const cloud: JobDestination = {
+  destinationId: "shown",
+  providerType: "openai",
+  model: "model-a",
+  baseUrl: "https://api.openai.com",
+  isLoopback: false,
+  hasKey: true,
+};
 
 const test = {
   v: 1,
@@ -61,7 +69,7 @@ const destinationOf = vi.fn<(job: AdmittedJob) => Promise<JobDestination | null>
 const publish = vi.fn<(event: object) => Promise<void>>();
 const log = vi.fn<(entry: object) => Promise<void>>();
 /** Stands for the call to a provider. */
-const request = vi.fn<(signal: AbortSignal) => Promise<void>>();
+const request = vi.fn<(signal: AbortSignal, to: JobDestination) => Promise<void>>();
 
 const admit = (job: JobRequest): AdmittedJob =>
   job.kind === "test"
@@ -342,6 +350,69 @@ describe("the destination that the user saw", () => {
     expect(received).toEqual([refused("destination_changed")]);
     expect(request).toHaveBeenCalledOnce();
   });
+
+  it("is given to the request as it was confirmed", async () => {
+    destinationOf.mockResolvedValueOnce(cloud).mockResolvedValue({ ...cloud, model: "model-b" });
+    open();
+    await settle();
+
+    expect(request).toHaveBeenCalledExactlyOnceWith(expect.any(AbortSignal), {
+      ...cloud,
+      model: "model-b",
+    });
+  });
+});
+
+describe("storing a result", () => {
+  const write = vi.fn<() => Promise<string>>();
+  const run = async (before: (own: JobContext) => void | Promise<void> = () => {}) => {
+    write.mockReset().mockResolvedValue("stored");
+    let kept: unknown;
+    const own = runnerWith({
+      test: async (_call, context) => {
+        await before(context);
+        kept = await context.store(write);
+        return testDone;
+      },
+    });
+    const opened = open(test, own);
+    await settle();
+    return { ...opened, kept: () => kept, own };
+  };
+
+  it("runs the write and gives its answer", async () => {
+    const { kept, received } = await run();
+
+    expect(kept()).toBe("stored");
+    expect(received).toEqual([event({ type: "result", result: testDone })]);
+  });
+
+  it.each([
+    ["consent was withdrawn or everything deleted", "consent_missing"],
+    ["the mode is off", "mode_off"],
+  ] as const)("is refused if %s", async (_name, reason) => {
+    const { received } = await run(() => void recheckJob.mockResolvedValue(reason));
+
+    expect(write).not.toHaveBeenCalled();
+    expect(received).toEqual([refused(reason)]);
+  });
+
+  it("is refused if the destination changed", async () => {
+    const { received } = await run(() => void destinationOf.mockResolvedValue(null));
+
+    expect(write).not.toHaveBeenCalled();
+    expect(received).toEqual([refused("destination_changed")]);
+  });
+
+  it("is refused after the job was stopped", async () => {
+    let goOn = () => {};
+    const { screen } = await run(() => new Promise((resolve) => (goOn = resolve)));
+    screen.disconnect();
+    goOn();
+    await settle();
+
+    expect(write).not.toHaveBeenCalled();
+  });
 });
 
 describe("one signal stops a job", () => {
@@ -385,7 +456,47 @@ describe("one signal stops a job", () => {
     expect(outcomes()).toEqual([why]);
   });
 
-  it("goes on if a write changed neither consent nor mode", async () => {
+  it.each([
+    ["the destination changed", { ...cloud, destinationId: "changed" }],
+    ["the provider was removed", null],
+    ["the key was deleted", { ...cloud, hasKey: false }],
+  ])("when %s during a request", async (_name, now) => {
+    const { signal, received } = await start();
+    destinationOf.mockResolvedValue(now);
+    await runner.recheck();
+    await settle();
+
+    expect(signal.aborted).toBe(true);
+    expect(received).toEqual([refused("destination_changed")]);
+  });
+
+  it("when the destination cannot be read any more", async () => {
+    const { signal, received } = await start();
+    destinationOf.mockRejectedValue(new Error(PRIVATE_TEXT));
+    await runner.recheck();
+    await settle();
+
+    expect(signal.aborted).toBe(true);
+    expect(received).toEqual([failed({ code: "E9", reason: "internal_error" })]);
+  });
+
+  it("goes on without a key if there was none at the start", async () => {
+    destinationOf.mockResolvedValue({ ...cloud, hasKey: false });
+    const { signal } = await start();
+    await runner.recheck();
+
+    expect(signal.aborted).toBe(false);
+  });
+
+  it("asks for the destination of the job itself", async () => {
+    await start();
+    destinationOf.mockClear();
+    await runner.recheck();
+
+    expect(destinationOf).toHaveBeenCalledExactlyOnceWith(admit(test as JobRequest));
+  });
+
+  it("goes on if a write changed nothing that matters to the job", async () => {
     const { signal } = await start();
     await runner.recheck();
 
@@ -404,7 +515,6 @@ describe("one signal stops a job", () => {
   it.each([
     ["a test in the cloud", test, cloud, 60_000],
     ["a test on this computer", test, { ...cloud, isLoopback: true }, 120_000],
-    ["research", claimIn(1), cloud, 240_000],
   ])("when time is up: %s", async (_name, message, destination, limitMs) => {
     destinationOf.mockResolvedValue(destination);
     const { signal, received } = await start(message);
@@ -417,6 +527,28 @@ describe("one signal stops a job", () => {
       failed({ code: "E4", reason: "time_limit", provider: "openai" }),
     );
     expect(outcomes()).toEqual(["E4"]);
+  });
+
+  it("when the storage never answers, so that the job does not keep its place", async () => {
+    destinationOf.mockReturnValue(new Promise(() => {}));
+    const { received } = open();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(received.at(-1)).toEqual(failed({ code: "E4", reason: "time_limit" }));
+    expect(outcomes()).toEqual(["E4"]);
+  });
+
+  it("counts the time from the start, also what the first check takes", async () => {
+    request.mockImplementation(hang);
+    destinationOf.mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(() => resolve(cloud), 50_000)),
+    );
+    const { received } = open();
+    await vi.advanceTimersByTimeAsync(59_999);
+    expect(outcomes()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(received.at(-1)).toMatchObject({ type: "error", error: { code: "E4" } });
   });
 
   it("a draft has the time limit of a draft", async () => {
@@ -502,6 +634,51 @@ describe("one signal stops a job", () => {
     await settle();
 
     expect(left?.aborted).toBe(true);
+  });
+});
+
+describe("one call of a research job", () => {
+  const timeUp = { code: "E4", reason: "time_limit", provider: "openai" } as const;
+
+  it.each([
+    ["stops when told to", hang],
+    ["ignores the signal", () => new Promise<void>(() => {})],
+  ])("has its own limit, for a provider that %s", async (_name, provider) => {
+    request.mockImplementation(provider);
+    const { received } = open(claimIn(1));
+    await vi.advanceTimersByTimeAsync(RESEARCH_CALL_MS - 1);
+    expect(request.mock.lastCall?.[0].aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(request.mock.lastCall?.[0].aborted).toBe(true);
+    expect(received.at(-1)).toEqual(failed(timeUp));
+  });
+
+  it("leaves the job running, and the whole job ends at its own limit", async () => {
+    request.mockImplementation(hang);
+    const errors: unknown[] = [];
+    const patient: JobHandlers = {
+      "check-claim": async (_call, { send }) => {
+        await send(request).catch((error: unknown) => errors.push(error));
+        await send(request).catch((error: unknown) => errors.push(error));
+        return new Promise(() => {});
+      },
+    };
+    const { received } = open(claimIn(1), runnerWith(patient));
+    await vi.advanceTimersByTimeAsync(2 * RESEARCH_CALL_MS - 1);
+    expect(errors).toEqual([new AppFailure(timeUp)]);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(outcomes()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(received.at(-1)).toEqual(failed(timeUp));
+  });
+
+  it("leaves no timer behind", async () => {
+    open(claimIn(1));
+    await settle();
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

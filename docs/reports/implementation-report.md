@@ -6,7 +6,7 @@
 | Commit range | Not known yet: the conductor commits. Filled in with T-087 |
 | CI run | Not run. CI needs a push to GitHub by the project owner |
 
-This report grows with each task. So far it covers T-001 to T-025.
+This report grows with each task. So far it covers T-001 to T-030.
 
 ## 1. Task status
 No pull requests exist, so the PR column says "none". Every test file named here was run and seen to fail before the code was written.
@@ -41,6 +41,24 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-023 | R-020, NR-109, NR-127 | done | none | `destination.test`: module missing; `isLoopback`: 6 failed | Same files and `src/shared/net`: `297 passed`. Domain and net: 100% lines and branches |
 | T-024 | R-018, R-020, R-024, R-031, NR-004 | done | none | `source-compositions.test`: cannot resolve `./destination-line` | `vitest run src/shared/ui src/shared/i18n`: `182 passed`. Gallery axe tests pass |
 | T-025 | R-016, R-034, NR-004 | done | none | `app.test`, `use-state.test`, `routes.test`, `stored-destination.test`: modules missing; `state.get`: 5 failed. In the browser: axe `region` on the skip link (2 failed), wrong font and 12px text (1 failed) | Unit tests of these files pass. `playwright test app-page`: `6 passed` |
+| T-026 | R-016, R-025, R-034, NR-107 | done | none | `worker.test`, `disclosure-step.test`: `17 failed \| 1 passed` | All pass. The install-event tests in `tests/wiring/background.test.ts` were written after the code, so they have no RED of their own; with the subscribers taken out the one for a new installation fails, and those for updates pass, because they expect nothing to happen. `playwright test onboarding`: install tab, agree, "Not now", policy page |
+| T-027 | R-017, R-030 | done | none | `mode-step.test`, `worker.test`: `15 failed` | `284 passed` over mode, consent, wiring, shared UI and texts. In-page words in the worker of a build without that mode: `1 failed \| 34 passed`, then `35 passed`, and such a build holds none of them. **Chrome's own permission prompt: proven by unit test only** |
+| T-028 | R-019, R-020, NR-006, NR-102 | done | none | Worker part and `provider-forms`: modules missing | Worker part `959 passed`; `connect-provider.test` `29 passed`. `playwright test onboarding`: key saved, tested with the mock, field empty, key not in `chrome.storage`; E1 with one request |
+| T-029 | R-024, R-033, R-034, NR-004 | done | none | `panel.test`: cannot resolve `./panel`. In the browser: axe `region` on the skip link (2 failed) | `300 passed` over entry points, panel, wiring, shared UI and texts. The `workspace.get` and `setPanelBehavior` tests were written together with the code and were not seen to fail first; they fail under mutations of that code |
+| T-030 | R-004, R-005, NR-110, NR-111 | done | none | `text.test`, `drafts.test`: modules missing. "sold it.In 2020" was taken for an address: `1 failed \| 53 passed` | `vitest run src/features/drafting`: `81 passed` |
+
+**Fixes after the security review of T-021 to T-025**
+
+| Finding | Change | RED evidence | GREEN evidence |
+|---|---|---|---|
+| Blocker: destination of a test | `settings.save-provider` answers with the destination of the saved provider, active or not. A `test` job is compared with its own target; the comparison is never skipped | `stored-destination.test`: 9 failed | `77 passed` with the job tests |
+| M1 changed destination | `recheck()` also compares the destination and whether its key is there, and aborts with `destination_changed` | Part of `15 failed \| 46 passed` in `jobs.test` | All pass |
+| M2 limit of one research call | `send` ends each call of a research or claim job after `RESEARCH_CALL_TIMEOUT_MS` with E4 | Same run | All pass |
+| M3 wiring | `tests/wiring/background.test.ts` runs the real `background.ts` with a stub job | Mutation `broadcast()` alone: 3 failed. Empty `onWrite` of the vault: 2 failed | Passes with the real code |
+| L1 confirmed destination, storing | `send` gives the confirmed provider, model and base URL to the request. `store` checks again before it writes | Same run as M1 | All pass |
+| L2 unreadable error body | The status decides if the body cannot be read. Abort and time limit are as before | 6 failed, two of them through a fault in the test itself | `55 passed` with the wiring tests |
+| L3 start of the time limit | The limit starts before the first check | Same run as M1 | All pass |
+| L4 `-cloud` models | `ollamaModelFact(model, null)`, with a test through `storedDestination` | Same run as the blocker | All pass |
 
 **Fixes after the security review of T-016 to T-020**
 
@@ -95,6 +113,11 @@ What Chrome fills in `sender`, read with a small test extension. Messages and po
 | T-023 | `src/features/providers/domain/destination.ts` and test, `src/shared/i18n/en/{destination,providers}.ts`, `src/shared/net/address-rules.ts` and test |
 | T-024 | `src/shared/ui/{destination-line,source-text,source-compositions.test}.tsx`, `src/shared/i18n/en/{common,errors}.ts`, `tests/gallery/{main,compositions}.tsx` |
 | T-025 | `src/entrypoints/app/{app,start,main,app.test}.tsx`, `src/shared/ui/{page-layout,step-header,settings-nav,luddy-mark,text-link}.tsx`, `src/shared/ui/classes.test.ts`, `src/shared/messaging/use-state.ts`, `src/shared/config/routes.ts` and tests, `src/shared/styles/extension.css`, `src/shared/i18n/en/common.ts`, `src/features/providers/application/*`, `src/features/panel/worker.ts` and test, nine files in `src/features/*/ui`, `tests/e2e/app-page.spec.ts` |
+| T-026 | `src/features/consent/{worker,ui/disclosure,ui/disclosure-step}` and tests, `src/shared/i18n/en/onboarding.ts`, `src/shared/config/privacy-policy.ts`, `public/privacy-draft.html`, `tests/e2e/onboarding.spec.ts` |
+| T-027 | `src/features/mode/{worker,ui/mode-step}` and tests, `src/shared/i18n/en/{mode,in-page}.ts`, `src/shared/config/linkedin-access.ts`, `src/shared/messaging/setup-navigation.ts`, `src/shared/ui/{step-header,field}.tsx`, `src/features/providers/domain/destination.ts` |
+| T-028 | `src/features/providers/{worker.ts,domain/addresses,application/{manage,connection-test}}` and tests, `src/features/providers/ui/*`, `src/shared/i18n/en/providers.ts`, `src/shared/messaging/contracts.ts`, `src/shared/ui/radio-group.tsx` |
+| T-029 | `src/entrypoints/sidepanel/{main,panel,panel.test}.tsx`, `src/features/panel/{worker.ts,ui/*}`, `src/features/{drafting/ui/draft-tab,research/ui/research-tab}.tsx`, `src/shared/ui/{skip-link,page-layout}.tsx`, `src/entrypoints/background.ts`, `src/shared/i18n/en/{panel,drafting,research}.ts` |
+| T-030 | `src/features/drafting/domain/{text,answers,prompt}.ts`, `text.test.ts`, `drafts.test.ts` |
 
 ## 2. Checks actually run
 State after T-020, on the development machine, 2026-12-23. After the review fixes only these ran again: format, lint, typecheck, tokens, coverage (which runs all unit tests), `pnpm build:all`, and `playwright test security-core smoke` in both browsers. The other rows are from before the fixes.
@@ -131,6 +154,19 @@ State after T-020, on the development machine, 2026-12-23. After the review fixe
 
 The last wording change of that comment in `jobs.ts` came after the build, size, manifest, scan and E2E runs. Format (that file), lint (that file), unit tests and coverage ran again after it.
 
+**State after T-026 to T-030, 2026-12-24**
+
+| Check | Command | Result | Output / log |
+|---|---|---|---|
+| Build | `pnpm build:all` | pass | Exit 0 |
+| Format, lint, typecheck, tokens | `format:check`, `lint`, `tsc --noEmit`, `tokens:check` | pass | Exit 0 each |
+| Unit + integration | `pnpm test` | pass | 61 files, 2026 passed |
+| Coverage | `pnpm test:coverage` | pass | Lines 98.2%, branches 96.85%. Required files: 100% lines and branches |
+| Size, manifest | `size-limit`, `check-manifest.mjs` | pass | App page 117.8 kB and side panel 92.41 kB of 300 kB, worker 44.82 kB, CSS 7.47 kB of 50 kB |
+| Dependency audit, secret scan | `audit:deps`, `secrets:scan` | pass | Exit 0 each |
+| E2E | `playwright test`, projects chromium, production-build and chrome-116 | pass, but not stable | Last run: 125 passed, 7 skipped, 0 failed. The first of three full runs had 1 failure: see §6, "Service worker restarted" |
+| Nightly, performance, visual, Lighthouse, CI | | not run | Not part of this task group |
+
 ## 3. Acceptance criteria status
 | Requirement | Criteria met? | Evidence |
 |---|---|---|
@@ -149,6 +185,7 @@ All other requirements: not started, or only prepared. The full table is filled 
 - T-011 and T-012, seen in Chromium 160: light at 320 px and dark at 640 px, with focus rings, an open list, an open dialog, a busy and a failed dialog. Found there and fixed: long words pushed the page wider than the window, controls behind an open list could still get the focus, and the arrow of an open row was not at the edge. Not looked at: forced colours, and the hover look of the form controls.
 - T-024, seen in Chromium 160 on the gallery at 320, 768, 1024 and 1440 px, light and dark. Fixed there: the icon stood above its text, and "Change" was indented when it wrapped.
 - T-025, seen on the real app page (consent, mode and voice) at the same sizes, light and dark. Fixed there: the page did not use Inter. All nine pages were checked with axe in both themes. Not looked at: forced colours.
+- T-026 to T-029, seen in Chromium: consent, mode and connect at 320, 768, 1024 and 1440 px, and the side panel page in a tab at 320, 400 and 560 px, light and dark. No sideways overflow. Not looked at: forced colours, and the page inside Chrome's own side panel.
 - Visual regression: not run. It starts with T-077.
 
 ## 5. Deviations from spec
@@ -197,6 +234,21 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-025 files | Also `routes.ts`, `luddy-mark.tsx`, `text-link.tsx`, `start.tsx`, nine screens with a title only in `src/features/*/ui`, and `app-page.spec.ts` | Later tasks fill the screens and need not change the shell | not approved |
 | T-025, `extension.css` | The `body` rule is no longer in a layer | Chrome gives the body of extension pages its own font and 75% size, which won against the layer. Inter was never used on real pages | not approved |
 | T-025, `classes.test.ts` | Now covers feature and entry-point screens too. Only there a file may have no classes at all | A screen can consist of components only. The check of `src/shared/ui` is unchanged | not approved |
+| Contract, `settings.save-provider` | The answer holds `destination` | A test needs the ID of a provider that is not active yet | not approved |
+| Job runner | A changed destination and a deleted key abort a job. Architecture 7.1 names fewer causes than NR-109 | NR-109 is the stricter one. A deleted key is reported as `destination_changed` | not approved |
+| Job runner, search calls | E4 for one call names the AI provider, also when a search service was slow, and a deleted search key aborts nothing yet | No search task is done yet | not approved |
+| `JobContext.store` | A deletion between its check and the commit of the write is not undone | Would need one transaction over consent and session storage | not approved |
+| T-026 | If consent is there already, the page shows the points with "Continue". `consent.withdraw` has no handler yet | Withdrawal belongs to the settings task | not approved |
+| T-026, `privacy-draft.html` | A draft text written here, with a system font and a little CSS in the file | A static file cannot use the tokens. The policy itself needs the project owner | not approved |
+| T-028 | A provider becomes active only after a successful test | The safest reading: nothing goes to an untested place | not approved |
+| T-028 | Providers without an adapter are shown, disabled, with "Not in this version yet." Gemini is absent if the build leaves it out | Honest until their tasks are done | not approved |
+| T-028 | After a reload the page does not know that a key is saved, so it must be typed again | `settings.get` comes with T-041 | not approved |
+| T-028, own texts | "Enter a model.", the saved-key hint, where to find a key, "Luddy could not save this, so nothing was sent." | The UX specification has none | not approved |
+| T-029, own texts | Button "Choose where it appears", "This decides what Luddy may access.", "Luddy could not read the work of this tab.", "Luddy is ready." | SP3 gives only a title for a missing mode, and no words for the other cases | not approved |
+| T-029 | The two tabs show their title and the text of the workspace only | T-032 and the research task fill them | not approved |
+| T-030 | An address that the user wrote into a draft stays when the draft is adjusted; any other becomes `[add your own link]` | SR-11 speaks of links "that the user did not select" | not approved |
+| T-030 | Names without `https://` count as addresses only with a well-known ending or with a path | "Node.js" and a missing space after a full stop are no addresses. A rare ending without a path is not found | not approved |
+| `security-core.spec.ts` | The signal test waits for the install record and counts messages of the worker only | The setup tab after the install sends messages too. The expected count is unchanged | not approved |
 
 ## 6. Known issues & risks
 - **Dependency audit: settled by an override.** `htmlparser2@10>domutils` is set to 4.1.2 in `pnpm-workspace.yaml`, with the six advisory IDs. htmlparser2 10 asked for domutils 3, so this pair is not tested by its makers. It runs only at build time, through `wxt > linkedom`. Remove it when linkedom uses a fixed version.
@@ -213,8 +265,10 @@ Nobody has approved these. They are listed for the conductor and the project own
 - The field `reason` of an error is free text in the form of a code word: 40 small letters, digits and `_`. A key of that form would pass. Proposal, not done because it changes the contract: a closed list `ERROR_REASONS` in `errors.ts`, like `POLICY_REASONS`, to which each task adds its words.
 - One-shot messages from a page have no rate limit (review finding L6); only jobs have one. To be settled with the handlers in T-042 and T-063.
 - Fixed with T-021 to T-025: `deleteSecret` now removes the session copy first and the record second, so a failed deletion never leaves a live key that the user cannot see.
-- The privacy link in the footer leads to `/privacy-draft.html` while the build names no policy. T-026 creates that file. Until then the link is dead.
+- Fixed with T-026: the privacy link in the footer leads to a page. Its text is a draft.
 - When a time limit ends, the job runner stops at once with E4. A research job that must keep partial results needs an earlier limit of its own.
 - `useJob` does not pass on `summary` and `claim` events yet. The research tasks need them.
 - `PublicState.destination` has one icon and no value for "provider chosen, but no model". DL5 has two icons, and DL13 names the provider. The contract cannot carry either.
 - OpenAI requests set no reasoning effort and no output limit. A slow model could reach the 60 s limit. No real provider was called, so this is not measured.
+- Chrome 116 sometimes restarts the worker just after the start: `worker.evaluate: Service worker restarted`. The "worker's requests" specs then fail: 7 of 105 runs now, and 19 of 210 with an unchanged copy of f444a28. So it is older than these tasks. The cause is not known, and nothing was changed to hide it.
+- Playwright cannot press the buttons of Chrome's permission prompt. The request in the click, before any wait, is proven by unit test only.

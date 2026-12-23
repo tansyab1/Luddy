@@ -8,13 +8,16 @@ type StepHeaderProps = Readonly<{
   title: string;
   /** The larger size of the first step. */
   isDisplay?: boolean;
+  /** For a choice that the title asks for. */
+  titleId?: string;
 }>;
 
 /**
  * The title of a setup step. The step stands in the margin beside it where there is room, and above
  * it where there is none. The strokes repeat what the text says.
  */
-export function StepHeader({ step, total, title, isDisplay = false }: StepHeaderProps) {
+export function StepHeader(props: StepHeaderProps) {
+  const { step, total, title, isDisplay = false, titleId } = props;
   return (
     <div className="mb-8 flex flex-col gap-3">
       <div className="flex items-center gap-3 lg:absolute lg:right-full lg:mr-6 lg:flex-col lg:items-end lg:gap-2 lg:pt-2">
@@ -31,6 +34,7 @@ export function StepHeader({ step, total, title, isDisplay = false }: StepHeader
         </div>
       </div>
       <h1
+        id={titleId}
         tabIndex={-1}
         className={cn(
           "font-semibold text-balance outline-none",

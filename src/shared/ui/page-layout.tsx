@@ -1,6 +1,7 @@
-import { type MouseEvent, type ReactNode, useRef } from "react";
+import { type ReactNode, useRef } from "react";
 import { common } from "@/shared/i18n/en/common";
 import { LuddyMark } from "./luddy-mark";
+import { SkipLink } from "./skip-link";
 import { TextLink } from "./text-link";
 
 type PageLayoutProps = Readonly<{
@@ -35,20 +36,9 @@ const Footer = ({
 /** Header, content and footer of every extension page, on the grid of design-system §4. */
 export function PageLayout({ nav, children, ...links }: PageLayoutProps) {
   const main = useRef<HTMLElement>(null);
-  /** The part after `#` is the page, so the link cannot use it. */
-  const skip = (event: MouseEvent) => {
-    event.preventDefault();
-    main.current?.focus();
-  };
   return (
     <div className="flex min-h-screen flex-col">
-      <a
-        href="#main"
-        onClick={skip}
-        className="sr-only rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground outline-ring focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus-visible:outline-focus focus-visible:outline-offset-2 focus-visible:outline-solid"
-      >
-        {common.app.skipToContent}
-      </a>
+      <SkipLink onSkip={() => main.current?.focus()} />
       <header className="border-b border-border px-4 py-3 md:px-8">
         <div className="mx-auto flex w-full max-w-280 items-center gap-2 text-base font-semibold">
           <LuddyMark />

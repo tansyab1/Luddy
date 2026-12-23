@@ -69,6 +69,8 @@ export default defineBackground(() => {
     logger,
   });
 
+  // For the toolbar button and the shortcut. Without it the panel still opens from Chrome's menu.
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
   chrome.runtime.onConnect.addListener(jobs.accept);
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     void gate.answer(message, sender).then(sendResponse);

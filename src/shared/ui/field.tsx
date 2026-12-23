@@ -70,7 +70,8 @@ type FieldProps = Readonly<{
   className?: string;
 }>;
 
-const FieldError = ({
+/** For a control that has no `Field` around it. Link it with `aria-describedby`. */
+export const FieldError = ({
   id,
   isAlert,
   children,

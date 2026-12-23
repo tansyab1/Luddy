@@ -226,12 +226,24 @@ test("the change signal reaches pages and content scripts with nothing in it", a
   worker,
   extensionId,
 }) => {
+  // Writing the install time gives a signal of its own. It must be over before this counts.
+  await loadWorkerCode(worker);
+  const installRecord = () =>
+    worker.evaluate(async () => {
+      const { createStateRepository } = luddyTestCode;
+      return (await createStateRepository({ onWrite: () => Promise.resolve() }).readActivation())
+        .status;
+    });
+  await expect.poll(installRecord).toBe("ok");
   const app = await openApp(context, extensionId);
-  await openFeed(context);
+  const feed = await openFeed(context);
   await app.evaluate(async () => {
     const received: unknown[] = [];
     Object.assign(globalThis, { received });
-    chrome.runtime.onMessage.addListener((message) => void received.push(message));
+    chrome.runtime.onMessage.addListener((message, sender) => {
+      // The setup tab that opened after the install sends its questions here too.
+      if (!sender.tab) received.push(message);
+    });
     const [tab] = await chrome.tabs.query({ url: "https://www.linkedin.com/*" });
     await chrome.scripting.executeScript({
       target: { tabId: tab?.id ?? -1 },
@@ -242,7 +254,6 @@ test("the change signal reaches pages and content scripts with nothing in it", a
       },
     });
   });
-  await loadWorkerCode(worker);
   await agree(worker);
 
   const signal = { v: 1, type: "state.changed" };
@@ -250,11 +261,7 @@ test("the change signal reaches pages and content scripts with nothing in it", a
     app.evaluate(() => (globalThis as unknown as { received: unknown[] }).received);
   // Two writes: consent and settings.
   await expect.poll(received).toEqual([signal, signal]);
-  const [, feed] = context.pages().filter((page) => !page.url().startsWith("about:"));
-  await expect(feed?.locator("html") ?? app.locator("html")).toHaveAttribute(
-    "data-received",
-    JSON.stringify(signal),
-  );
+  await expect(feed.locator("html")).toHaveAttribute("data-received", JSON.stringify(signal));
 });
 
 test("without consent a click opens the panel, and the text is stored nowhere", async ({
