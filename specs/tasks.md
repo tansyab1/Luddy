@@ -15,11 +15,11 @@ Status legend: `todo` · `in-progress` · `review` · `done` · `blocked`
 
 | ID | Task | Req | Depends on | Files / area | Size | Parallel | Status |
 |---|---|---|---|---|---|---|---|
-| T-001 | Scaffold the project and every command | NR-013, NR-123 | — | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `tsconfig.json`, `wxt.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `.prettierrc.json`, `.prettierignore`, `.gitignore`, `.editorconfig`, `src/entrypoints/background.ts`, `src/shared/lib` | M |  | todo |
-| T-002 | ESLint with the architecture's boundaries | R-008, NR-012, NR-015, NR-105, NR-115, NR-126 | T-001 | `eslint.config.js`, `tests/lint` | M | [P] | todo |
-| T-003 | Token build: two CSS outputs | NR-004, NR-010 | T-001 | `scripts/build-tokens.mjs`, `scripts/build-tokens.test.ts`, `src/shared/styles` | M | [P] | todo |
-| T-004 | Contrast check in CI | NR-004 | T-003 | `scripts/check-contrast.mjs`, `scripts/check-contrast.test.ts` | S | [P] | todo |
-| T-005 | Build parts, limits and environment validation | R-030, NR-013 | T-001 | `src/shared/config`, `.env.example`, `wxt.config.ts` | S | [P] | todo |
+| T-001 | Scaffold the project and every command | NR-013, NR-123 | — | `package.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `tsconfig.json`, `wxt.config.ts`, `vitest.config.ts`, `playwright.config.ts`, `.prettierrc.json`, `.prettierignore`, `.gitignore`, `.editorconfig`, `src/entrypoints/background.ts`, `src/shared/lib` | M |  | done |
+| T-002 | ESLint with the architecture's boundaries | R-008, NR-012, NR-015, NR-105, NR-115, NR-126 | T-001 | `eslint.config.js`, `tests/lint` | M | [P] | done |
+| T-003 | Token build: two CSS outputs | NR-004, NR-010 | T-001 | `scripts/build-tokens.mjs`, `scripts/build-tokens.test.ts`, `src/shared/styles` | M | [P] | done |
+| T-004 | Contrast check in CI | NR-004 | T-003 | `scripts/check-contrast.mjs`, `scripts/check-contrast.test.ts` | S | [P] | done |
+| T-005 | Build parts, limits and environment validation | R-030, NR-013 | T-001 | `src/shared/config`, `.env.example`, `wxt.config.ts` | S | [P] | done |
 | T-006 | Manifest, content security policy and snapshot check | NR-010, NR-014, NR-108, NR-115, NR-122 | T-005 | `wxt.config.ts`, `scripts/check-manifest.mjs`, `scripts/check-manifest.test.ts`, `scripts/manifest.snapshot.json`, `public` | S | [P] | todo |
 | T-007 | CI: quality and security jobs | NR-013, NR-123 | T-001, T-002, T-004, T-006 | `.github/workflows/ci.yml`, `.github/dependabot.yml`, `scripts/install-gitleaks.mjs`, `.size-limit.json` | S | [P] | todo |
 | T-008 | Message, job and error contracts | R-014, R-027, NR-102, NR-103 | T-001 | `src/shared/messaging/contracts.ts`, `src/shared/messaging/errors.ts`, `src/shared/messaging/contracts.test.ts`, `src/shared/messaging/types.test.ts` | M | [P] | todo |

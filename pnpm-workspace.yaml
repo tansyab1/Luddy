@@ -1,0 +1,12 @@
+# pnpm settings. This file also makes the folder its own workspace root.
+packages:
+  - "."
+
+# Seven days, in minutes: a new release is not installed before others could notice a problem.
+minimumReleaseAge: 10080
+savePrefix: ""
+engineStrict: true
+
+# No package needs an install script today. An update that adds one stops the installation.
+onlyBuiltDependencies: []
+strictDepBuilds: true
