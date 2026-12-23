@@ -1,40 +1,46 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { format } from "prettier";
 import { describe, expect, it } from "vitest";
 import packageJson from "../package.json" with { type: "json" };
 import budgets from "../.size-limit.json" with { type: "json" };
 
-const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-const workflow = read(".github/workflows/ci.yml");
-const linesWith = (word: string) => workflow.split("\n").filter((line) => line.includes(word));
+const FOLDER = new URL("../.github/workflows/", import.meta.url);
+const read = (name: string) => readFileSync(new URL(name, FOLDER), "utf8");
+const linesWith = (text: string, word: string) =>
+  text.split("\n").filter((line) => line.includes(word));
 
-describe("CI workflow (NR-013, NR-123)", () => {
-  it("runs every check of plan §3 on a pull request", () => {
-    const steps = linesWith("run: ").map((line) => line.split("run: ")[1]?.trim());
+/** The text of each job, by its name. Prettier has checked that the file is YAML. */
+const jobsOf = (workflow: string): Record<string, string> =>
+  Object.fromEntries(
+    (workflow.split(/^jobs:\n/m)[1] ?? "")
+      .split(/^(?= {2}[a-z0-9-]+:$)/m)
+      .filter((job) => /^ {2}[a-z0-9-]+:$/m.test(job))
+      .map((job) => [job.trim().split(":")[0] ?? "", job]),
+  );
+const commandsOf = (job = "") =>
+  linesWith(job, "run: ").map((line) => line.split("run: ")[1]?.trim());
 
-    expect(workflow).toMatch(/^ {2}pull_request:/m);
-    expect(steps).toEqual([
-      "pnpm install --frozen-lockfile",
-      "pnpm format:check",
-      "pnpm lint",
-      "pnpm typecheck",
-      "pnpm tokens:check",
-      "pnpm test:coverage",
-      "pnpm size",
-      "pnpm check:manifest",
-      "pnpm install --frozen-lockfile",
-      "pnpm secrets:scan",
-      "pnpm audit:deps",
-    ]);
+const INSTALL = "pnpm install --frozen-lockfile";
+const BROWSERS = "pnpm browsers:install";
+
+describe.each(readdirSync(FOLDER))("%s (NR-013, NR-123)", (name) => {
+  const workflow = read(name);
+
+  it("is YAML", async () => {
+    await expect(format(workflow, { parser: "yaml" })).resolves.toBeTruthy();
   });
 
   it("only names scripts that exist", () => {
-    const scripts = [...workflow.matchAll(/run: pnpm ([a-z:]+)$/gm)].map(([, name]) => name);
+    const scripts = commandsOf(workflow)
+      .filter((command) => command !== INSTALL)
+      .map((command) => /^pnpm ([a-z0-9:]+)( --pass-with-no-tests)?$/.exec(command ?? "")?.[1]);
 
-    expect(scripts.filter((name) => !(String(name) in packageJson.scripts))).toEqual([]);
+    expect(scripts.length).toBeGreaterThan(0);
+    expect(scripts.filter((script) => !(String(script) in packageJson.scripts))).toEqual([]);
   });
 
   it("pins each action to a commit and names its version", () => {
-    const actions = linesWith("uses: ");
+    const actions = linesWith(workflow, "uses: ");
 
     expect(actions.length).toBeGreaterThan(0);
     for (const line of actions) expect(line).toMatch(/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
@@ -43,17 +49,88 @@ describe("CI workflow (NR-013, NR-123)", () => {
   it("may only read, keeps no token and uses no secret", () => {
     expect(workflow).toMatch(/^permissions:\n {2}contents: read\n\n/m);
     expect(workflow.match(/permissions:/g)).toHaveLength(1);
-    expect(linesWith("persist-credentials: false")).toHaveLength(linesWith("checkout@").length);
+    expect(linesWith(workflow, "persist-credentials: false")).toHaveLength(
+      linesWith(workflow, "checkout@").length,
+    );
     expect(workflow).not.toContain("secrets.");
     expect(workflow).not.toContain("pull_request_target");
   });
 
-  it("uses Node 24 and gives the secret scan the full history", () => {
-    expect(linesWith("node-version: ").map((line) => line.trim())).toEqual([
-      "node-version: 24",
-      "node-version: 24",
+  it("uses Node 24 and a time limit in every job", () => {
+    for (const job of Object.values(jobsOf(workflow))) {
+      expect(job).toContain("node-version: 24\n");
+      expect(job).toMatch(/timeout-minutes: \d+/);
+    }
+  });
+
+  it("keeps the browser reports of a job that failed", () => {
+    const withBrowser = Object.values(jobsOf(workflow)).filter((job) =>
+      /pnpm test:(e2e|visual|perf)/.test(job),
+    );
+
+    expect(withBrowser.length).toBeGreaterThan(0);
+    for (const job of withBrowser) {
+      const upload = job.slice(job.indexOf("- name: Keep the reports"));
+      expect(upload).toContain("if: failure()");
+      expect(upload).toContain("actions/upload-artifact@");
+      expect(upload).toMatch(/path: \|\n\s+playwright-report\n\s+test-results/);
+    }
+  });
+});
+
+describe("ci.yml", () => {
+  const workflow = read("ci.yml");
+  const jobs = jobsOf(workflow);
+
+  it("runs every check of plan §3 on a pull request", () => {
+    expect(workflow).toMatch(/^ {2}pull_request:/m);
+    expect(
+      Object.fromEntries(Object.entries(jobs).map(([name, job]) => [name, commandsOf(job)])),
+    ).toEqual({
+      quality: [
+        INSTALL,
+        "pnpm format:check",
+        "pnpm lint",
+        "pnpm typecheck",
+        "pnpm tokens:check",
+        "pnpm test:coverage",
+        "pnpm size",
+        "pnpm check:manifest",
+      ],
+      security: [INSTALL, "pnpm secrets:scan", "pnpm audit:deps"],
+      e2e: [INSTALL, BROWSERS, "pnpm test:e2e"],
+      "e2e-116": [INSTALL, BROWSERS, "pnpm test:e2e:116"],
+      // T-077 and T-074 remove the option when their first tests exist.
+      visual: [INSTALL, BROWSERS, "pnpm test:visual --pass-with-no-tests"],
+      performance: [INSTALL, BROWSERS, "pnpm test:perf --pass-with-no-tests"],
+      lighthouse: [INSTALL, BROWSERS, "pnpm test:lighthouse"],
+    });
+  });
+
+  it("gives the secret scan the full history", () => {
+    expect(jobs.security).toContain("fetch-depth: 0");
+  });
+
+  it("switches off Lighthouse only, and says until when", () => {
+    const off = Object.keys(jobs).filter((name) => jobs[name]?.includes("if: false"));
+
+    expect(off).toEqual(["lighthouse"]);
+    expect(jobs.lighthouse).toMatch(/if: false # .*T-0\d\d/);
+  });
+});
+
+describe("nightly.yml", () => {
+  const workflow = read("nightly.yml");
+
+  it("runs the long job every day and by hand", () => {
+    expect(workflow).toMatch(/^ {2}schedule:\n {4}- cron: "\d+ \d+ \* \* \*"/m);
+    expect(workflow).toMatch(/^ {2}workflow_dispatch:/m);
+    expect(workflow).not.toContain("pull_request");
+    expect(commandsOf(jobsOf(workflow)["long-job"])).toEqual([
+      INSTALL,
+      BROWSERS,
+      "pnpm test:e2e:nightly --pass-with-no-tests",
     ]);
-    expect(workflow.split("  security:")[1]).toContain("fetch-depth: 0");
   });
 });
 

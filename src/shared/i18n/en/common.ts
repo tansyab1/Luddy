@@ -7,6 +7,7 @@ export const common = {
   saved: "Saved.",
   stillWorking: "Still working. Local models can take longer.",
   cancelled: "Cancelled. The provider may still charge for work already done.",
+  optional: "(optional)",
   neverPosts: "Luddy never posts for you.",
   buttons: {
     cancel: "Cancel",
@@ -15,6 +16,8 @@ export const common = {
     continue: "Continue",
     copy: "Copy",
     dismiss: "Dismiss",
+    hide: "Hide",
+    show: "Show",
     tryAgain: "Try again",
     undo: "Undo",
   },

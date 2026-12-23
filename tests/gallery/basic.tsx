@@ -8,17 +8,10 @@ import { Alert } from "@/shared/ui/alert";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Skeleton } from "@/shared/ui/skeleton";
+import { Group, LONG_WORD } from "./parts";
 
 const BUTTON_VARIANTS = ["default", "outline", "ghost", "destructive", "link"] as const;
 const ALERT_VARIANTS = ["info", "warning", "danger", "success"] as const;
-const LONG_WORD = "Donaudampfschifffahrtsgesellschaftskapitänsmütze";
-
-const Group = ({ name, children }: { name: string; children: ReactNode }) => (
-  <section aria-label={name} data-gallery={name} className="flex flex-col gap-4">
-    <h2 className="text-lg font-semibold">{name}</h2>
-    {children}
-  </section>
-);
 
 const Row = ({ name, children }: { name: string; children: ReactNode }) => (
   <div data-gallery={name} className="flex flex-wrap items-center gap-3">
