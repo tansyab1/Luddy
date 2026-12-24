@@ -42,6 +42,17 @@ const listen = (worker: Worker) =>
  */
 const TEXT = "h1";
 
+/** Without a limit a display that does not answer would hold the test for ever. */
+export function rightClick(
+  point: readonly number[],
+  env: NodeJS.ProcessEnv,
+  limitMs = CLICK_LIMIT_MS,
+): void {
+  const place = point.map((one) => String(Math.round(one)));
+  const limit = { timeout: limitMs, killSignal: "SIGKILL" } as const;
+  execFileSync("python3", [RIGHT_CLICK, ...place, ITEM_KEY], { env, ...limit });
+}
+
 /** Selects the heading, right-clicks it on the real screen and presses the item's key. */
 async function useItem(page: Page, worker: Worker, screen: Screen): Promise<Click | null> {
   await worker.evaluate(() => void ((globalThis as Seen).seenClick = null));
@@ -52,9 +63,7 @@ async function useItem(page: Page, worker: Worker, screen: Screen): Promise<Clic
   if (!box) throw new Error("The page shows no text");
   const place = await page.evaluate(() => [screenX, screenY + outerHeight - innerHeight] as const);
   const point = [place[0] + box.x + INTO_TEXT_PX, place[1] + box.y + box.height / 2];
-  execFileSync("python3", [RIGHT_CLICK, ...point.map((one) => String(Math.round(one))), ITEM_KEY], {
-    env: { ...process.env, ...screen },
-  });
+  rightClick(point, { ...process.env, ...screen });
   const end = Date.now() + CLICK_LIMIT_MS;
   while (Date.now() < end) {
     const click = await worker.evaluate(() => (globalThis as Seen).seenClick ?? null);

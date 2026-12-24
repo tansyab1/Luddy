@@ -1,8 +1,10 @@
 /** How the end-to-end tests start a browser, with a made-up browser. */
 import { describe, expect, it, vi } from "vitest";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { BrowserContext, Page, Worker } from "@playwright/test";
-import { startWithWorker } from "../e2e/support/browser-start";
+import { keepFolder, startWithWorker } from "../e2e/support/browser-start";
 
 const EXTENSION = tmpdir();
 const LIMITS = { seenMs: 5, answerMs: 20 };
@@ -61,10 +63,11 @@ describe("a browser whose worker Playwright sees", () => {
   });
 
   it("is used too if that takes a little longer", async () => {
-    const { started, browsers, launch } = start({ seen: "late", answer: answers });
+    const { started, browsers, launch, note } = start({ seen: "late", answer: answers });
     expect(await started).toEqual({ context: browsers[0]?.context, worker: WORKER });
     expect(launch).toHaveBeenCalledTimes(1);
     expect(browsers[0]?.page.close).toHaveBeenCalledTimes(1);
+    expect(note.mock.calls).toEqual([[expect.stringMatching(/only after .* asked/)]]);
   });
 });
 
@@ -83,6 +86,25 @@ describe("a browser whose worker answers, but which Playwright does not see", ()
     expect(launch).toHaveBeenCalledTimes(3);
     expect(browsers.slice(0, 3).map(({ close }) => close.mock.calls.length)).toEqual([1, 1, 1]);
   });
+});
+
+it("a new start finds the profile as it was before the first one", () => {
+  const folder = mkdtempSync(join(tmpdir(), "luddy-kept-"));
+  try {
+    writeFileSync(join(folder, "state"), "old version");
+    const kept = keepFolder(folder);
+    for (const start of ["first", "second"]) {
+      writeFileSync(join(folder, "state"), `updated by the ${start}`);
+      writeFileSync(join(folder, "new"), "");
+      kept.restore();
+      expect(readFileSync(join(folder, "state"), "utf8")).toBe("old version");
+      expect(existsSync(join(folder, "new"))).toBe(false);
+    }
+    kept.forget();
+    expect(existsSync(kept.copy)).toBe(false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 describe("a worker that does not work", () => {

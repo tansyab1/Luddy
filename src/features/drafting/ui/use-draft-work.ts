@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Budget } from "@/shared/lib/text-budget";
 import type {
   Destination,
@@ -8,9 +8,16 @@ import type {
   Workspace,
 } from "@/shared/messaging/contracts";
 import type { AppError } from "@/shared/messaging/errors";
-import { type JobState, useJob } from "@/shared/messaging/use-job";
+import { useJob } from "@/shared/messaging/use-job";
 import { fitSource } from "../domain/fit-source";
 import { withinContract } from "./source-fields";
+import {
+  errorOf,
+  type FromFindings,
+  isAboutEdits,
+  useDraftJob,
+  useStoredAfter,
+} from "./use-draft-job";
 import { type Adjustment, textOf, useDraftSet } from "./use-draft-set";
 import { ofTab } from "./use-edit-saver";
 import { useSource } from "./use-source";
@@ -42,10 +49,6 @@ type Options = Readonly<{
   onStored: () => void;
 }>;
 
-const errorOf = (job: JobState): AppError | null => (job.status === "error" ? job.error : null);
-/** The worker has found edits that this screen did not know about. */
-const isAboutEdits = (error: AppError | null) => error?.reason === "edited_drafts";
-
 /** What will be left out of the next request. The same rules as in the worker. */
 function useFit(
   source: PostContext,
@@ -72,14 +75,6 @@ function useFit(
   };
 }
 
-/** Calls `onStored` when a job has ended in a way that changed the store. */
-function useStoredAfter(job: JobState, onStored: () => void) {
-  const hasChanged = job.status === "done" || isAboutEdits(errorOf(job));
-  useEffect(() => {
-    if (hasChanged) onStored();
-  }, [hasChanged, onStored]);
-}
-
 type Parts = Readonly<{
   options: Options;
   text: ReturnType<typeof useSource>;
@@ -88,32 +83,30 @@ type Parts = Readonly<{
   isAdjusting: boolean;
 }>;
 
-/** The last job for new drafts, with the text that it was given. */
-function useDraftJob(onStored: () => void) {
-  const { state, start, cancel } = useJob();
-  const [sent, setSent] = useState<PostContext | null>(null);
-  useStoredAfter(state, onStored);
-  return { state, start, cancel, sent, setSent };
-}
+type DraftRequest = Parameters<ReturnType<typeof useDraftJob>["start"]>[0];
 
-const draftRequest = ({ options, text, isPartKnown }: Parts, source: PostContext) => {
+function draftRequest(parts: Parts, replaces?: string): DraftRequest {
+  const { options, text, isPartKnown } = parts;
   const { tabId, destination } = options;
   const { destinationId } = destination;
   const { task } = text.fields;
-  return { kind: "draft", task, ...ofTab(tabId), destinationId, source, isPartKnown } as const;
-};
+  const source = withinContract(text.source);
+  const request = { task, ...ofTab(tabId), destinationId, source, isPartKnown };
+  return { kind: "draft", ...request, ...(replaces !== undefined && { replaces }) };
+}
 
 /** The set whose edits the user can still give up. Never the same one twice: then it is another one. */
-function otherSetId({ latestSetId }: Options, shownId: string | undefined, givenUp: string | null) {
-  const latest = latestSetId?.() ?? shownId ?? null;
+function otherSetId({ latestSetId }: Options, shownId: string | null, givenUp: string | null) {
+  const latest = latestSetId?.() ?? shownId;
   return latest === givenUp ? null : latest;
 }
 
+export type StartOutcome = "sent" | "missing" | "asking" | "off";
+
 /** Sends for new drafts. Edits are never replaced without a question (AC-006c). */
 function useDrafting(job: ReturnType<typeof useDraftJob>, parts: Parts) {
-  const { options, text, drafts, isAdjusting } = parts;
-  const { isOff } = options;
-  const { set } = drafts;
+  const { options, text, drafts } = parts;
+  const setId = drafts.set?.setId ?? null;
   const [solved, setSolved] = useState<AppError | null>(null);
   const [askedFor, setAskedFor] = useState<string | null>(null);
   const [givenUp, setGivenUp] = useState<string | null>(null);
@@ -121,35 +114,34 @@ function useDrafting(job: ReturnType<typeof useDraftJob>, parts: Parts) {
   const last = errorOf(job.state);
   const isUnknownEdit = last !== solved && isAboutEdits(last);
 
-  const send = (replaces?: string) => {
-    const source = withinContract(text.source);
+  const send = (using: FromFindings | null, replaces?: string) => {
     setAskedFor(null);
     setSolved(null);
     setGivenUp(replaces ?? null);
-    job.setSent(source);
     text.fold();
-    job.start({ ...draftRequest(parts, source), ...(replaces !== undefined && { replaces }) });
+    void job.start(draftRequest(parts, replaces), using);
   };
-  const start = (): "sent" | "missing" | "asking" | "off" => {
-    if (isOff || isAdjusting) return "off";
+  const start = (using: FromFindings | null = null): StartOutcome => {
+    job.remember(using);
+    if (options.isOff || parts.isAdjusting) return "off";
     if (!text.check()) return "missing";
-    if (set && drafts.hasEdits) {
-      setAskedFor(set.setId);
+    if (setId !== null && drafts.hasEdits) {
+      setAskedFor(setId);
       return "asking";
     }
-    send();
+    send(using);
     return "sent";
   };
   const keep = () => {
     setAskedFor(null);
     if (isUnknownEdit) setSolved(last);
   };
-  const other = isUnknownEdit ? otherSetId(options, set?.setId, givenUp) : null;
+  const other = isUnknownEdit ? otherSetId(options, setId, givenUp) : null;
   const replace = () => {
-    const replaced = isUnknownEdit ? other : (set?.setId ?? null);
-    if (replaced !== null && !isOff && text.check()) send(replaced);
+    const replaced = isUnknownEdit ? other : setId;
+    if (replaced !== null && !options.isOff && text.check()) send(job.findings, replaced);
   };
-  const isAsked = isUnknownEdit ? other !== null : set !== null && askedFor === set.setId;
+  const isAsked = isUnknownEdit ? other !== null : setId !== null && askedFor === setId;
   return {
     status: isUnknownEdit ? "idle" : status,
     error: last === solved || isUnknownEdit ? null : last,
@@ -157,6 +149,8 @@ function useDrafting(job: ReturnType<typeof useDraftJob>, parts: Parts) {
     /** Edits stand in the way that this screen cannot show or give up. */
     isBlockedByEdits: isUnknownEdit && other === null,
     start,
+    /** The same request again, with the same findings. */
+    retry: () => start(job.findings),
     solve: () => setSolved(last),
   } as const;
 }

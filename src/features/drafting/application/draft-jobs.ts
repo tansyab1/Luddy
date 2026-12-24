@@ -15,10 +15,12 @@ import { isSameText, textOfResearch } from "@/shared/messaging/same-text";
 import type { SessionStore } from "@/shared/storage/session-store";
 import { adjustedAnswer, draftsAnswer, type DraftText } from "../domain/answers";
 import { draftBudget } from "../domain/draft-budget";
+import { budgetBeside, findingData, withLinks, wordsBeside } from "../domain/findings";
 import { fitSource } from "../domain/fit-source";
 import { adjustRequest, draftRequest } from "../domain/prompt";
 import { quotesSample } from "../domain/sample-quotes";
 import { unknownDraft } from "./draft-set";
+import { type Findings, NO_FINDINGS, takeFindings } from "./findings-input";
 
 type Options = Readonly<{
   providers: ReadonlyMap<ProviderType, ModelProvider>;
@@ -31,7 +33,12 @@ type Options = Readonly<{
   readVoice: ReadVoice;
   session: Pick<
     SessionStore,
-    "readWorkspace" | "saveWorkspace" | "updateWorkspace" | "readIncoming" | "dropIncoming"
+    | "readWorkspace"
+    | "saveWorkspace"
+    | "updateWorkspace"
+    | "readIncoming"
+    | "dropIncoming"
+    | "takeIntent"
   >;
 }>;
 
@@ -45,6 +52,8 @@ type Asked = Readonly<{
   isPartKnown?: boolean | undefined;
   /** The draft that is adjusted. */
   draft?: string;
+  /** What the user has chosen from the research. It is never shortened. */
+  claims?: Findings["claims"];
 }>;
 
 type Texts = Readonly<{ source: PostContext; voice: VoiceProfile | null }>;
@@ -54,11 +63,11 @@ type Texts = Readonly<{ source: PostContext; voice: VoiceProfile | null }>;
  * it has not, nothing is sent, because Luddy never leaves out text without saying it (R-031).
  */
 function fitted(
-  { source, isPartKnown = false, draft }: Asked,
+  { source, isPartKnown = false, draft, claims = [] }: Asked,
   contextTokens: number | null,
   voice: VoiceProfile | null,
 ): Texts {
-  const budget = draftBudget(contextTokens, voice);
+  const budget = budgetBeside(claims, draftBudget(contextTokens, voice));
   const samples = voice?.samples ?? [];
   const fit = fitSource({ source, budget, samples, ...(draft !== undefined && { draft }) });
   if (fit.status === "too-long" || (fit.isPartial && !isPartKnown)) {
@@ -81,10 +90,11 @@ type Answered = string | readonly DraftText[];
 function withoutSamples<T extends Answered>(
   answer: z.ZodType<T>,
   voice: VoiceProfile | null,
-  { source, draft = "" }: Asked,
+  { source, draft = "", claims = [] }: Asked,
 ): z.ZodType<T> {
   const { text, target, comments } = source;
-  const seen = [draft, text, target?.text ?? "", ...comments.map((one) => one.text)];
+  const found = claims.map((claim) => JSON.stringify(findingData(claim)));
+  const seen = [draft, text, target?.text ?? "", ...comments.map((one) => one.text), ...found];
   // Sent as facts about the user, so a draft may use them, also if a sample has the same sentence.
   const known = [...seen, voice?.expertise ?? ""];
   return answer.refine((value: Answered) => {
@@ -152,17 +162,23 @@ const createDraft =
   ({ session, ask }: Tools): NonNullable<JobHandlers["draft"]> =>
   async ({ tabId, request }, context) => {
     const { task, source, intentId, isPartKnown, replaces } = request;
-    // Findings come with their own task. Drafts without them would not be what was asked for.
-    if (tabId === null || intentId !== undefined) throw notAvailable();
+    if (tabId === null) throw notAvailable();
     replaceable(await readWorkspace(session, tabId), replaces);
+    const { claims, links } =
+      intentId === undefined
+        ? NO_FINDINGS
+        : await takeFindings(session, { tabId, intentId, source });
+    const maxChars = wordsBeside(links);
     const incoming = await session.readIncoming(tabId);
     context.report({ type: "progress", step: "drafting" });
     const texts = await ask(context, {
-      asked: { source, isPartKnown },
-      request: (texts) => draftRequest({ task, ...texts }),
-      answer: draftsAnswer,
+      asked: { source, isPartKnown, claims },
+      request: (texts) => draftRequest({ task, ...texts, findings: claims, maxChars }),
+      answer: draftsAnswer(maxChars),
     });
-    const drafts = texts.map((one) => ({ draftId: crypto.randomUUID(), ...one }));
+    const drafts = texts.map(({ angle, text }) => ({
+      ...{ draftId: crypto.randomUUID(), angle, text: withLinks(text, links) },
+    }));
     const setId = crypto.randomUUID();
     await context.store(async () => {
       await session.saveWorkspace(tabId, (current) => {

@@ -34,9 +34,12 @@ type ClaimsProps = Readonly<{
   /** Where the job ended, in place of the count. */
   stopped?: string;
   actionFor?: (claim: ShownClaim) => ReactNode;
+  /** Stands below the list: what can be done with the claims together. */
+  footer?: ReactNode;
 }>;
 
-const Claims = ({ claims, planRef, notice, stopped, actionFor }: ClaimsProps) => {
+const Claims = (props: ClaimsProps) => {
+  const { claims, planRef, notice, stopped, actionFor, footer } = props;
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
@@ -60,6 +63,7 @@ const Claims = ({ claims, planRef, notice, stopped, actionFor }: ClaimsProps) =>
           </ol>
         </>
       )}
+      {footer}
     </section>
   );
 };
@@ -164,11 +168,13 @@ type ResearchResultsProps = Omit<ClaimsOnlyProps, "searchFailed"> &
     saysShortened: boolean;
     planRef: FocusPlan;
     actionFor: (claim: ShownClaim) => ReactNode;
+    claimsFooter: ReactNode;
     footer: ReactNode;
   }>;
 
 export function ResearchResults(props: ResearchResultsProps) {
-  const { research, name, saysShortened, planRef, actionFor, footer, ...place } = props;
+  const { research, name, saysShortened, planRef, actionFor, footer, claimsFooter, ...place } =
+    props;
   const { summary, claims, opinions, mode, usage } = research;
   return (
     <div className="flex flex-col gap-6">
@@ -183,6 +189,7 @@ export function ResearchResults(props: ResearchResultsProps) {
       <Summary planRef={planRef}>{summary}</Summary>
       <Claims
         {...{ claims, planRef, actionFor }}
+        footer={claimsFooter}
         notice={
           mode === "claims-only" && (
             <ClaimsOnlyNotice {...place} searchFailed={research.searchFailed} />

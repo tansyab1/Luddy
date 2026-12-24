@@ -454,9 +454,9 @@ describe("a draft job", () => {
     expect((await session.readIncoming(TAB))?.source?.text).toBe("Newer");
   });
 
-  it("does not leave findings out silently, as long as it cannot use them", async () => {
+  it("does not leave findings out silently if it does not know the intent", async () => {
     await expect(draft(post, { intentId: "intent-1" })).rejects.toMatchObject({
-      error: { code: "E9", reason: "not_available" },
+      error: { code: "policy", reason: "invalid_request" },
     });
     expect(send).not.toHaveBeenCalled();
   });

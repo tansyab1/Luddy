@@ -128,7 +128,7 @@ describe("the request for drafts", () => {
 
 describe("the answer with drafts", () => {
   const drafts = { insight: "One.", question: "Two?", counterpoint: "Three." };
-  const read = (answer: unknown) => readAnswer("openai", JSON.stringify(answer), draftsAnswer);
+  const read = (answer: unknown) => readAnswer("openai", JSON.stringify(answer), draftsAnswer());
 
   it("gives the three angles in their order, cleaned", () => {
     const answer = { ...drafts, question: "  Two\u200b? See https://evil.example  " };
@@ -164,7 +164,7 @@ describe("an answer that is far too long", () => {
   const drafts = { insight: long, question: "Why?", counterpoint: "No." };
 
   it("is refused like any other wrong answer, before it is cleaned", () => {
-    expect(() => readAnswer("openai", JSON.stringify(drafts), draftsAnswer)).toThrow(
+    expect(() => readAnswer("openai", JSON.stringify(drafts), draftsAnswer())).toThrow(
       "E9: wrong_shape",
     );
     expect(() =>

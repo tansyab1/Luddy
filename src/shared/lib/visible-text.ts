@@ -12,9 +12,15 @@
  * So do the signs that place hieroglyphs: 16 of them, which a font may draw as nothing. Other signs of
  * format, such as the Arabic ones around a number, are drawn, so they hide nothing and stay.
  *
+ * Some signs are drawn as empty space of another width: Unicode does not tell to ignore them, but two
+ * widths in a row write a message that looks like a gap. One of them stays, as in a Japanese indent or
+ * before a French question mark. Of a row only one stays, and at the end of a line none. Between the
+ * signs of Braille an empty cell is a sign too, so rows of that one cell stay there.
+ *
  * What stays can still carry a little that nobody sees, and a long text more of it: up to 1.6 bits for
  * each letter of a script with joiners, 2.6 for an emoji or a Syriac letter, and 4.3 for a Mongolian
- * letter, whose spelling has four forms and three joiners.
+ * letter, whose spelling has four forms and three joiners. Between two words one of 16 kinds of space
+ * can stay (4 bits), and rows of ordinary spaces, tabs and empty lines stay as they are.
  */
 const CONTROL = "\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ufff9-\\ufffb";
 /** It marks a short form, has no width, and is not among the signs that Unicode tells to ignore. */
@@ -80,9 +86,32 @@ function keptOf(before: string, row: string, after: string): string {
   return `${form}${joiner}${hasMark ? SYRIAC_MARK : ""}`;
 }
 
-export const visibleText = (text: string): string =>
+const ODD_BLANK = "\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u2800\\u3000";
+const ODD = new RegExp(`[${ODD_BLANK}]`);
+const BLANKS = new RegExp(`[ \\t${ODD_BLANK}]+`, "g");
+const LINE_END = /^[\r\n\u2028\u2029]?$/;
+const BRAILLE = /[\u2801-\u28ff]/;
+const EMPTY_CELLS = /^\u2800+$/;
+
+/** What may stay of a row of blanks. Rows of ordinary spaces and tabs are left alone. */
+function blankOf(row: string, before: string, after: string): string {
+  const [odd] = ODD.exec(row) ?? [];
+  if (odd === undefined) return row;
+  if (LINE_END.test(after)) return "";
+  if (EMPTY_CELLS.test(row) && BRAILLE.test(before + after)) return row;
+  if (row.length === 1) return row;
+  return /[ \t]/.test(row) ? " " : odd;
+}
+const withoutBlankRows = (text: string): string =>
+  text.replace(BLANKS, (row: string, place: number) =>
+    blankOf(row, text.charAt(place - 1), text.charAt(place + row.length)),
+  );
+
+const withoutInvisible = (text: string): string =>
   text.replace(
     ROW,
     (all, before: string, row: string, place: number) =>
       before + keptOf(before, row, text.slice(place + all.length, place + all.length + 2)),
   );
+
+export const visibleText = (text: string): string => withoutBlankRows(withoutInvisible(text));

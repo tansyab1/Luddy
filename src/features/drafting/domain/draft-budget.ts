@@ -6,6 +6,7 @@ import {
   type PostContext,
   type VoiceProfile,
 } from "@/shared/messaging/contracts";
+import type { GenerateRequest } from "@/features/providers/domain/provider";
 import { adjustRequest, draftRequest } from "./prompt";
 
 const CHANGES: readonly DraftChange[] = [
@@ -23,6 +24,9 @@ const FULL: PostContext = {
   hasMedia: true,
 };
 
+const textOf = ({ instructions, input, answer }: GenerateRequest) =>
+  [instructions, input, JSON.stringify(answer.schema)].join("");
+
 /** What a request holds beside the texts, for the longest one of drafting. Samples count as texts. */
 function longestFixedPart(voice: VoiceProfile | null): string {
   const context = {
@@ -33,9 +37,7 @@ function longestFixedPart(voice: VoiceProfile | null): string {
     ...(["comment", "reply"] as const).map((task) => draftRequest({ ...context, task })),
     ...CHANGES.map((change) => adjustRequest({ ...context, text: "-", change })),
   ];
-  const parts = requests.map(({ instructions, input, answer }) =>
-    [instructions, input, JSON.stringify(answer.schema)].join(""),
-  );
+  const parts = requests.map(textOf);
   return parts.reduce((longest, part) => (part.length > longest.length ? part : longest));
 }
 

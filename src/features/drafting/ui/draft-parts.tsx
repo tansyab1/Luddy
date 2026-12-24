@@ -80,6 +80,8 @@ export const StatusWords = ({ work, destination, isDiscarded = false }: StatusPr
   );
 };
 
+const MISSING_FIELD = "textarea[aria-invalid=true]";
+
 /** Moves the focus to a part of this view, now or after the next render. */
 function useFocusOn() {
   const view = useRef<HTMLDivElement>(null);
@@ -90,6 +92,10 @@ function useFocusOn() {
     if (wanted.current !== null) focusOn(wanted.current);
     wanted.current = null;
   });
+  // Research has sent the user here, and its own button is gone.
+  useLayoutEffect(() => {
+    if (document.activeElement === document.body) focusOn(MISSING_FIELD);
+  }, []);
   const focusLater = (selector: string) => {
     wanted.current = selector;
   };
@@ -120,12 +126,15 @@ export function useStart(work: DraftWork, planRef: FocusPlan) {
   const opener = useRef("new");
   const start = (from: "draft" | "new" | "retry") => {
     opener.current = from;
-    const outcome = work.start();
+    const outcome = from === "retry" ? work.retry() : work.start();
     if (outcome === "sent") planRef.current = "cancel";
-    if (outcome === "missing") focusLater("textarea[aria-invalid=true]");
+    if (outcome === "missing") focusLater(MISSING_FIELD);
   };
   const question = work.question.isAsking && (
-    <EditsQuestion work={work} onKept={() => focusLater(`[data-action=${opener.current}]`)} />
+    <EditsQuestion
+      work={work}
+      onKept={() => focusLater(`[data-action=${opener.current}], ${DRAFT_ACTION}`)}
+    />
   );
   return { view, focusOn, focusLater, start, question };
 }

@@ -15,6 +15,8 @@ type DraftTabProps = Readonly<{
   destination: Destination;
   /** The page beside the panel, as far as Luddy knows it. */
   page: PublicState["page"];
+  /** Set from outside if a start in Research leads here, so that the focus comes along. */
+  planRef?: FocusPlan;
   /** Opens the page of the app page that can put something right. */
   onOpenApp: (route: OpenRoute) => void;
 }>;
@@ -63,13 +65,15 @@ const Sending = (props: SendingProps) => {
 };
 
 /** SP1: a text, three drafts of a comment or reply, edit, copy. */
-export function DraftTab({ work, destination, page, onOpenApp }: DraftTabProps) {
+export function DraftTab(props: DraftTabProps) {
+  const { work, destination, page, onOpenApp } = props;
   const { text, status, set, isOff } = work;
   const id = useId();
   const [lineId, noteId, pageId] = [`${id}-line`, `${id}-note`, `${id}-page`];
   const linked = [lineId, needsTextNote(text) && noteId, isOff && pageId];
   const describedBy = linked.filter(Boolean).join(" ");
-  const planRef = useFocusPlan();
+  const ownPlan = useFocusPlan();
+  const planRef = props.planRef ?? ownPlan;
   const { view, ...ways } = useStart(work, planRef);
   const [isDiscarded, setDiscarded] = useState(false);
   const leaveDrafts = () => {

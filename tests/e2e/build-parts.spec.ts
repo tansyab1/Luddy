@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import { extname, join } from "node:path";
 import type { BrowserContext, Page } from "@playwright/test";
-import { startWithWorker } from "./support/browser-start";
+import { keepFolder, startWithWorker } from "./support/browser-start";
 import { copyWithAccess, extensionFolder, launch, untilActivated } from "./support/fixtures";
 import { startGuard } from "./support/guard";
 import { expect, test } from "./support/part-builds";
@@ -288,10 +288,13 @@ const updating = test.extend<{ updated: Updated }>({
     copyWithAccess(partFolders["first release"], extension, "99.0.0");
     rmSync(join(profile, "Default/Service Worker"), { recursive: true });
     const servers = { linkedin, provider };
+    // Another start on the used profile would be no update any more.
+    const kept = keepFolder(profile);
     const started = await startWithWorker({
       launch: () => launch({ profile, extension, servers, launchOptions, channel }),
       extension,
-    });
+      beforeNext: kept.restore,
+    }).finally(kept.forget);
     try {
       const worker = await untilActivated(started.worker);
       const guard = await startGuard({ context: started.context, worker, linkedin, provider });

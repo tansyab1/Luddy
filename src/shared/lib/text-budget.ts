@@ -49,7 +49,7 @@ export type FitResult =
   | Readonly<{ status: "too-long" }>;
 
 const encoder = new TextEncoder();
-const bytesOf = (text: string) => encoder.encode(text).length;
+export const bytesOf = (text: string) => encoder.encode(text).length;
 /** Texts travel as JSON strings, where a quote or a line break takes two bytes. */
 export const sentBytesOf = (text: string) => bytesOf(JSON.stringify(text));
 /** Takes the same room as a text of which only `sentBytesOf` is known. The quotes count. */

@@ -20,15 +20,19 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 import packageJson from "../package.json" with { type: "json" };
 import { copyProject } from "../tests/setup/project-copy";
 import { packageProblems } from "./build-release.mjs";
+import { placePackage } from "./package-release.mjs";
 
 const BUILD_LIMIT_MS = 120_000;
 const COMMAND_LIMIT_MS = 30_000;
 const PROJECT = process.cwd();
+/** Below the home folder: where the command builds. */
+const PLACE = ".cache/luddy-release";
 const { PATH, HOME } = process.env;
 const ENV = { LUDDY_PRIVACY_POLICY_URL: "https://policy.luddy.madeup/privacy" };
 const DECISION = {
@@ -131,6 +135,9 @@ function changePackage(): void {
 beforeAll(() => {
   copy = mkdtempSync(join(tmpdir(), "luddy-package-"));
   copyProject(copy);
+  // Without it a build would take one from a folder above.
+  cpSync(join(PROJECT, "tsconfig.json"), join(copy, "tsconfig.json"));
+  mkdirSync(join(copy, ".output"));
   // As in the project, whose `node_modules` is a folder. Here it can be a link.
   write(".gitignore", `${readFileSync(join(PROJECT, ".gitignore"), "utf8")}\nnode_modules\n`);
   write(LISTED_FILE, "listed");
@@ -218,25 +225,24 @@ describe("a package", { timeout: COMMAND_LIMIT_MS }, () => {
 });
 
 describe("a command that is told to stop", { timeout: COMMAND_LIMIT_MS }, () => {
-  /** Stops the command as soon as it installs, and returns what then lies in the temporary folder. */
+  /** Stops the command as soon as it installs, and returns what then lies in its private place. */
   const stopWhileInstalling = async (path = PATH) => {
-    const temporary = mkdtempSync(join(copy, ".output/stop-"));
-    const env = { PATH: path, HOME, npm_config_store_dir: STORE, ...ENV, TMPDIR: temporary };
+    const home = mkdtempSync(join(copy, ".output/stop-"));
+    const place = join(home, PLACE);
+    const env = { PATH: path, HOME: home, npm_config_store_dir: STORE, ...ENV };
     const args = ["scripts/package-release.mjs", "--channel", "beta"];
     const command = spawn(process.execPath, args, { cwd: copy, env, stdio: "ignore" });
     const ended = once(command, "exit");
+    onTestFinished(() => void command.kill("SIGKILL"));
     const isInstalling = () =>
-      readdirSync(temporary).some((name) =>
-        existsSync(join(temporary, name, "luddy/node_modules")),
-      );
+      existsSync(place) &&
+      readdirSync(place).some((name) => existsSync(join(place, name, "luddy/node_modules")));
     await vi.waitFor(() => expect(isInstalling()).toBe(true), { timeout: COMMAND_LIMIT_MS / 2 });
     command.kill("SIGTERM");
 
     expect(await ended).toEqual([1, null]);
-    // pnpm leaves a cache of its own there.
-    return readdirSync(temporary).filter((name) => name.startsWith("luddy-"));
+    return readdirSync(place);
   };
-  beforeAll(() => void mkdirSync(join(copy, ".output"), { recursive: true }));
 
   it("leaves no package and no folder behind", async () => {
     expect(await stopWhileInstalling()).toEqual([]);
@@ -259,6 +265,151 @@ describe("a command that is told to stop", { timeout: COMMAND_LIMIT_MS }, () => 
     writeFileSync(join(programs, "pnpm"), slowPnpm, { mode: 0o755 });
 
     expect(await stopWhileInstalling(`${programs}${delimiter}${PATH}`)).toEqual([]);
+  });
+});
+
+describe("the last step", () => {
+  const placeIn = (folder: string, throwIfAborted: () => void) =>
+    placePackage({
+      folder: join(folder, "release"),
+      name: "made-up.zip",
+      content: Buffer.from("made up"),
+      signal: { throwIfAborted },
+    });
+  const stopAt = (time: number) => {
+    let looks = 0;
+    return () => {
+      looks += 1;
+      if (looks === time) throw new Error("stopped");
+    };
+  };
+
+  it.each([
+    ["before the file is written", 1],
+    ["before the file gets its name", 2],
+  ])("a stop %s leaves nothing", async (_, time) => {
+    const folder = mkdtempSync(join(copy, ".output-"));
+    await expect(placeIn(folder, stopAt(time))).rejects.toThrow("stopped");
+    expect(existsSync(join(folder, "release"))).toBe(false);
+    rmSync(folder, { recursive: true });
+  });
+
+  it("without a stop the package is there, alone", async () => {
+    const folder = mkdtempSync(join(copy, ".output-"));
+    await placeIn(folder, () => undefined);
+    expect(readdirSync(join(folder, "release"))).toEqual(["made-up.zip"]);
+    rmSync(folder, { recursive: true });
+  });
+});
+
+describe("two runs at once", { timeout: BUILD_LIMIT_MS }, () => {
+  /** A run that stands still while it installs. */
+  const startStandingRun = async () => {
+    const [home, programs] = ["home-", "programs-"].map((name) =>
+      mkdtempSync(join(copy, `.output/${name}`)),
+    ) as [string, string];
+    const standing = `#!${process.execPath}
+      import fs from "node:fs";
+      if (process.argv[2] === "store") { console.log("/made-up"); process.exit(0); }
+      fs.writeFileSync(${JSON.stringify(join(home, "stands"))}, String(process.pid));
+      setInterval(() => {}, 1_000);`;
+    writeFileSync(join(programs, "pnpm"), standing, { mode: 0o755 });
+    const command = spawn(process.execPath, ["scripts/package-release.mjs", "--channel", "beta"], {
+      ...{ cwd: copy, stdio: "ignore" },
+      env: { PATH: `${programs}${delimiter}${PATH}`, HOME: home, ...ENV },
+    });
+    const ended = once(command, "exit");
+    onTestFinished(() => void command.kill("SIGKILL"));
+    const stands = join(home, "stands");
+    await vi.waitFor(() => expect(existsSync(stands)).toBe(true), { timeout: COMMAND_LIMIT_MS });
+    const standingId = Number(readFileSync(stands, "utf8"));
+    onTestFinished(() => void process.kill(standingId, "SIGKILL"));
+    return { command, ended };
+  };
+
+  it("the second one refuses and touches nothing; a killed one blocks nobody", async () => {
+    const first = await startStandingRun();
+    const kept = join(copy, ".output/release/kept.zip");
+    mkdirSync(join(copy, ".output/release"), { recursive: true });
+    writeFileSync(kept, "");
+    const second = await run(["--channel", "beta"]);
+    expect(second.said).toContain("Another pnpm release:package is running");
+    expect(second.code).toBe(1);
+    expect(existsSync(kept)).toBe(true);
+
+    first.command.kill("SIGKILL");
+    await first.ended;
+    // The program that the killed run had started goes on, as it would in earnest.
+    const third = await run(["--channel", "public"]);
+    expect(third.said).toContain("R1: ");
+    expect(existsSync(kept)).toBe(false);
+  });
+});
+
+describe("files above the build folder", { timeout: BUILD_LIMIT_MS }, () => {
+  /** A home of its own. The build folder is in its cache. */
+  const buildIn = async (home: string) => {
+    const outcome = await run(["--channel", "beta"], { ...ENV, HOME: home });
+    expect(outcome.said).toContain("SHA-256: ");
+    expect(outcome.said).toContain(`Packages from: ${STORE}`);
+    return /SHA-256: (\w+)/.exec(outcome.said)?.[1];
+  };
+
+  it("change nothing: the same commit gives the same package", async () => {
+    const [clean, hostile] = ["clean-", "hostile-"].map((name) =>
+      mkdtempSync(join(copy, `.output/${name}`)),
+    ) as [string, string];
+    const cache = join(hostile, ".cache");
+    const place = join(hostile, PLACE);
+    mkdirSync(place, { recursive: true });
+    for (const folder of [hostile, cache, place]) {
+      for (const name of [".gitignore", ".rgignore"]) {
+        writeFileSync(join(folder, name), "*.html\n*.tsx\n*.ts\n");
+      }
+      writeFileSync(join(folder, "postcss.config.mjs"), "throw new Error('from above');");
+      writeFileSync(join(folder, ".browserslistrc"), "ie 11");
+      writeFileSync(join(folder, "tsconfig.json"), '{"compilerOptions":{"target":"es5"}}');
+      writeFileSync(join(folder, ".env"), "LUDDY_GEMINI=on");
+      writeFileSync(join(folder, ".wxtrc"), "outDir=elsewhere");
+    }
+    mkdirSync(join(hostile, ".config/git"), { recursive: true });
+    writeFileSync(join(hostile, ".config/git/ignore"), "*.html\n*.tsx\n");
+
+    expect(await buildIn(hostile)).toBe(await buildIn(clean));
+  });
+
+  it("a file that no boundary stops is named, and there is no package", async () => {
+    const home = mkdtempSync(join(copy, ".output/ignoring-"));
+    writeFileSync(join(home, ".ignore"), "*.tsx\n");
+    const { code, said } = await run(["--channel", "beta"], { ...ENV, HOME: home });
+    expect(said).toContain(join(home, ".ignore"));
+    expect(code).toBe(1);
+    expect(existsSync(join(copy, ".output/release"))).toBe(false);
+  });
+
+  it("a package that only a folder above holds is not loaded", async () => {
+    const folder = mkdtempSync(join(copy, ".output/above-"));
+    const inner = join(folder, "luddy");
+    for (const [place, name] of [
+      [folder, "zq-above"],
+      [inner, "zq-own"],
+    ] as const) {
+      mkdirSync(join(place, "node_modules", name), { recursive: true });
+      writeFileSync(join(place, "node_modules", name, "index.js"), "console.log('loaded')");
+    }
+    const load = (code: string) =>
+      promisify(execFile)(
+        process.execPath,
+        ["--import", pathToFileURL(join(copy, "scripts/stay-inside.mjs")).href, "-e", code],
+        { cwd: inner, env: { PATH } },
+      );
+    expect((await load(`require("zq-own"); require("node:fs")`)).stdout).toBe("loaded\n");
+    for (const code of [`require("zq-above")`, `import("zq-above")`]) {
+      await expect(load(code)).rejects.toMatchObject({
+        stdout: "",
+        stderr: expect.stringContaining("lies outside the build folder") as string,
+      });
+    }
   });
 });
 
@@ -350,6 +501,14 @@ describe("no package", { timeout: COMMAND_LIMIT_MS }, () => {
 
   it("from the building step alone, in the project itself", () =>
     expectRefusal("Only pnpm release:package makes a package", { script: "build-release" }));
+
+  it("from the building step alone, in a copy without a repository", async () => {
+    const kept = `${copy}-git`;
+    renameSync(join(copy, ".git"), kept);
+    await expectRefusal("Only pnpm release:package makes a package", {
+      script: "build-release",
+    }).finally(() => renameSync(kept, join(copy, ".git")));
+  });
 
   it("a build for a channel asks for the approvals too", async () => {
     commit([]);

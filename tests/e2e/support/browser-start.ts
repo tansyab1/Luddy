@@ -7,7 +7,7 @@
  * of Luddy: then nothing is started again, and the test fails.
  */
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
+import { cpSync, realpathSync, rmSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 
@@ -49,10 +49,27 @@ async function askWorker(page: Page, address: string, limitMs: number): Promise<
   if (answer?.ok !== true) throw new Error("Luddy's worker does not answer");
 }
 
+const print = (words: string) => void process.stderr.write(`${words}\n`);
+
+/** Keeps a copy of a profile, for a start that must find it as the first one did. */
+export function keepFolder(folder: string) {
+  const copy = `${folder}-kept`;
+  const remove = (one: string) => rmSync(one, { recursive: true, force: true });
+  const take = (from: string, to: string) =>
+    cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+  remove(copy);
+  take(folder, copy);
+  const restore = () => {
+    remove(folder);
+    take(copy, folder);
+  };
+  return { copy, restore, forget: () => remove(copy) };
+}
+
 /** The worker, or null if it answers but Playwright does not see it. */
 async function findWorker(
   context: BrowserContext,
-  { extension, seenMs = SEEN_MS, answerMs = ANSWER_MS }: Request,
+  { extension, note = print, seenMs = SEEN_MS, answerMs = ANSWER_MS }: Request,
 ): Promise<Worker | null> {
   const seen = () => context.serviceWorkers()[0];
   // Without the event the question below decides, so its error says nothing yet.
@@ -63,11 +80,12 @@ async function findWorker(
   const page = await context.newPage();
   await askWorker(page, `chrome-extension://${extensionIdOf(extension)}/app.html`, answerMs);
   const late = seen();
-  if (late) await page.close();
+  if (late) {
+    note("[browser] Playwright saw the worker only after Luddy was asked");
+    await page.close();
+  }
   return late ?? null;
 }
-
-const print = (words: string) => void process.stderr.write(`${words}\n`);
 
 export async function startWithWorker(request: Request): Promise<Started> {
   const { launch, beforeNext, note = print } = request;

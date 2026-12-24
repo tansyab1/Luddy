@@ -26,22 +26,27 @@ const rawText = z.string().max(ANSWER_TEXT_MAX_CHARS);
 const rawDrafts = z.strictObject({ insight: rawText, question: rawText, counterpoint: rawText });
 
 /** Counted after cleaning: a gap can be longer than the address in its place. */
-const shownText = z.string().min(1).max(DRAFT_MAX_CHARS);
+const shownText = (maxChars: number) => z.string().min(1).max(maxChars);
 
 const sameWhenRead = (text: string) => text.toLowerCase().replace(/\s+/g, " ");
 const areDistinct = (drafts: readonly DraftText[]) =>
   new Set(drafts.map(({ text }) => sameWhenRead(text))).size === drafts.length;
 
-/** For `readAnswer`: three different, clean drafts, or none. */
-export const draftsAnswer: z.ZodType<DraftText[]> = rawDrafts
-  .transform((answer) => DRAFT_ANGLES.map((angle) => ({ angle, text: cleanDraft(answer[angle]) })))
-  .pipe(
-    z.array(z.strictObject({ angle: z.enum(DRAFT_ANGLES), text: shownText })).refine(areDistinct),
-  );
+/** For `readAnswer`: three different, clean drafts, or none. `maxChars`: less if links follow. */
+export const draftsAnswer = (maxChars = DRAFT_MAX_CHARS): z.ZodType<DraftText[]> =>
+  rawDrafts
+    .transform((answer) =>
+      DRAFT_ANGLES.map((angle) => ({ angle, text: cleanDraft(answer[angle]) })),
+    )
+    .pipe(
+      z
+        .array(z.strictObject({ angle: z.enum(DRAFT_ANGLES), text: shownText(maxChars) }))
+        .refine(areDistinct),
+    );
 
 /** For `readAnswer`: the new text. Addresses in `editedText` are the user's own and stay. */
 export const adjustedAnswer = (editedText: string): z.ZodType<string> =>
   z
     .strictObject({ text: rawText })
     .transform(({ text }) => cleanDraft(text, addressesIn(editedText)))
-    .pipe(shownText);
+    .pipe(shownText(DRAFT_MAX_CHARS));

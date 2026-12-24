@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import { useRowFocus } from "@/features/providers/ui/use-row-focus";
 import { SERVICE_DESCRIPTIONS } from "@/features/research/domain/search-service";
+import { UsageSummary } from "@/features/usage/ui/usage-summary";
 import { voiceSummary } from "@/features/voice/domain/voice-values";
 import { hrefOf } from "@/shared/config/routes";
 import { common } from "@/shared/i18n/en/common";
@@ -117,6 +118,7 @@ export function DataSettings() {
             </ul>
           </section>
         )}
+        {data && <UsageSummary data={data} />}
         <AgreedSection data={data} onWithdrawn={onWithdrawn} />
         <DeleteEverything
           names={data ? items.filter(isStored).map(({ name }) => name) : ALL_NAMES}

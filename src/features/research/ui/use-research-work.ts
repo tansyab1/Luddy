@@ -14,6 +14,7 @@ import type { AppError } from "@/shared/messaging/errors";
 import { isSameText } from "@/shared/messaging/same-text";
 import { type JobState, useJob } from "@/shared/messaging/use-job";
 import { fitResearchWithin } from "../domain/research-text";
+import { drafterFor } from "./draft-with-findings";
 import { inTextOrder, newResult, shownResult, withChecked } from "./findings";
 
 /** The two jobs of this view. The draft work must know of them: they use the same text. */
@@ -38,7 +39,10 @@ type Options = Readonly<{
   isOff: boolean;
   jobs: ReturnType<typeof useResearchJobs>;
   /** Draft and Research share the text of the tab, and research must not lose edited drafts. */
-  draftWork: Pick<DraftWork, "text" | "drafts" | "isSelectionDiscarded">;
+  draftWork: Pick<
+    DraftWork,
+    "text" | "drafts" | "isSelectionDiscarded" | "start" | "status" | "adjusting"
+  >;
   /** What is stored has changed, or must be read again. */
   onStored: () => void;
 }>;
@@ -276,6 +280,8 @@ export function useResearchWork(options: Options) {
     newText: draftWork.text.newText,
     isRunning: jobs.isRunning,
     cancel: whole.cancel,
+    /** FR-27: drafts from claims of the result that is shown. */
+    drafter: drafterFor(options),
     /** The check of one claim. */
     one: {
       ...{ claimId: sending.checked?.claimId ?? null, state: one.state, cancel: one.cancel },

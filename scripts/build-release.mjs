@@ -11,10 +11,11 @@ import { fileURLToPath } from "node:url";
 import { zip } from "wxt";
 import packageJson from "../package.json" with { type: "json" };
 import { bundleProblems, manifestProblems, readManifest } from "./check-manifest.mjs";
-import { checkRelease, RELEASE_FOLDER, WORK_FOLDER } from "./check-release.mjs";
+import { checkRelease, COMMIT_VARIABLE, RELEASE_FOLDER, WORK_FOLDER } from "./check-release.mjs";
 import snapshot from "./manifest.snapshot.json" with { type: "json" };
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const COMMIT = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const TEXT_FILES = new Set([".js", ".json", ".html", ".css"]);
 
 /**
@@ -103,8 +104,12 @@ async function buildArchive(root, settings) {
 
 /** @param {string} root @param {string[]} args @returns {Promise<string[]>} what stops the package */
 async function buildRelease(root, args) {
-  // A folder with a repository is where somebody works, and not one commit.
-  if (existsSync(join(root, ".git"))) return ["Only pnpm release:package makes a package (R-035)"];
+  // A folder with a repository is where somebody works, and not one commit. A copy without one can
+  // hold a changed policy: only `package-release.mjs` has compared the files with a commit.
+  const isStartedAlone = !COMMIT.test(process.env[COMMIT_VARIABLE] ?? "");
+  if (isStartedAlone || existsSync(join(root, ".git"))) {
+    return ["Only pnpm release:package makes a package (R-035)"];
+  }
   const { settings, problems } = await checkRelease({ root, args, env: process.env });
   if (!settings || problems.length > 0) return problems;
   try {

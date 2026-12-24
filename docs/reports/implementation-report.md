@@ -6,7 +6,7 @@
 | Commit range | Not known yet: the conductor commits. Filled in with T-087 |
 | CI run | Not run. CI needs a push to GitHub by the project owner |
 
-This report grows with each task. So far it covers T-001 to T-083, the security review of T-079 to T-083 with the repair of the browser tests, the security review of T-074 to T-078, the security review of T-069 to T-073, the review of T-026 to T-034, the security review of T-035 to T-039, the review of T-040 to T-044, the review of T-045 to T-049, the security review of T-050 to T-054, the review of T-055 to T-059 the review of T-060 to T-064 and the review of T-065 to T-068.
+This report grows with each task. So far it covers T-001 to T-086, the security review of commit 657c44b, the security review of T-079 to T-083 with the repair of the browser tests, the security review of T-074 to T-078, the security review of T-069 to T-073, the review of T-026 to T-034, the security review of T-035 to T-039, the review of T-040 to T-044, the review of T-045 to T-049, the security review of T-050 to T-054, the review of T-055 to T-059 the review of T-060 to T-064 and the review of T-065 to T-068.
 
 ## 1. Task status
 No pull requests exist, so the PR column says "none". Every test file named here was run and seen to fail before the code was written.
@@ -101,9 +101,29 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-081 | R-024, NR-012 | done | none | `sanitize-fixture.test.ts`: 26 failed \| 123 passed with the fixture tests (149). `probe-context-menu.test.ts`: 9 failed \| 1 passed (10) | 149 and 10 passed. The probe itself: Chrome 116 and 160 passed, three times in a row. Its earlier failures were its own faults: an open menu that took the next click, and a click a few pixels below the text. With a wrong menu key it fails |
 | T-082 | NR-016 | done; **the evaluations are not run** | none | `evaluation.test.ts` with empty files: 16 failed \| 2 passed (18) | 53 passed (53) |
 | T-083 | R-016, NR-010, NR-011 | done, drafts only | none | `release-documents.test.ts`: 28 failed \| 20 passed (48) | 48 passed (48) |
+| T-084 | R-026 | done | none | Unit 8 failed \| 23 passed (31), and 2 files failed because the module was missing. Browser, old build: 5 failed. A later run 1 failed \| 362 passed: the test counted one line too few | 197 passed (11 files). Browser: `summary.spec.ts` in Chromium and Chrome 116. 24 new pictures |
+| T-085 | R-027, R-031 | done | none | 4 files failed, 3 tests failed \| 667 passed (670). Red runs in between with 29, 28, 28 and 2 failed came from faults of the tests | 1189 passed (42 files) |
+| T-086 | R-027 | done in the side panel, **not in the card** (section 5) | none | Unit 16 failed \| 3 passed (19). Browser, old build: 7 failed | Unit 3288 passed (89 files). Browser: first 6 failed \| 18 passed, because the test asked for an exact name of a field; then 14 passed in both browsers. 12 new pictures |
+| Security review of 657c44b | R-035 | done | none | See the table below | See the same table |
 | Review of T-040 to T-044 | R-006, R-019 | done | none | See the table "Review of T-040 to T-044" below | See the same table |
 | Security review of T-035 to T-039 | AC-005d, AC-006c, SR-9, SR-11, SR-21 | done | none | See the table "Security review of T-035 to T-039" below | See the same table |
 | Unstable test, `finish-setup.test.tsx` | T-033 | fixed | none | Failed once under load in the batch before: it checked a call without waiting | It waits for the call. No time limit was changed |
+
+### Security review of 657c44b
+Each claim was checked first. All ten were right. RED for 1 to 6 and 8 to 10 together: 24 failed, 105 passed (129). GREEN: 419 tests of these files, one of them after the two repairs named in row 1.
+
+| Finding | What was done |
+| --- | --- |
+| 1, medium: files above the build folder change the package | **Seen with the old command and made-up approvals:** a `.gitignore` with `*.html` and `*.tsx` above the folder cut the CSS from 37,747 to 16,326 bytes, without a word. Now the build lies below `~/.cache/luddy-release/`, a repository folder above it stops `.gitignore`, the build has an empty home, and `scripts/stay-inside.mjs` stops the build if Node finds a package only outside the folder. The same commit gave the same SHA-256 with and without hostile files (`.gitignore`, `.rgignore`, `postcss.config.mjs`, `.browserslistrc`, `tsconfig.json`, `.env`, `.wxtrc`, git's own ignore file). **Found on the way:** nothing stops Tailwind from obeying a `.ignore` file above, so the command refuses and names it. Before that check such a file changed the SHA-256. Its test failed first only because a folder was missing. A `tsconfig.json` above counted only in the test's copy, which lacked the project's own; the copy has it now |
+| 2: `build-release.mjs` could be started alone in a copy without `.git` | It needs the commit in `PACKAGE_COMMIT`, which `package-release.mjs` sets. The README says that this stops a mistake and not a person |
+| 3: a stop after the last program was ignored | The signal is checked before the write and before the rename; the unfinished file goes away |
+| 4: two runs at once | A lock on `.output/release.lock` through Node's own SQLite. The system frees it when the program ends, also after a kill. The second run refuses and changes nothing. RED: the second run made a package while the first one worked |
+| 5: the shell can choose pnpm's store | The output prints `Packages from:`, and the README lists it as not covered |
+| 6: rows of blank signs that Unicode does not tell to ignore | Of a row one sign stays, at the end of a line none. A Japanese indent, French narrow spaces and Braille with its rows of empty cells stay. What is left is in section 6 |
+| 7: direction marks and U+200B | Not changed, as asked. See section 6 |
+| 8: no note if the worker had to be asked | Printed now, also if Playwright sees the worker afterwards |
+| 9: a new start on the same profile was no update any more | The profile is copied before the first start and put back before another one |
+| 10: `python3` without a time limit | 6 s, then it is killed |
 
 ### Security review of T-079 to T-083
 Nothing critical or high. M1 to M3 were seen again with the old command before the change.
@@ -702,6 +722,25 @@ The first three rows are the conductor's runs, as reported by the conductor.
 
 In the test of the probe the made-up Xvfb now listens for the stop before it says that it has started. This was a small race of its own, not the cause of the 4 s.
 
+**State after T-084 to T-086 and the review of 657c44b, 2026-12-24**
+
+No complete browser run was made: the conductor makes it.
+
+| Check | Command | Result | Output / log |
+|---|---|---|---|
+| Build, manifest | `check:manifest` with `build:all` | pass | Exit 0. At the end `pnpm build:e2e` again: `.output/e2e` is the full build |
+| Types, lint, format, tokens, size, secrets | `typecheck`, `lint`, `format:check`, `tokens:check`, `size`, `secrets:scan` | pass | Exit 0 each |
+| Unit + integration, coverage | `vitest run --coverage --maxWorkers=10` | pass | 167 files, 5095 passed, 11 skipped. Lines 95.67%, branches 92.19%, all limits kept |
+| E2E of what was touched | findings, summary, build-parts, harness, smoke, research, drafting, privacy-data and the three production files, in all three projects | pass | 214 passed, 7 skipped. The setup met `net::ERR_NETWORK_CHANGED` three times and asked again, as built in earlier. No test failed |
+| First release | the list of `test:e2e:first-release`, with `summary` and `findings` added | pass | 117 passed, 3 skipped. The script itself does not name these two files, because `package.json` was not to be changed |
+| Visual, old pictures | `--project=chromium --grep @visual` | **fail**, as expected | 26 passed, 3 failed: SP2 results, ST5 data, ST5 question, with 20 pictures |
+| Visual, after the update | the same | **fail** | 27 passed, 2 failed: ST5 data and ST5 question, only the 12 pictures that were not accepted. See below |
+| Audit of dependencies, nightly, performance, Lighthouse, probe of the menu, a real screen reader | | not run | Not asked for. No dependency was added |
+
+**Pictures.** The approved ux-spec adds a part to three screens, and the coordinator allowed 20 pictures to be replaced if nothing else differs.
+- Replaced, 8: `SP2-results-{320,400}-{light,dark}` (48 rows for "Use findings in a comment", everything else the same) and `ST5-{data,question}-320-{light,dark}` (207 rows for "Usage summary"; below it lines moved by a part of a pixel).
+- **Not replaced, 12:** `ST5-{data,question}-{768,1024,1440}-{light,dark}`. They also differ in one sentence under "Provider and app settings". Commit 657c44b changed it to "Saved keys stay until you delete them. Keys that you only tried are deleted too." and renewed only the pictures at 320 px, because the others stayed below the limit of 1%. So they were out of date before this work. The two tests stay red until somebody accepts the sentence.
+
 ## 3. Acceptance criteria status
 | Requirement | Criteria met? | Evidence |
 |---|---|---|
@@ -717,7 +756,8 @@ In the test of the probe the made-up Xvfb now listens for the stop before it say
 | R-001, R-002, NR-104, NR-106 | on made-up pages only | `tests/e2e/trigger.spec.ts`, `src/features/in-page/ui/trigger/*.test.ts`. Chrome starts the registered script |
 | R-003, R-005, R-007, R-009, R-010, R-028, NR-125 | on made-up pages only | `read-post.test.ts`, `composer.test.ts`, `src/features/in-page/ui/card/*.test.*`, `tests/e2e/{insert,card-frame,card-insert,card-reply}.spec.ts` |
 | R-001, R-002, R-007, R-008, R-010, R-011, R-017, R-024, R-031 to R-033, NR-009, NR-102, NR-105, NR-106, NR-108, NR-126 | on made-up pages only | `tests/e2e/{in-page,in-page-safety,card-changes,card-panel,hostile-page,page.production}.spec.ts` |
-| R-022, R-016, R-025, R-026, R-033, NR-009, NR-117 to NR-119 | in Luddy's own pages | `src/features/{voice,usage,privacy-data,consent}`, `tests/wiring/{drafting,delete-everything}.test.ts`, `tests/e2e/{voice,privacy-data,side-panel}.spec.ts`. The export of the counts is T-084 |
+| R-022, R-016, R-025, R-026, R-033, NR-009, NR-117 to NR-119 | in Luddy's own pages | `src/features/{voice,usage,privacy-data,consent}`, `tests/wiring/{drafting,delete-everything}.test.ts`, `tests/e2e/{voice,privacy-data,side-panel}.spec.ts`. The export of the counts: `src/features/usage/{domain,ui}`, `tests/e2e/summary.spec.ts` |
+| R-027 | in the side panel | AC-027a, AC-027b and AC-027d: `findings-picker.test.tsx`, `tests/e2e/findings.spec.ts`. AC-027c: `findings-intent.test.ts`, `findings-input.test.ts`, `tests/wiring/research.test.ts` |
 | FR-28, AC-010, AC-017 in the page | **not in the first release** | Owner's decision of 2026-12-24, section 6 |
 | NR-104 | **not as intended** | The root is closed and made-up events do nothing, but `window.find()` still tells a page what stands in the card (H1) |
 
@@ -738,6 +778,7 @@ All other requirements: not started, or only prepared. The full table is filled 
 - T-061 to T-066 after the change of font, seen in Chromium: the card with drafts at 280, 400 and 560 px, light and dark, right to left and in a dialog; the side panel page in a tab at 400 px with drafts from the page. In the page the font is that of the system, not Inter.
 - T-069 to T-073, seen in Chromium at 320 and 1024 px, light and dark: ST3 (empty, saved, too long, not saved, both questions), OB4 (voice, not saved, end), ST5 (all rows, withdrawn, not readable, every question, two failed deletions) and OB1 after deleting everything. Found there and fixed: the error on ST5 linked to ST5 itself, and the question before deleting everything named only two items when the data could not be read. New component: `DataRow` (design-system). Not looked at: forced colours.
 - Visual regression (T-077): 198 pictures of 14 screen states at 320, 768, 1024 and 1440 px (panel: 320 and 400), the card at three widths, and the gallery, light and dark. Of these, 16 show OB2 and ST4 in the build of release 1. The implementer looked at every one on contact sheets and saw no fault. No person has approved them.
+- T-084 and T-086, seen in Chromium: some of the 36 new pictures, not every one: the summary, the choice of findings, "Choose at least one finding." and the drafts with a link, in light and dark. axe finds nothing in any state. No person has approved the pictures. Not looked at: forced colours, and the panel inside Chrome's own side panel.
 - `src/shared/ui/classes.test.ts` refuses raw colours, sizes and fonts in every component.
 
 ## 5. Deviations from spec
@@ -802,7 +843,7 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-030 | Names without `https://` count as addresses only with a well-known ending or with a path | "Node.js" and a missing space after a full stop are no addresses. A rare ending without a path is not found | not approved |
 | `security-core.spec.ts` | The signal test waits for the install record and counts messages of the worker only | The setup tab after the install sends messages too. The expected count is unchanged | not approved |
 | T-031 | Text above 12,000 characters is refused with E14 and nothing is sent. Above 50,000 the gate refuses it | Cutting and telling the user what is left out is T-039 | not approved |
-| T-031 | A draft request with `intentId` is refused | Findings come with T-085 | not approved |
+| T-031 | A draft request with `intentId` is refused | Findings came with T-085; since then a request needs a valid intent | not approved |
 | T-032 | SP1 offers a comment only: no choice between comment and reply, no other comments, no gaps, no "New drafts" | T-043 and T-044 add them. "Change" and a new request replace edited drafts without a question until then | not approved |
 | T-032, own texts | Heading "Drafts for “…”", field name "Draft: Add insight", "Three drafts are ready." | The UX specification has none | not approved |
 | T-032, T-033 | Help texts name "Use selection in Luddy" | As specified, but the menu entry exists only with T-042. Pasting works | not approved |
@@ -901,7 +942,7 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-071 | "Check this claim" counts as a request, not as `research_shown`. A failed connection test counts nothing. A job refused by a rule counts as `request_failed` with its own outcome | RS-10 calls it one job for one claim. A refusal has sent nothing, so a failure rate must leave these outcomes out | not approved |
 | T-071 | `isFlagDeleted` is a new field of the activation record | Architecture's data model does not name it. Without it a deleted flag would be worked out again | not approved |
 | T-072 | The message `data.list` gives the settings, the search notice and the damaged records, not only whether settings exist | ST5 asks for the values | not approved |
-| T-072 | "Usage summary" has no section yet; the totals stand in the list | It belongs to T-084 | not approved |
+| T-072 | "Usage summary" has no section yet; the totals stand in the list | It came with T-084 | not approved |
 | T-073 | That writes are stopped is remembered in the memory of the worker | Work in flight ends with the worker, and the next one finds no consent. Storing a mark would leave something behind | not approved |
 | T-073 | "Everything was deleted" shows once, and not after a reload of the page | It is kept in the page's memory, because nothing may be stored | not approved |
 | T-070 | J5 is in `side-panel.spec.ts`; `voice.spec.ts` holds the states of ST3 | Asked for by the conductor | not approved |
@@ -937,6 +978,17 @@ Nobody has approved these. They are listed for the conductor and the project own
 | Test harness | The opening of a page is tried again, at most three times and printed, if Playwright's error starts with exactly `net::ERR_NETWORK_CHANGED` | Asked for by the conductor after the two red runs. No test, click or assertion is repeated | not approved |
 | Test harness | A visit of the policy test is made again if all of its faults are files lost to `ERR_NETWORK_CHANGED` | Asked for by the conductor. A violation of the policy is never dropped | not approved |
 | Release package | `privacy-draft.html` is missing from every build that has the address of the policy | Nothing links to it there, and it says that it is not the policy | not approved |
+| T-084 | `data-settings.tsx` changed; own texts, among them "Counts only, with no post, draft or name. Luddy sends this to nobody." and the ones for damaged counts and for saving | The section stands on ST5; the documents give no words for these states | not approved |
+| T-084 | After "Save file" Luddy says "Chrome is saving the file.", not that it is saved | Without the `downloads` permission Luddy cannot learn it | not approved |
+| T-085 | Files outside the listed area changed: `answers.ts`, `prompt.ts`, `draft-budget.ts`, `findings.ts`, `research/worker.ts`, `tests/setup/research-results.ts` | The rules for findings meet the request there | not approved |
+| T-085 | Claims with "insufficient evidence" and sources can be chosen. They go as "not settled", without a reason | R-027 asks for sources only | not approved |
+| T-085 | The model gets titles and dates, never an address. With links on, the first source of each finding stands below each draft, up to 600 characters in all; a longer one is left out without a message | Addresses come from the registry only | not approved |
+| T-085 | An intent is used up also if its request fails | It may be used once. "Try again" makes a new one | not approved |
+| T-086 | **The drafts always open in the side panel, never in the card (IP2)** | It needs changes in the page outside this task, could pay twice, and H1 is open. The first release has no card | not approved |
+| T-086 | Files outside the listed area changed: `panel.tsx`, `research-tab.tsx`, `use-research-work.ts`, `use-draft-work.ts`, `draft-parts.tsx`, `draft-tab.tsx`, `text-budget.ts`; new `use-draft-job.ts`, `draft-with-findings.ts` | The choice leads from one view to the other | not approved |
+| T-086 | "Draft with findings" stands there if none is chosen; own words for the boxes, the title and the help about links | The documents name only "Draft with 2 findings" | not approved |
+| T-086 | The choice is offered only while the result is about the text that is shown | Otherwise the drafts would be about another text | not approved |
+| Review of 657c44b | The package is built below `~/.cache/luddy-release/`, and `scripts/stay-inside.mjs` is new | Finding 1 | not approved |
 
 ## 6. Known issues & risks
 - **Owner's decision on H1, 2026-12-24: "keep drafts in the side panel only for first release".** The first release package is therefore built without the in-page part (`LUDDY_IN_PAGE` off, the default of a channel build). The code stays for a later release. FR-28 and the behaviour of AC-010 and AC-017 in the page are not in the first release; the PRD names this alternative in assumption A1. H1 stays a blocker for any later release with in-page mode. The decision accepts no other risk and approves no deployment.
@@ -1044,3 +1096,11 @@ Nobody has approved these. They are listed for the conductor and the project own
 - pnpm finds a changed file in its store by size and time only. Tried: an edited file is refused, and one of the same size with its old time is installed.
 - A release package was made only in temporary copies with invented approvals, once from a clone of the whole repository: 16 s, and a second run gave the same SHA-256. In the project the command refuses, as it must.
 - **`ERR_NETWORK_CHANGED` can still turn a browser run red, but in fewer places.** Repeated are the setup's connection test, the opening of a made-up LinkedIn page, and the visits of the policy test in `smoke.spec.ts`. Not repeated, and so still open to it: a reload, a request that Luddy makes (`drafting.spec.ts:63` failed so), the test of LinkedIn's address in `smoke.spec.ts`, an address that must fail, the gallery, the probe and the development demo. The pages of the extension were not seen to be hit.
+
+**After T-084 to T-086 and the review of 657c44b**
+- **Owner, languages (finding 7):** Luddy removes U+200E, U+200F and U+2066 to U+2069. Hebrew or Arabic mixed with other text can then stand in the wrong order. It also removes U+200B, so Thai and Khmer lose the places where a line may break. To keep them would open a place to hide text from the user.
+- Between two words one of 16 kinds of space can stay, which is 4 bits, and rows of ordinary spaces, tabs and empty lines stay as they are. A Japanese indent of two signs becomes one.
+- **Owner or conductor:** accept the changed sentence in the 12 pictures of ST5 (section 2).
+- **Owner:** whether drafts from findings should ever open in the card.
+- A release command that was killed leaves its folder in `~/.cache/luddy-release/`. A `.ignore` file in the home folder or above stops the command until it is moved.
+- `test:e2e:first-release` should name `summary` and `findings`; that is a change of `package.json`.

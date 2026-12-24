@@ -11,6 +11,8 @@ import { z } from "zod";
 import { readBuildSettings } from "../src/shared/config/build-settings.ts";
 
 export const POLICY_FILE = "release/policy.json";
+/** `package-release.mjs` names the commit to the building step in it. */
+export const COMMIT_VARIABLE = "PACKAGE_COMMIT";
 export const RELEASE_FOLDER = ".output/release";
 /** Only `pnpm release:package` builds here. */
 export const WORK_FOLDER = `${RELEASE_FOLDER}/work`;

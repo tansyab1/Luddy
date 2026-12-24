@@ -1,5 +1,14 @@
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { DraftError, isRepeated } from "@/features/drafting/ui/draft-error";
+import type { StartOutcome } from "@/features/drafting/ui/use-draft-work";
 import { NewText, PageNotice } from "@/features/drafting/ui/source-form";
 import { HAS_IN_PAGE } from "@/shared/config/build-parts";
 import { common } from "@/shared/i18n/en/common";
@@ -23,6 +32,7 @@ import { InlineQuestion } from "@/shared/ui/inline-question";
 import { Skeleton } from "@/shared/ui/skeleton";
 import { needsTextNote, SourceText } from "@/shared/ui/source-text";
 import { ClaimCheck } from "./claim-check";
+import { useFindingsPicker } from "./findings-picker";
 import { researchedText } from "./findings";
 import { outcomeOf, ResearchResults, StoppedResults } from "./research-results";
 import { serviceInUse } from "./service-in-use";
@@ -215,6 +225,8 @@ type ResearchTabProps = Readonly<{
   /** The page beside the panel, as far as Luddy knows it. */
   page: PublicState["page"];
   onOpenApp: (route: "providers" | "consent" | "search") => void;
+  /** Drafts from findings were asked for. They are made and shown in Draft. */
+  onDrafting: (outcome: StartOutcome) => void;
 }>;
 
 /** The text, in its field or as an excerpt, and the note about it. Order as in RS-08. */
@@ -325,19 +337,16 @@ const Action = (props: ActionProps): ReactNode => {
   );
 };
 
-type ResultsProps = Pick<ResearchTabProps, "work" | "destination" | "search" | "onOpenApp"> &
-  Readonly<{ planRef: FocusPlan; lineId: string; start: () => void }>;
+type ResultsProps = Pick<
+  ResearchTabProps,
+  "work" | "destination" | "search" | "onOpenApp" | "onDrafting"
+> &
+  Readonly<{ planRef: FocusPlan; lineId: string; describedBy: string; start: () => void }>;
 
-const Results = (props: ResultsProps) => {
-  const { work, destination, search, onOpenApp, planRef, lineId, start } = props;
+/** Research the same text once more, with what it costs. */
+const Again = ({ work, search, lineId, start }: ResultsProps) => {
   const costId = useId();
-  const { shown, stopped } = work;
-  if (work.isRunning) return null;
-  if (stopped) return <StoppedResults {...stopped} planRef={planRef} />;
-  if (!shown) return null;
-  const { research, source } = shown;
-  const excerpt = excerptOf(researchedText(source));
-  const footer = work.isFolded && (
+  return (
     <>
       <p id={costId} className="text-sm text-muted-foreground">
         {costOf(search)}
@@ -353,26 +362,57 @@ const Results = (props: ResultsProps) => {
       </Button>
     </>
   );
+};
+
+type FinishedProps = ResultsProps & Readonly<{ shown: NonNullable<ResearchWork["shown"]> }>;
+
+const Finished = (props: FinishedProps) => {
+  const { work, destination, search, onOpenApp, planRef, lineId } = props;
+  const { research, source } = props.shown;
+  const picker = useFindingsPicker({
+    ...{ research, drafter: work.drafter, isOffered: work.isFolded },
+    ...{ describedBy: props.describedBy, onDrafting: props.onDrafting },
+  });
   return (
     <ResearchResults
-      {...{ research, search, destination, onOpenApp, planRef, footer }}
-      name={work.isFolded ? null : text.resultsFor({ excerpt })}
+      {...{ research, search, destination, onOpenApp, planRef }}
+      name={work.isFolded ? null : text.resultsFor({ excerpt: excerptOf(researchedText(source)) })}
       saysShortened={!work.text.isShortened}
+      claimsFooter={picker.controls}
+      footer={work.isFolded && <Again {...props} />}
       actionFor={(claim) =>
-        claim.status === "not-checked" && (
+        claim.status === "not-checked" ? (
           <ClaimCheck
             {...{ claim, work, destination, lineId, planRef, onOpenApp }}
             researchId={research.researchId}
           />
+        ) : (
+          picker.boxFor(claim)
         )
       }
     />
   );
 };
 
+const Results = (props: ResultsProps) => {
+  const { shown, stopped, isRunning } = props.work;
+  if (isRunning) return null;
+  if (stopped) return <StoppedResults {...stopped} planRef={props.planRef} />;
+  // The key: a choice among the claims of one result says nothing about those of another.
+  return shown && <Finished key={shown.research.researchId} {...props} shown={shown} />;
+};
+
+/** A result about an older text goes away with the button that had the focus. */
+function useFocusAfterOutdated({ isOutdated }: ResearchWork, view: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const hasLostFocus = document.activeElement === document.body;
+    if (isOutdated && hasLostFocus) view.current?.querySelector<HTMLElement>(START)?.focus();
+  }, [isOutdated, view]);
+}
+
 /** SP2: what a text claims, and what the web says about it. */
 export function ResearchTab(props: ResearchTabProps) {
-  const { work, destination, search, mode, page, onOpenApp } = props;
+  const { work, destination, search, mode, page, onOpenApp, onDrafting } = props;
   const id = useId();
   const [lineId, noteId, pageId, noticeId] = ["line", "note", "page", "notice"].map(
     (name) => `${id}-${name}`,
@@ -387,11 +427,7 @@ export function ResearchTab(props: ResearchTabProps) {
     if (outcome === "missing") focusLater("textarea");
   };
   const isNotice = work.question?.kind === "notice";
-  const { isOutdated } = work;
-  useLayoutEffect(() => {
-    const hasLostFocus = document.activeElement === document.body;
-    if (isOutdated && hasLostFocus) view.current?.querySelector<HTMLElement>(START)?.focus();
-  }, [isOutdated, view]);
+  useFocusAfterOutdated(work, view);
   return (
     <div ref={view} className="flex flex-col gap-4">
       <h2 className="text-xl font-semibold text-balance">{text.title}</h2>
@@ -409,7 +445,10 @@ export function ResearchTab(props: ResearchTabProps) {
       <Action
         {...{ work, destination, planRef, describedBy, noticeId, start, focusLater, onOpenApp }}
       />
-      <Results {...{ work, destination, search, onOpenApp, planRef, lineId, start }} />
+      <Results
+        {...{ work, destination, search, onOpenApp, onDrafting }}
+        {...{ planRef, lineId, describedBy, start }}
+      />
     </div>
   );
 }

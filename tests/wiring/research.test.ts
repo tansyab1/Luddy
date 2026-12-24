@@ -30,6 +30,16 @@ const senderAt = (url: string) =>
 const PANEL = senderAt("chrome-extension://luddy/sidepanel.html");
 
 const connect = vi.fn<(listener: (port: chrome.runtime.Port) => void) => void>();
+const message =
+  vi.fn<
+    (
+      listener: (
+        message: unknown,
+        sender: chrome.runtime.MessageSender,
+        answer: (response: unknown) => void,
+      ) => boolean,
+    ) => void
+  >();
 const network = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 const state = createStateRepository({ onWrite: () => Promise.resolve() });
 let area = createFakeSessionArea().area;
@@ -94,7 +104,7 @@ beforeEach(async () => {
       id: "luddy",
       sendMessage: () => Promise.resolve(),
       onConnect: { addListener: connect },
-      onMessage: { addListener: vi.fn() },
+      onMessage: { addListener: message },
       onInstalled: { addListener: vi.fn() },
     },
     permissions: { contains: () => Promise.resolve(true), ...accessEvents },
@@ -191,5 +201,75 @@ describe("research in the worker", () => {
       result: { research: { mode: "claims-only", searchFailed: true } },
     });
     expect(network).toHaveBeenCalledOnce();
+  });
+});
+
+describe("drafts from findings in the worker (AC-027)", () => {
+  type Answer = { ok: boolean; data?: { intentId?: string; pendingIntentId?: string } };
+  const ask = (fields: object, sender = PANEL) =>
+    new Promise<Answer>((resolve) =>
+      message.mock.lastCall?.[0]({ v: 1, ...fields }, sender, (one) => resolve(one as Answer)),
+    );
+  const inPage = {
+    ...senderAt("https://www.linkedin.com/feed/"),
+    ...{ origin: "https://www.linkedin.com", frameId: 0 },
+    tab: { id: TAB, url: "https://www.linkedin.com/feed/" } as chrome.tabs.Tab,
+  };
+  const wanted = { type: "panel.draft-from-findings", tabId: TAB, includeLinks: false };
+
+  async function research() {
+    await state.updateSettings({ searchSource: "native", searchNoticeAcceptedFor: "openai" });
+    const last = (await run({ ...claimsOnly, mode: "search" })).at(-1);
+    if (last?.type !== "result" || last.result.kind !== "research") throw new Error("no result");
+    const { researchId, claims } = last.result.research;
+    network.mockClear();
+    return { researchId, claimIds: claims.map(({ claimId }) => claimId) };
+  }
+
+  it("from the result to the drafts: one request, with the chosen claim only", async () => {
+    const { researchId, claimIds } = await research();
+    const { data } = await ask({ ...wanted, researchId, claimIds: claimIds.slice(0, 1) });
+    expect(network).not.toHaveBeenCalled();
+    const job = { kind: "draft", task: "comment", source: post, intentId: data?.intentId };
+    expect((await run(job)).at(-1)).toMatchObject({ type: "result", result: { kind: "draft" } });
+
+    expect(network).toHaveBeenCalledOnce();
+    const input = bodies()[0]?.input as string;
+    expect(input).toContain(ANALYSIS.claims[0]?.text);
+    expect(input).not.toContain(ANALYSIS.claims[1]?.text);
+    expect(input).not.toContain("news.example");
+    // Once only.
+    expect((await run(job)).at(-1)).toMatchObject({
+      error: { code: "policy", reason: "invalid_request" },
+    });
+    expect(network).toHaveBeenCalledOnce();
+  });
+
+  it("refuses no claim, six claims, one claim twice, and LinkedIn's page", async () => {
+    const { researchId, claimIds } = await research();
+    const [first = ""] = claimIds;
+    const six = Array.from({ length: 6 }, (_, index) => `claim-${index}`);
+    for (const wrong of [[], six, [first, first]]) {
+      expect(await ask({ ...wanted, researchId, claimIds: wrong })).toMatchObject({
+        ...{ ok: false, error: { code: "policy", reason: "invalid_request" } },
+      });
+    }
+    await state.updateSettings({ mode: "in-page" });
+    expect(await ask({ ...wanted, researchId, claimIds }, inPage)).toMatchObject({ ok: false });
+    expect(await ask({ type: "page.view-state" }, inPage)).toMatchObject({
+      data: { pendingIntentId: null },
+    });
+  });
+
+  it("the page learns the ID of a waiting intent, and no word of a finding", async () => {
+    const { researchId, claimIds } = await research();
+    await state.updateSettings({ mode: "in-page" });
+    const { data } = await ask({ ...wanted, researchId, claimIds });
+    const seen = await ask({ type: "page.view-state" }, inPage);
+    expect(seen.data?.pendingIntentId).toBe(data?.intentId);
+    const words = JSON.stringify(seen);
+    for (const secret of [researchId, ...claimIds, "news.example", "Small teams", "A page"]) {
+      expect(words, secret).not.toContain(secret);
+    }
   });
 });

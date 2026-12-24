@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DraftTab } from "@/features/drafting/ui/draft-tab";
-import { useDraftWork } from "@/features/drafting/ui/use-draft-work";
+import { type StartOutcome, useDraftWork } from "@/features/drafting/ui/use-draft-work";
 import { openApp } from "@/features/panel/ui/open-app";
 import { PanelLayout } from "@/features/panel/ui/panel-layout";
 import {
@@ -20,6 +20,7 @@ import { panel } from "@/shared/i18n/en/panel";
 import { standInFor, textBudget } from "@/shared/lib/text-budget";
 import type { Destination, PublicState, ResponseData } from "@/shared/messaging/contracts";
 import type { AppError } from "@/shared/messaging/errors";
+import { useFocusPlan } from "@/shared/lib/use-focus-plan";
 import { useWorkerData } from "@/shared/messaging/use-state";
 import { Tabs } from "@/shared/ui/tabs";
 
@@ -73,6 +74,16 @@ function useIncomingView({ data: { incoming }, isActive, onName }: LoadedWorkPro
   }, [isActive, incoming, onName]);
 }
 
+/** From findings in Research to their drafts. The focus goes along: to Cancel, or to a question. */
+function useDraftView(onName: LoadedWorkProps["onName"]) {
+  const planRef = useFocusPlan();
+  const show = (outcome: StartOutcome) => {
+    if (outcome === "sent") planRef.current = "cancel";
+    onName("draft");
+  };
+  return { planRef, show };
+}
+
 /** Holds the work of one browser tab also while another tab is active, and shows nothing then. */
 function LoadedWork(props: LoadedWorkProps) {
   const { data, state, tabId, isActive, name, onName, onStored } = props;
@@ -88,12 +99,15 @@ function LoadedWork(props: LoadedWorkProps) {
   const samples = useSampleRoom(state.sampleBytes);
   const draftWork = useDraftWork({ ...both, samples, incoming, isTextInUse: jobs.isRunning });
   const researchWork = useResearchWork({ ...both, jobs, draftWork, search });
+  const { planRef, show } = useDraftView(onName);
   if (!isActive) return null;
   const items = [
     {
       value: "draft",
       label: panel.tabs.draft,
-      content: <DraftTab {...{ destination, page }} work={draftWork} onOpenApp={openApp} />,
+      content: (
+        <DraftTab {...{ destination, page, planRef }} work={draftWork} onOpenApp={openApp} />
+      ),
     },
     {
       value: "research",
@@ -103,6 +117,7 @@ function LoadedWork(props: LoadedWorkProps) {
           {...{ destination, page, mode, search }}
           work={researchWork}
           onOpenApp={openApp}
+          onDrafting={show}
         />
       ),
     },
