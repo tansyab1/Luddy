@@ -50,6 +50,14 @@
       event.preventDefault();
       void route(link.getAttribute("href") ?? "/feed/");
     }
+    // As LinkedIn's own link does it: the rest of the text is there, and the button goes.
+    const more = target('[aria-expanded="false"]', event);
+    if (more?.textContent === "...see more") {
+      // Without the class that cuts the text off. The one of the block around it stays.
+      const text = more.previousElementSibling;
+      if (text) text.className = more.parentElement?.className ?? "";
+      more.remove();
+    }
     if (target("[data-close]", event)) target('[role="dialog"]', event)?.remove();
   });
 

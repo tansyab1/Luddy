@@ -337,6 +337,10 @@ describe("the loaded comments", () => {
   });
 });
 
+it("leaves out signs that nobody sees, which would be sent all the same (L1)", () => {
+  expect(textOf("Hello\u{e0049}\u{e0067} wor\u202eld\u2069!")).toBe("Hello world!");
+});
+
 describe("the comment that a reply answers", () => {
   it("is found in a thread of three levels, with the post and the thread (AC-010a)", () => {
     const reading = read("comments", "reply");

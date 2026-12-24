@@ -3,6 +3,7 @@
  * every job, and every answer. All objects are strict, carry `v: 1` and have length limits. Types
  * are inferred from the schemas. Who may send a message follows from which senders it lists.
  */
+import { visibleText } from "@/shared/lib/visible-text";
 import { z } from "zod";
 import {
   AVOID_PHRASE_MAX_CHARS,
@@ -48,19 +49,21 @@ const nothing = z.strictObject({});
 const isDistinct = (values: readonly unknown[]) => new Set(values).size === values.length;
 
 // Text from a page, a selection or the clipboard
+/** What is sent is what the user can see, whoever has put the text together. */
+const visible = (maxChars: number) => text(maxChars).overwrite(visibleText);
 /** Roles stand in for names, so a name cannot leave the page script in this field (SR-25). */
 const role = z.string().regex(/^(?:Author|Commenter(?: \d{1,3})?)$/);
 
 export const postContext = z.strictObject({
   origin: z.enum(["page", "selection", "pasted"]),
   /** The post. Empty only for a reply whose post is not visible. */
-  text: text(PASTED_TEXT_MAX_CHARS),
+  text: visible(PASTED_TEXT_MAX_CHARS),
   /** The comment that is being answered. */
   target: z
-    .strictObject({ role: role.nullable(), text: filledText(PASTED_TEXT_MAX_CHARS) })
+    .strictObject({ role: role.nullable(), text: visible(PASTED_TEXT_MAX_CHARS).min(1) })
     .nullable(),
   comments: z
-    .array(z.strictObject({ role, text: filledText(COMMENT_MAX_CHARS) }))
+    .array(z.strictObject({ role, text: visible(COMMENT_MAX_CHARS).min(1) }))
     .max(COMMENTS_MAX_COUNT),
   isShortened: z.boolean(),
   hasMedia: z.boolean(),
@@ -349,11 +352,14 @@ const destination = z.strictObject({
 /** How much text fits, so that the notice appears before sending (architecture §7.4). */
 const textBudget = z.strictObject({ maxChars: count, maxBytes: count.nullable() });
 
+/** What the trigger script can say about a page with an address that it may look at. */
+const pageReport = z.enum(["supported", "unrecognised"]);
+
 const publicState = z.strictObject({
   /** `outdated`: the disclosure has changed since the user agreed. */
   consent: z.enum(["given", "missing", "outdated"]),
   mode: accessMode.nullable(),
-  page: z.enum(["supported", "messaging", "unrecognised", "unknown"]),
+  page: z.enum([...pageReport.options, "messaging", "unknown"]),
   destination: destination.nullable(),
   textBudget: textBudget.nullable(),
   search: z.strictObject({
@@ -469,6 +475,11 @@ export const MESSAGES = {
     }),
   },
   "page.activate": { requests: { page: message("page.activate", {}) }, response: nothing },
+  /** Whether the page has posts that Luddy knows (R-024). No word of the page is in it. */
+  "page.report": {
+    requests: { page: message("page.report", { page: pageReport }) },
+    response: nothing,
+  },
   "page.open-panel": {
     requests: {
       page: message("page.open-panel", { tab: z.enum(["draft", "research"]), source: postContext }),

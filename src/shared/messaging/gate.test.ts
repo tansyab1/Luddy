@@ -33,6 +33,7 @@ const VALID: Record<MessageType, Partial<Record<Sender, object>>> = {
   "worker.health": { panel: {}, app: {} },
   "page.view-state": { page: {} },
   "page.activate": { page: {} },
+  "page.report": { page: { page: "unrecognised" } },
   "page.open-panel": { page: { tab: "research", source } },
   "page.open-setup": { page: { route: "consent" } },
   "panel.draft-from-findings": { panel: { tabId: TAB, ...findings } },
@@ -124,6 +125,8 @@ const allHandlers = Object.fromEntries(TYPES.map((type) => [type, handler])) as 
 const setMode = (mode: Settings["mode"]) =>
   readSettings.mockReset().mockResolvedValue({ status: "ok", value: { mode } });
 
+/** Whether Chrome still gives Luddy access to LinkedIn. */
+const hasAccess = vi.fn<() => Promise<boolean>>();
 const gateWith = (change: object = {}) =>
   createGate({
     extensionId: OWN_ID,
@@ -131,6 +134,7 @@ const gateWith = (change: object = {}) =>
     state: { consentStatus, readSettings },
     session: { takePageJobSlot },
     openPanel,
+    hasAccess,
     logger: createLogger({ state: { consentStatus }, session: { addDiagnostic: log } }),
     handlers: allHandlers,
     ...change,
@@ -139,12 +143,30 @@ let gate = gateWith();
 
 beforeEach(() => {
   consentStatus.mockReset().mockResolvedValue("given");
+  hasAccess.mockReset().mockResolvedValue(true);
   setMode("in-page");
   takePageJobSlot.mockReset().mockResolvedValue(true);
   openPanel.mockReset().mockResolvedValue();
   log.mockReset().mockResolvedValue();
   handler.mockReset().mockResolvedValue({});
   gate = gateWith();
+});
+
+describe("after the user has taken the access to LinkedIn away in Chrome (M3 of the review)", () => {
+  it.each([
+    ["no access", () => Promise.resolve(false)],
+    ["no answer", () => Promise.reject(new Error("made up"))],
+  ])("%s: an open page can do nothing more", async (_name, answer) => {
+    hasAccess.mockImplementation(answer);
+    expect(await gate.answer(messageOf("page.view-state", "page"), SENDERS.page)).toEqual(
+      refusal("mode_off"),
+    );
+    expect(handler).not.toHaveBeenCalled();
+    const job = { ...SENDERS.page, from: "page", tabId: TAB } as unknown as AdmittedJob;
+    expect(await gate.recheckJob(job)).toBe("mode_off");
+    await gate.answer(messageOf("state.get", "panel"), SENDERS.panel);
+    expect(handler).toHaveBeenCalledOnce();
+  });
 });
 
 describe("who may send what", () => {

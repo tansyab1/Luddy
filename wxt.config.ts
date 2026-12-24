@@ -15,7 +15,7 @@ const settingsFor = ({ mode }: Pick<ConfigEnv, "mode">) =>
 const HOSTS = ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"];
 
 /** Scripts for LinkedIn's page. A build without in-page mode leaves them out (RS-21). */
-const IN_PAGE_ENTRYPOINTS = new Set(["trigger", "card", "font"]);
+const IN_PAGE_ENTRYPOINTS = new Set(["trigger", "card"]);
 
 /** Architecture §8. `style-src` is open for the style elements that Radix adds at runtime. */
 const CONTENT_SECURITY_POLICY = [

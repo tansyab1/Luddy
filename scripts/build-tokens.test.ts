@@ -120,8 +120,10 @@ describe("other tokens", () => {
     expect(root.get("--ds-component-margin-column-width")).toBe("2rem");
   });
 
-  it("puts the font that Luddy registers in the page first", () => {
-    expect(declarations(inPage, ":host").get("--ds-font-family-sans")).toMatch(/^"Luddy Inter", /);
+  it("names no font in the page that the page could define itself (M1 of the review)", () => {
+    const inside = declarations(inPage, ":host");
+    expect(inside.get("--ds-font-family-sans")).toBe("system-ui, sans-serif");
+    expect(inside.get("--ds-font-family-mono")).toBe("monospace");
   });
 
   it("gives Tailwind's --tw-* variables defaults in the page only", () => {

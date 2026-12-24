@@ -15,13 +15,14 @@ export type PageKind = "feed" | "post" | "messaging" | "unknown";
  */
 export type Target =
   | Readonly<{ kind: "post"; post: Element; composer: Element | null; identity: string | null }>
-  /** `comment` holds the box. Which comment is answered is decided when the post is read. */
+  /** `comment` holds the box. `identity` also says which comment the box answers, or that this is not
+   * clear: LinkedIn has one box for a whole thread. */
   | Readonly<{
       kind: "reply";
       post: Element;
       composer: Element;
       comment: Element;
-      identity: string;
+      identity: string | null;
     }>;
 
 /** `uncertain`: a reply, but nobody can tell to which comment. The user must say so (AC-010b). */
@@ -31,7 +32,8 @@ export type Reading = Readonly<{
 }>;
 
 export type ComposerState =
-  | Readonly<{ state: "empty" | "has-text"; box: HTMLElement }>
+  | Readonly<{ state: "empty"; box: HTMLElement }>
+  | Readonly<{ state: "has-text"; box: HTMLElement; text: string | null }>
   /** `unclear`: several boxes could be the one, or one could belong to something else. None is used. */
   | Readonly<{ state: "closed" | "unclear" }>;
 
@@ -86,5 +88,16 @@ export type PageAdapter = Readonly<{
   /** Only after the user has activated Luddy: it reads whether the box has text. */
   findComposer: (target: Target) => ComposerState;
   /** Only after the user has chosen Insert. It never opens, sends or scrolls anything. */
-  insert: (target: Target, text: string, mode: InsertMode) => Promise<InsertResult>;
+  /**
+   * `asked` is what the user was asked about. If the box or its words are others now, the answer does
+   * not count for them, and the result is `has-text`.
+   */
+  insert: (
+    target: Target,
+    text: string,
+    mode: InsertMode,
+    asked?: ComposerState,
+  ) => Promise<InsertResult>;
+  /** Whether it is certain that this place now belongs to another post, or answers another comment. */
+  isAnotherNow: (target: Target) => boolean;
 }>;

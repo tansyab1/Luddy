@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 /** What becomes of a card as the user and the page act. The look is tested in the browser. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PageAdapter, Target } from "../../domain/page-adapter";
+import type { PageAdapter, Reading, Target } from "../../domain/page-adapter";
 import type { CardPage, CardUi } from "./card-page";
 import { createCards } from "./cards";
+import { trusted } from "../../../../../tests/setup/trusted";
 
+vi.mock("../is-real", async () => {
+  const { isMarked } = await import("../../../../../tests/setup/trusted");
+  return { isReal: isMarked };
+});
 vi.mock("@/shared/config/build-parts", () => ({ BUILD_MODE: "e2e" }));
 
 let mounted: {
@@ -21,6 +26,7 @@ const adapter = {
   readSelection: vi.fn(),
   findComposer: vi.fn(),
   insert: vi.fn(),
+  isAnotherNow: vi.fn(() => false),
 } as unknown as PageAdapter;
 
 const mount = (container: HTMLElement, page: CardPage) => {
@@ -28,6 +34,13 @@ const mount = (container: HTMLElement, page: CardPage) => {
   mounted.push({ page, container, ui });
   return ui;
 };
+const textOnly = (text: string): Reading => ({
+  source: {
+    ...{ origin: "page", text, target: null, comments: [] },
+    ...{ isShortened: false, hasMedia: false },
+  },
+  replyTarget: "none",
+});
 const settle = () => vi.advanceTimersByTimeAsync(0);
 
 function setUp(count = 2) {
@@ -58,10 +71,12 @@ function setUp(count = 2) {
   };
   return { cards, act, triggers };
 }
-const hosts = () => [...document.querySelectorAll<HTMLElement>("luddy-card")];
+const hosts = () => [...document.querySelectorAll<HTMLElement>("[data-luddy=card]")];
 const inside = (selector: string) => hosts()[0]?.shadowRoot?.querySelector<HTMLElement>(selector);
 const escape = (on: Element | null | undefined) =>
-  on?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }));
+  on?.dispatchEvent(
+    trusted(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true })),
+  );
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -173,7 +188,7 @@ describe("folding", () => {
     const { act, triggers } = setUp();
     act("open");
     await settle();
-    inside("button[aria-label=Close]")?.click();
+    inside("button[aria-label=Close]")?.dispatchEvent(trusted(new MouseEvent("click")));
     expect(hosts()).toEqual([]);
     expect(triggers[0]?.focus).toHaveBeenCalledTimes(1);
   });
@@ -247,6 +262,84 @@ describe("the page changes", () => {
     await settle();
     expect(mounted).toHaveLength(2);
     expect(mounted[0]?.ui.unmount).not.toHaveBeenCalled();
+  });
+
+  it("a post without a name could be another one now, so its drafts are not shown again (L3)", async () => {
+    const { act, cards, triggers } = setUp();
+    act("open", 0, { identity: null });
+    await settle();
+    mounted[0]?.page.report({ hasDrafts: true, isBusy: false });
+    act("follow", 0, { identity: null });
+    expect(hosts()).toHaveLength(1);
+    act("fold", 1, { identity: null });
+    expect(hosts()).toHaveLength(1);
+    act("fold", 0, { identity: null });
+    expect(hosts()).toEqual([]);
+    expect(mounted[0]?.ui.flush).toHaveBeenCalled();
+    expect(mounted[0]?.ui.unmount).toHaveBeenCalled();
+    expect(triggers[0]?.setKept).toHaveBeenLastCalledWith(false);
+    const post = document.querySelector("article") as Element;
+    expect(cards.hasDrafts({ kind: "post", post, composer: null, identity: null })).toBe(false);
+    act("open", 0, { identity: null });
+    await settle();
+    expect(mounted).toHaveLength(2);
+  });
+
+  it("an open card goes when the words of a post without a name change (L3)", async () => {
+    const { act } = setUp();
+    const reads = (text: string) => vi.mocked(adapter.readPost).mockReturnValue(textOnly(text));
+    reads("The first post.");
+    act("open", 0, { identity: null });
+    await settle();
+    act("follow", 0, { identity: null });
+    expect(hosts()).toHaveLength(1);
+    reads("Another post.");
+    act("follow", 0, { identity: null });
+    expect(hosts()).toEqual([]);
+    reads("The first post.");
+    act("open");
+    reads("The first post, and the rest of it.");
+    act("follow");
+    expect(hosts()).toHaveLength(1);
+  });
+
+  it("a click does nothing but fold it if its box now answers somebody else (M4)", async () => {
+    const { act, triggers } = setUp();
+    act("open");
+    await settle();
+    mounted[0]?.page.report({ hasDrafts: true, isBusy: false });
+    const heard = vi.fn();
+    mounted[0]?.container.addEventListener("click", heard);
+    const click = () => mounted[0]?.container.dispatchEvent(trusted(new MouseEvent("click")));
+    click();
+    expect(heard).toHaveBeenCalledOnce();
+    vi.mocked(adapter.isAnotherNow).mockReturnValueOnce(true);
+    click();
+    expect(heard).toHaveBeenCalledOnce();
+    expect(hosts()).toEqual([]);
+    expect(triggers[0]?.fold).toHaveBeenCalled();
+    expect(mounted[0]?.ui.unmount).not.toHaveBeenCalled();
+  });
+
+  it("asks the adapter about the box that the question was about (L4)", async () => {
+    const { act } = setUp();
+    act("open");
+    await settle();
+    const box = document.createElement("div");
+    const asked = { state: "has-text", box, text: "Mine" } as const;
+    const later = { ...asked, text: "Mine, longer" };
+    vi.mocked(adapter.findComposer).mockReturnValueOnce(asked).mockReturnValueOnce(later);
+    const again = { ok: false, reason: "has-text" } as const;
+    vi.mocked(adapter.insert).mockResolvedValueOnce(again).mockResolvedValueOnce({ ok: true });
+    const { page } = mounted[0] as { page: CardPage };
+    expect(page.composerState()).toBe("has-text");
+    expect(await page.insert("Draft", "replace")).toEqual(again);
+    // The question is asked again, and now it is about what is there now.
+    await page.insert("Draft", "replace");
+    expect(vi.mocked(adapter.insert).mock.calls.map((call) => call.slice(1))).toEqual([
+      ["Draft", "replace", asked],
+      ["Draft", "replace", later],
+    ]);
   });
 
   it("acts on the post as it was seen last", async () => {
@@ -332,8 +425,34 @@ describe("the page learns nothing", () => {
     ];
     for (const type of types) document.body.addEventListener(type, () => heard.push(type));
     for (const type of types) {
-      inside("h2")?.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+      inside("h2")?.dispatchEvent(trusted(new Event(type, { bubbles: true, composed: true })));
     }
     expect(heard).toEqual([]);
+  });
+
+  it("and what it makes up itself does nothing, also with a part that it has taken out (C1)", async () => {
+    const { act } = setUp();
+    act("open");
+    await settle();
+    const heard = vi.fn();
+    for (const type of ["click", "keydown", "input"]) {
+      mounted[0]?.container.addEventListener(type, heard);
+    }
+    const button = document.createElement("button");
+    mounted[0]?.container.append(button);
+    const attack = () => {
+      button.click();
+      for (const type of ["keydown", "input"]) {
+        button.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+      }
+    };
+    attack();
+    inside("button[aria-label=Close]")?.click();
+    expect(hosts()).toHaveLength(1);
+    document.body.append(mounted[0]?.container ?? "");
+    attack();
+    expect(heard).not.toHaveBeenCalled();
+    button.dispatchEvent(trusted(new MouseEvent("click", { bubbles: true })));
+    expect(heard).toHaveBeenCalledOnce();
   });
 });

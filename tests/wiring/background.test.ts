@@ -220,6 +220,13 @@ describe("a running job", () => {
     );
   });
 
+  it("is looked at again when Chrome's access changes (M3 of the review)", async () => {
+    await startJob();
+    vi.spyOn(services().state, "consentStatus").mockResolvedValue("missing");
+    listeners.accessRemoved.mock.lastCall?.[0]();
+    await vi.waitFor(() => expect(worker.sent?.aborted).toBe(true));
+  });
+
   it("goes on after a write that does not matter to it", async () => {
     await startJob();
     await services().state.updateSettings({ activeProvider: "openai" });
@@ -281,5 +288,19 @@ describe("the trigger script in LinkedIn's pages (AC-017c)", () => {
 
     await vi.waitFor(() => expect(registered).toEqual([]));
     expect(signals).toEqual([[LINKEDIN_TAB, SIGNAL, 1]]);
+  });
+
+  it("after that, the script that an open page still has gets nothing more (M3 of the review)", async () => {
+    await turnOn();
+    const ask = () =>
+      new Promise((resolve) => {
+        const url = "https://www.linkedin.com/feed/";
+        const from = { id: "luddy", origin: "https://www.linkedin.com", url, frameId: 0 };
+        const answer = listeners.message.mock.lastCall?.[0] as (...values: unknown[]) => void;
+        answer({ v: 1, type: "page.view-state" }, { ...from, tab: { id: 5, url } }, resolve);
+      });
+    expect(await ask()).toMatchObject({ ok: true });
+    hasAccess = false;
+    expect(await ask()).toMatchObject({ error: { code: "policy", reason: "mode_off" } });
   });
 });

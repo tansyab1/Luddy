@@ -21,7 +21,8 @@ const insert = (page: Page, words: string, text: string, mode: InsertMode, kind 
         .filter((post) => post?.textContent.includes(words))
         .flatMap((post) => (post ? adapter.findTargets(post) : []));
       const target = targets.find((one) => one.kind === kind);
-      return target ? adapter.insert(target, text, mode) : "no target";
+      if (!target) return "no target";
+      return adapter.insert(target, text, mode, adapter.findComposer(target));
     },
     [words, text, mode, kind] as const,
   );

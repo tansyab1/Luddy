@@ -68,6 +68,14 @@ const createTab = vi.fn(() => Promise.resolve({}));
 const query = vi.fn(() => Promise.resolve(activeTab ? [activeTab] : []));
 const signals = new Set<Listener>();
 const activations = new Set<() => void>();
+type Update = (tabId: number, change: { url?: string; status?: string }) => void;
+const updates = new Set<Update>();
+const update = (...[tabId, news]: Parameters<Update>) =>
+  act(async () => {
+    for (const listener of updates) listener(tabId, news);
+    await Promise.resolve();
+  });
+const questions = () => sendMessage.mock.calls.filter(([{ type }]) => type === "state.get").length;
 
 const eventOf = <L,>(listeners: Set<L>) => ({
   addListener: (listener: L) => void listeners.add(listener),
@@ -99,6 +107,7 @@ beforeEach(() => {
   activeTab = { id: 1 };
   signals.clear();
   activations.clear();
+  updates.clear();
   createTab.mockClear();
   query.mockClear();
   sendMessage
@@ -116,7 +125,12 @@ beforeEach(() => {
       onMessage: eventOf(signals),
       getURL: (path: string) => `chrome-extension://luddy${path}`,
     },
-    tabs: { query, create: createTab, onActivated: eventOf(activations) },
+    tabs: {
+      query,
+      create: createTab,
+      onActivated: eventOf(activations),
+      onUpdated: eventOf(updates),
+    },
   });
 });
 
@@ -457,7 +471,40 @@ describe("the browser tab", () => {
     const { unmount } = await show();
     unmount();
 
-    expect(activations.size + signals.size).toBe(0);
+    expect(activations.size + signals.size + updates.size).toBe(0);
+  });
+});
+
+describe("the page beside the panel", () => {
+  it("is looked at again when its address changes, also without a page load (AC-024b)", async () => {
+    await show();
+    state = ok({ ...allDone, mode: "in-page", page: "messaging" });
+    await update(1, { url: "https://www.linkedin.com/messaging/" });
+    expect(screen.getByText("Luddy is off on LinkedIn messages.")).toBeDefined();
+    // On a site without access Chrome says only that something was loaded.
+    state = ok(allDone);
+    await update(1, { status: "complete" });
+    expect(screen.queryByText("Luddy is off on LinkedIn messages.")).toBeNull();
+  });
+
+  it("other tabs, and pages that Luddy knows nothing about, cause no question", async () => {
+    await show();
+    const before = questions();
+    await update(2, { url: "https://www.linkedin.com/feed/" });
+    await update(1, { status: "complete" });
+    await update(1, { status: "loading" });
+    expect(questions()).toBe(before);
+  });
+
+  it("that is not recognised still leaves the form usable (AC-024a)", async () => {
+    state = ok({ ...allDone, mode: "in-page", page: "unrecognised" });
+    await show();
+    expect(screen.getByText(/^Luddy does not recognise this page\./)).toBeDefined();
+    await userEvent.type(await screen.findByLabelText("Post text"), "Typed text");
+    const { disabled, ariaDisabled } = screen.getByRole<HTMLButtonElement>("button", {
+      name: "Draft comments",
+    });
+    expect([disabled, ariaDisabled]).toEqual([false, null]);
   });
 });
 

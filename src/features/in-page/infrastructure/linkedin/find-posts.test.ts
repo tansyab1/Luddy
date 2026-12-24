@@ -233,7 +233,10 @@ describe("findTargets", () => {
     open("comments");
     expect(posts().flatMap(findTargets)).toMatchObject([
       { kind: "post", identity: "urn:li:activity:108" },
-      { kind: "reply", identity: "urn:li:activity:108 urn:li:comment:(activity:1,2)" },
+      {
+        kind: "reply",
+        identity: "urn:li:activity:108 urn:li:comment:(activity:1,2) urn:li:comment:(activity:1,2)",
+      },
     ]);
     inMain(
       `<article><a href="/in/marker-testa-1/"></a><div role="group">${"<button></button>".repeat(3)}</div></article>`,
@@ -283,6 +286,9 @@ describe("findTargets", () => {
   });
 });
 
+/** The work is counted. How long jsdom takes for 8,000 elements says nothing about Chrome. */
+const SLOW = { timeout: 60_000 };
+
 describe("a hostile page", () => {
   it("cannot hide behind form fields that are named like functions", () => {
     const names = ["querySelectorAll", "closest", "matches", "getAttribute", "contains"];
@@ -297,7 +303,7 @@ describe("a hostile page", () => {
     expect(post && findTargets(post)).toHaveLength(1);
   });
 
-  it("cannot make a scan endless or slow: deep nesting, many signs, repeated labels", () => {
+  it("cannot make a scan endless or slow: deep nesting, many signs, repeated labels", SLOW, () => {
     inMain("");
     const main = document.querySelector("main") as Element;
     let deepest = main;

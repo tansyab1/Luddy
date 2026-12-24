@@ -193,30 +193,48 @@ test("drafts and edits are there again after the panel was closed", async ({
   expect(provider.requests()).toHaveLength(1);
 });
 
-test("OB1 to OB4 fit and are accessible", { tag: "@a11y" }, async ({ context, provider }) => {
-  provider.use(ANSWER);
-  const page = await installTab(context);
-  await expectFitAndAccessible(page, PAGE_WIDTHS, "OB1");
+type SetupStep = (page: Page) => Promise<void>;
+const mode: SetupStep = async (page) => {
   await press(page, AGREE);
   await expect(h1(page)).toHaveText("Where should Luddy appear?");
-  await expectFitAndAccessible(page, PAGE_WIDTHS, "OB2");
+};
+const connect: SetupStep = async (page) => {
+  await mode(page);
   await page.getByRole("radio", { name: "Side panel only" }).check();
   await press(page, "Continue");
   await expect(h1(page)).toHaveText("Connect an AI");
-  await expectFitAndAccessible(page, PAGE_WIDTHS, "OB3");
-
+};
+const finishWithoutAi: SetupStep = async (page) => {
+  await connect(page);
   // Without an AI the last step says so.
   await page.evaluate(() => (window.location.hash = "#/finish"));
   await expect(h1(page)).toHaveText("One step left: connect an AI.");
-  await expectFitAndAccessible(page, PAGE_WIDTHS, "OB4 without an AI");
+};
+const finish: SetupStep = async (page) => {
+  await finishWithoutAi(page);
   await press(page, "Connect an AI");
   await page.getByRole("radio", { name: "OpenAI", exact: true }).check();
   await page.getByLabel("API key").and(page.locator("input")).fill(MADE_UP_KEY);
   await press(page, "Test connection");
   await press(page, "Continue");
   await expect(h1(page)).toHaveText("Luddy is ready.");
-  await expectFitAndAccessible(page, PAGE_WIDTHS, "OB4");
-});
+};
+/** How each step of the setup is reached. One test each: all in one take too long on a busy machine. */
+const SETUP_STEPS: Readonly<Record<string, SetupStep>> = {
+  OB1: () => Promise.resolve(),
+  OB2: mode,
+  OB3: connect,
+  "OB4 without an AI": finishWithoutAi,
+  OB4: finish,
+};
+for (const [name, reach] of Object.entries(SETUP_STEPS)) {
+  test(`${name} fits and is accessible`, { tag: "@a11y" }, async ({ context, provider }) => {
+    provider.use(ANSWER);
+    const page = await installTab(context);
+    await reach(page);
+    await expectFitAndAccessible(page, PAGE_WIDTHS, name);
+  });
+}
 
 type State = Readonly<{ panel: Page; provider: MockProvider; setUp: () => Promise<void> }>;
 const empty = async ({ panel, setUp }: State) => {

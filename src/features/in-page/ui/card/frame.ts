@@ -4,10 +4,9 @@
  */
 import { common } from "@/shared/i18n/en/common";
 import { inPage } from "@/shared/i18n/en/in-page";
-import { createIsolated, createMark, setStyle, sheetOf } from "../isolated";
+import { createIsolated, createMark, onlyTrusted, setStyle, sheetOf } from "../isolated";
 import css from "./frame.css?inline";
 
-const TAG = "luddy-card";
 const MARGIN = "8px 0px";
 /** For a bar at the top of the page that cannot be measured (accessibility §2). */
 const TOP_INSET_PX = 80;
@@ -58,17 +57,16 @@ function createHeader({ kind, onClose }: Options) {
   return { header, title };
 }
 
-/** Null if the page has made the element its own. */
 export function createFrame(options: Options) {
   styles ??= sheetOf(css);
-  const isolated = createIsolated(TAG, styles);
-  if (!isolated) return null;
-  const { host, root, inside } = isolated;
+  const { host, root, inside } = createIsolated("card", styles);
   setStyle(host, HOST_STYLE);
   const section = create("section", "card");
   section.setAttribute("aria-label", text.region);
   const { header, title } = createHeader(options);
   const body = create("div");
+  // It stays so if a script of the page ever gets hold of the content and moves it out of the root.
+  onlyTrusted(body);
   section.append(header, body);
   inside.append(section);
   root.addEventListener("keydown", (event) => {
@@ -85,6 +83,13 @@ export function createFrame(options: Options) {
   return {
     ...{ host, root, body },
     focusTitle: () => title.focus(),
+    /** `mayAct` is asked before each click inside. If it says no, nothing hears of the click. */
+    beforeClick: (mayAct: () => boolean) => {
+      const check = (event: Event) => {
+        if (!mayAct()) event.stopImmediatePropagation();
+      };
+      root.addEventListener("click", check, { capture: true });
+    },
     setLook: ({ isDark, topInset }: Look) => {
       inside.dataset.theme = isDark ? "dark" : "light";
       setStyle(host, { "color-scheme": isDark ? "dark" : "light" });
@@ -96,4 +101,4 @@ export function createFrame(options: Options) {
   };
 }
 
-export type Frame = NonNullable<ReturnType<typeof createFrame>>;
+export type Frame = ReturnType<typeof createFrame>;

@@ -34,6 +34,7 @@ let published: WorkerEvent[];
 const handlers = () => {
   const events = createWorkerEvents(vi.fn());
   events.subscribe("draft.used", (event) => void published.push(event));
+  events.subscribe("work.changed", (event) => void published.push(event));
   return draftingWorker({ session, events } as unknown as WorkerServices);
 };
 const used = (setId: string, how: "insert" | "copy") =>
@@ -105,6 +106,14 @@ describe("workspace messages", () => {
       { ...drafts[1], editedText: "My own words." },
       drafts[2],
     ]);
+  });
+
+  it("save-edit from the page tells the panel, which could show the older text", async () => {
+    const type = "workspace.save-edit";
+    await handlers()[type]?.({ from: "panel", message: { v: 1, type, tabId: TAB, ...edit } });
+    expect(published).toEqual([]);
+    await handlers()[type]?.({ from: "page", tabId: TAB, message: { v: 1, type, ...edit } });
+    expect(published).toEqual([{ type: "work.changed" }]);
   });
 
   it("save-edit refuses a draft that is not there", async () => {

@@ -3,13 +3,19 @@ import type { Options as PostOptions } from "./post-triggers";
 import { Posts } from "./posts";
 
 const PAUSE_MS = 200;
+/** LinkedIn draws its posts some time after the address has changed. */
+const UNRECOGNISED_AFTER_MS = 3_000;
+
+type PageReport = "supported" | "unrecognised";
 
 type Options = PostOptions &
   Readonly<{
-    /** The worker's answer: consent, mode and page. */
-    mayRun: () => Promise<boolean>;
+    /** The worker's answer: consent, mode and page. Null: there is none. */
+    mayRun: () => Promise<boolean | null>;
     /** False after an update of the extension has cut this script off. */
     isCurrent?: () => boolean;
+    /** Whether this page has posts that Luddy knows. Told once for each change. */
+    onPage?: (page: PageReport) => void;
   }>;
 
 /**
@@ -28,6 +34,8 @@ class Triggers {
   #question = 0;
   #mustScan = true;
   #cancel: (() => void) | null = null;
+  #told: PageReport | null = null;
+  #doubt: ReturnType<typeof setTimeout> | undefined;
 
   constructor(options: Options) {
     this.#options = options;
@@ -53,19 +61,26 @@ class Triggers {
   refresh(): void {
     this.#question += 1;
     const question = this.#question;
-    const answer = (isAllowed: boolean) => {
+    const answer = (isAllowed: boolean | null) => {
       if (question === this.#question) this.#guard(() => this.#turn(isAllowed));
     };
-    this.#options.mayRun().then(answer, () => answer(false));
+    this.#options.mayRun().then(answer, () => answer(null));
   }
 
-  #turn(isOn: boolean): void {
-    this.#state = isOn ? "on" : "off";
-    if (!isOn) {
+  /**
+   * Beside private messages the worker always says no, and that is not about the settings. So Luddy
+   * goes on watching for another page there, and asks again on that one.
+   */
+  #turn(isAllowed: boolean | null): void {
+    const isPrivate = this.#options.adapter.classifyPage() === "messaging";
+    this.#state = isAllowed ? "on" : isPrivate ? "private" : "off";
+    if (this.#state === "off") {
       this.#pause();
+      this.#forgetDoubt();
       this.#structure.disconnect();
       this.#posts.clear();
-      this.#options.cards.clear();
+      // Without an answer nothing may go on, but a fault is no reason to throw drafts away.
+      if (isAllowed === false) this.#options.cards.clear();
       return;
     }
     this.#mustScan = true;
@@ -111,6 +126,7 @@ class Triggers {
     if (isCurrent && !isCurrent()) return this.stop();
     if (adapter.classifyPage() === "messaging") {
       this.#state = "private";
+      this.#forgetDoubt();
       this.#withoutNews(() => this.#posts.clear());
       return;
     }
@@ -119,8 +135,30 @@ class Triggers {
     if (this.#mustScan) {
       this.#mustScan = false;
       yield* this.#posts.scan();
+      this.#judge();
     }
     while (this.#withoutNews(() => this.#posts.updateNext())) yield;
+  }
+
+  /** A page with posts is known at once. One without gets some time first. */
+  #judge(): void {
+    if (!this.#posts.isEmpty) {
+      this.#forgetDoubt();
+      this.#tell("supported");
+    } else {
+      this.#doubt ??= setTimeout(() => this.#tell("unrecognised"), UNRECOGNISED_AFTER_MS);
+    }
+  }
+
+  #tell(page: PageReport): void {
+    if (page === this.#told) return;
+    this.#told = page;
+    this.#options.onPage?.(page);
+  }
+
+  #forgetDoubt(): void {
+    clearTimeout(this.#doubt);
+    this.#doubt = undefined;
   }
 
   /** Luddy's own changes are not news. Those that the page has made before are. */
@@ -134,6 +172,7 @@ class Triggers {
   stop(): void {
     this.#state = "stopped";
     this.#pause();
+    this.#forgetDoubt();
     this.#structure.disconnect();
     this.#posts.disconnect();
   }

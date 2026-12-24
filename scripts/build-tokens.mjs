@@ -23,10 +23,12 @@ const HEADER =
   "/* Generated from design/tokens.json by scripts/build-tokens.mjs. Do not edit: run `pnpm tokens:build`. */\n";
 
 /** @type {Target} */
-const EXTENSION = { unit: "rem", fontFamily: [] };
-// rem would follow LinkedIn's root font size. The font is registered under a private name (design system §3).
+const EXTENSION = { unit: "rem", fonts: "all" };
+// rem would follow LinkedIn's root font size. The page can define a font under any name, Luddy's too,
+// and a font of its own could show other words than those that are there. Only the generic families
+// belong to the browser.
 /** @type {Target} */
-const IN_PAGE = { unit: "px", fontFamily: ["Luddy Inter"] };
+const IN_PAGE = { unit: "px", fonts: "generic" };
 
 const TOKEN_GROUPS = [
   ...["font.family", "font.weight", "font.size", "font.line-height", "font.letter-spacing"],

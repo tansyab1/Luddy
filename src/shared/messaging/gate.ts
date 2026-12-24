@@ -168,6 +168,8 @@ type Options = Readonly<{
   state: Pick<StateRepository, "consentStatus" | "readSettings">;
   session: Pick<SessionStore, "takePageJobSlot">;
   openPanel: (tabId: number) => Promise<void>;
+  /** Whether Chrome gives Luddy access to LinkedIn. The user can take it away at any time. */
+  hasAccess: () => Promise<boolean>;
   logger: Logger;
   handlers: Handlers;
 }>;
@@ -179,12 +181,14 @@ const codeOf = (error: AppError) => (error.code === "policy" ? error.reason : er
 const refusedWith = (error: AppError) => ({ v: 1, ok: false, error }) as const;
 const isYes = (question: Promise<boolean>) => question.catch(() => false);
 
-/** Consent, then mode. Null: go on. */
-const createChecks = ({ state, hasInPage }: Pick<Options, "state" | "hasInPage">) => {
+/** Consent, then mode, and for a page also its access. Null: go on. */
+type CheckOptions = Pick<Options, "state" | "hasInPage" | "hasAccess">;
+const createChecks = ({ state, hasInPage, hasAccess }: CheckOptions) => {
   const hasConsent = () => isYes(state.consentStatus().then((status) => status === "given"));
   const isInPageOn = async () => {
     const settings = await state.readSettings();
-    return settings.status === "ok" && settings.value.mode === "in-page";
+    // A page that is open keeps its script when the access goes, so Chrome is asked each time.
+    return settings.status === "ok" && settings.value.mode === "in-page" && hasAccess();
   };
   return {
     /** Known without waiting, so that it also comes before the panel opens. */

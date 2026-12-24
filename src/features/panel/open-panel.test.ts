@@ -23,11 +23,13 @@ describe("a page that opens the panel", () => {
     expect(onIncoming).toHaveBeenCalledOnce();
   });
 
-  it("cannot say that the user has selected or pasted its text", async () => {
+  /** The note about private text is left out only for `page`, so nothing is lost by believing it. */
+  it.each([
+    ["selection", "selection"],
+    ["pasted", "page"],
+  ] as const)("text whose origin is %s arrives as %s (ux-spec §6.4)", async (origin, stored) => {
     const session = createSessionStore(createFakeSessionArea().area);
-    for (const origin of ["selection", "pasted"] as const) {
-      await openPanelWith(session)(3, { tab: "draft", source: { ...source, origin } });
-      expect((await session.readIncoming(3))?.source?.origin).toBe("page");
-    }
+    await openPanelWith(session)(3, { tab: "draft", source: { ...source, origin } });
+    expect((await session.readIncoming(3))?.source?.origin).toBe(stored);
   });
 });

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { fitSource } from "@/features/drafting/domain/fit-source";
 import { isRepeated } from "@/features/drafting/ui/draft-error";
 import {
+  ACTION_CLASSES,
   DraftButton,
   lineOf,
   StatusWords,
@@ -15,6 +16,7 @@ import { inPage } from "@/shared/i18n/en/in-page";
 import type { Budget } from "@/shared/lib/text-budget";
 import { useFocusPlan } from "@/shared/lib/use-focus-plan";
 import type { Destination, PostContext } from "@/shared/messaging/contracts";
+import type { AppError } from "@/shared/messaging/errors";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { DestinationLine } from "@/shared/ui/destination-line";
@@ -171,7 +173,11 @@ type WorkProps = Readonly<{
   onReadAgain: () => void;
   /** The user has said which comment is answered. */
   onChosen: (reading: Reading) => void;
+  /** The worker says that the line on the screen is out of date. */
+  onOutdated: () => void;
 }>;
+
+const isOutdated = (error: AppError | null) => error?.reason === "destination_changed";
 
 /** Folded to one line, because LinkedIn's own button is what matters now. */
 const Inserted = ({ onShow }: { onShow: () => void }) => (
@@ -184,7 +190,7 @@ const Inserted = ({ onShow }: { onShow: () => void }) => (
 );
 
 /** The work on the text of this card, with what the frame and the other cards must know of it. */
-function useCardWork({ page, seen, ready, isOff, isOpen }: WorkProps) {
+function useCardWork({ page, seen, ready, isOff, isOpen, onOutdated }: WorkProps) {
   const work = useDraftWork({
     ...{ tabId: null, workspace: null, isOff, ...ready, onStored: noop },
     incoming: { incomingId: String(seen.id), tab: "draft", source: seen.reading.source },
@@ -195,6 +201,11 @@ function useCardWork({ page, seen, ready, isOff, isOpen }: WorkProps) {
   useEffect(() => {
     if (!isOpen) saveNow();
   }, [isOpen, saveNow]);
+  // The signal of the change did not arrive (AC-032c).
+  const wasRefused = isOutdated(work.error) || isOutdated(work.adjusting.error);
+  useEffect(() => {
+    if (wasRefused) onOutdated();
+  }, [wasRefused, onOutdated]);
   return work;
 }
 
@@ -218,6 +229,26 @@ const TextPart = ({ work, shown, ready, onChangeTarget, ...ways }: TextPartProps
         onChangeTarget={isBefore ? onChangeTarget : null}
       />
       {shown.origin === "selection" && <SelectionNote />}
+    </>
+  );
+};
+
+/** On to SP2 with this post. Opening the panel sends nothing to anybody. */
+const Research = ({ source }: { source: PostContext }) => {
+  const ways = useWaysOut();
+  return (
+    <>
+      <Button
+        variant="outline"
+        className={ACTION_CLASSES}
+        onClick={() => ways.openPanel(source, "research")}
+      >
+        {inPage.buttons.research}
+      </Button>
+      <p role="status" className="sr-only">
+        {ways.isPanelOpen && text.researchOpened}
+      </p>
+      {ways.failure}
     </>
   );
 };
@@ -261,6 +292,7 @@ function PostWork(props: WorkProps) {
         onChange={() => ways.openSetup("providers")}
       />
       <Sending {...{ work, page, destination, lineId, ways, onInserted }} />
+      {shown.text !== "" && <Research source={shown} />}
     </div>
   );
 }
@@ -310,7 +342,7 @@ type CardProps = Readonly<{
 
 /** IP2: the text, where it goes, and three drafts. */
 export function Card({ page, visit, isOpen }: CardProps) {
-  const { data, hasFailed, isAsking } = useViewState(visit, isOpen);
+  const { data, hasFailed, isAsking, askAgain } = useViewState(visit, isOpen);
   const [kept, setKept] = useState<Ready | null>(null);
   const [isInUse, setInUse] = useState(false);
   const { seen, read, take } = useReading(page, visit, !isInUse);
@@ -342,6 +374,7 @@ export function Card({ page, visit, isOpen }: CardProps) {
           isOff={isAsking || hasFailed || !now}
           onReadAgain={read}
           onChosen={take}
+          onOutdated={askAgain}
         />
       )}
     </div>

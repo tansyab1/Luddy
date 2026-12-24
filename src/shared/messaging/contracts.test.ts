@@ -226,6 +226,7 @@ const ONE_SHOT: Record<
     response: { destination, textBudget, pendingIntentId: null },
   },
   "page.activate": { requests: { page: {} }, response: {} },
+  "page.report": { requests: { page: { page: "supported" } }, response: {} },
   "page.open-panel": { requests: { page: { tab: "research", source } }, response: {} },
   "page.open-setup": { requests: { page: { route: "providers/openai" } }, response: {} },
   "panel.draft-from-findings": {
@@ -663,4 +664,23 @@ describe("errors", () => {
 
 it("checking a message never tries to run text as code, which Luddy's CSP would report", () => {
   expect(z.config().jitless).toBe(true);
+});
+
+it("text from outside holds only signs that somebody can see (L1 of the review)", () => {
+  const hidden = "\u{e0041}\u202e";
+  const message = {
+    ...{ v: 1, type: "page.open-panel", tab: "draft" },
+    source: {
+      ...source,
+      text: `Seen.${hidden}`,
+      comments: [{ role: "Commenter 1", text: `${hidden}Seen too.` }],
+    },
+  };
+  const schema = MESSAGES["page.open-panel"].requests.page;
+  expect(schema.parse(message).source).toMatchObject({
+    text: "Seen.",
+    comments: [{ text: "Seen too." }],
+  });
+  const nothing = { ...source, target: { role: null, text: hidden } };
+  expect(schema.safeParse({ ...message, source: nothing }).success).toBe(false);
 });

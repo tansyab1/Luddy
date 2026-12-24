@@ -58,6 +58,27 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe("what the pages of the tabs are", () => {
+  it("says whether something has changed, and forgets the oldest", async () => {
+    expect(await store.readPageState(1)).toBeNull();
+    expect(await store.putPageState(1, "unrecognised")).toBe(true);
+    expect(await store.putPageState(1, "unrecognised")).toBe(false);
+    expect(await store.readPageState(1)).toBe("unrecognised");
+    expect(await store.putPageState(1, "supported")).toBe(true);
+    for (let tabId = 2; tabId <= WORKSPACES_MAX_COUNT + 1; tabId += 1) {
+      await store.putPageState(tabId, "supported");
+    }
+    expect(await store.readPageState(1)).toBeNull();
+    expect(await store.readPageState(2)).toBe("supported");
+  });
+
+  it("a damaged list counts as nothing known", async () => {
+    await session.area.set({ "page-states": "damaged" });
+    expect(await store.readPageState(1)).toBeNull();
+    expect(await store.putPageState(1, "supported")).toBe(true);
+  });
+});
+
 describe("workspaces", () => {
   it("each tab has its own, also after the worker started again", async () => {
     await store.saveWorkspace(1, workspaceFor("one"));

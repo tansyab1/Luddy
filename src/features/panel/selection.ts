@@ -5,6 +5,7 @@ import { panel } from "@/shared/i18n/en/panel";
 import { isMessagingPath, parseAddress } from "@/shared/lib/address";
 import type { Logger } from "@/shared/lib/logger";
 import { cutAt } from "@/shared/lib/text-budget";
+import { visibleText } from "@/shared/lib/visible-text";
 import type { Incoming } from "@/shared/messaging/contracts";
 import type { SessionStore } from "@/shared/storage/session-store";
 import type { StateRepository } from "@/shared/storage/state-repository";
@@ -62,7 +63,7 @@ function incomingFrom(click: Click, tab: Tab): Omit<Incoming, "incomingId"> | nu
   const place = placeOf(click, tab);
   if (place === "elsewhere") return null;
   if (place === "private") return { tab: "draft", source: null };
-  const text = cutAt(click.selectionText ?? "", PASTED_TEXT_MAX_CHARS);
+  const text = cutAt(visibleText(click.selectionText ?? ""), PASTED_TEXT_MAX_CHARS);
   if (text.trim() === "") return null;
   const rest = { target: null, comments: [], isShortened: false, hasMedia: false };
   return { tab: "draft", source: { origin: "selection", text, ...rest } };

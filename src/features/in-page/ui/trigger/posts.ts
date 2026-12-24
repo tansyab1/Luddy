@@ -24,6 +24,10 @@ export class Posts {
     });
   }
 
+  get isEmpty(): boolean {
+    return this.#posts.size === 0;
+  }
+
   get hasDirty(): boolean {
     return this.#dirty.size > 0;
   }

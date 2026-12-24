@@ -1,5 +1,5 @@
 /** Luddy's own pages, and what every test checks on them. */
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Page, Worker } from "@playwright/test";
 import { violationsOf } from "./axe";
 import { expect } from "./fixtures";
 
@@ -22,6 +22,45 @@ export async function openPanelPage(context: BrowserContext, extensionId: string
   await page.goto(`chrome-extension://${extensionId}/sidepanel.html`);
   return page;
 }
+
+/**
+ * The page of the side panel, which takes this tab for the one beside it. Opened as a tab it would
+ * find itself in front. Only the answer to that one question is made up.
+ */
+export async function openPanelBeside(
+  {
+    context,
+    worker,
+    extensionId,
+  }: Readonly<{
+    context: BrowserContext;
+    worker: Worker;
+    extensionId: string;
+  }>,
+  page: Page,
+): Promise<Page> {
+  const tabId = await worker.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    return tab?.id ?? -1;
+  }, page.url());
+  const panel = await context.newPage();
+  await panel.addInitScript((id) => {
+    const query = () => Promise.resolve([{ id }]);
+    Object.defineProperty(chrome.tabs, "query", { value: query });
+  }, tabId);
+  await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+  return panel;
+}
+
+/** What Chrome's real side panel shows. Playwright cannot reach it, but a page of Luddy can. */
+export const realPanelText = (own: Page) =>
+  own.evaluate(() => {
+    const views = chrome.extension.getViews();
+    const panel = views.find(({ location }) => location.pathname === "/sidepanel.html")?.document;
+    const fields = [...(panel?.querySelectorAll("textarea") ?? [])].map(({ value }) => value);
+    // A panel that is just opening has a document without a body: a poll must look again then.
+    return [panel?.querySelector("body")?.innerText ?? "", ...fields].join("\n");
+  });
 
 /** Every rule of axe, not only the serious ones. */
 export async function problemsOf(page: Page): Promise<string[]> {

@@ -235,10 +235,12 @@ for (const { code, scenario, message, action, provider: name = "openai" } of FAI
     readyExtension,
   }) => {
     await readyExtension({ ...OPENAI, provider: name });
-    if (code === "E4") await shortenTimeLimits(worker, { DRAFT_TIMEOUT_CLOUD_MS: 300 });
+    if (code === "E4") await shortenTimeLimits(worker, { DRAFT_TIMEOUT_CLOUD_MS: 2_000 });
     provider.use(scenario);
     const panel = await openPanelPage(context, extensionId);
     await draft(panel);
+    // The limit counts from the press. The request must have left before it ends.
+    if (code === "E4") await expect.poll(() => provider.requests().at(-1)?.end).toBe("open");
 
     await expect(panel.getByRole("alert")).toContainText(message);
     await expect(button(panel, action)).toBeVisible();

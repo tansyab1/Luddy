@@ -9,7 +9,7 @@ import { bundleProblems, manifestProblems } from "./check-manifest.mjs";
 
 const BUILD_TIME_LIMIT_MS = 60_000;
 const VERSION = packageJson.version;
-const IN_PAGE_SCRIPTS = ["trigger.js", "card.js", "font.js"];
+const IN_PAGE_SCRIPTS = ["trigger.js", "card.js"];
 
 const approved = {
   ...snapshot.manifest,
@@ -32,7 +32,7 @@ describe("manifest comparison", () => {
     ["a missing permission", { permissions: snapshot.manifest.permissions.slice(1) }],
     ["a required host", { host_permissions: ["https://www.linkedin.com/*"] }],
     ["a wider optional host", { optional_host_permissions: ["<all_urls>"] }],
-    ["a web-accessible resource", { web_accessible_resources: [{ resources: ["font.js"] }] }],
+    ["a web-accessible resource", { web_accessible_resources: [{ resources: ["card.js"] }] }],
     ["a static content script", { content_scripts: [{ matches: ["https://*/*"], js: ["a.js"] }] }],
     ["an external connection", { externally_connectable: { matches: ["https://*.invalid/*"] } }],
     ["an older browser", { minimum_chrome_version: "115" }],

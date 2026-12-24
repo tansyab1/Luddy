@@ -13,7 +13,8 @@ import type { DraftWork } from "./use-draft-work";
 const STILL_WORKING_AFTER_MS = 10_000;
 export const DRAFT_ACTION = "[data-action=draft]";
 const LABELS = Object.values(drafting.angles);
-const ACTION_CLASSES = "w-full @regular:w-auto @regular:self-start";
+/** For a button that has a line of its own. */
+export const ACTION_CLASSES = "w-full @regular:w-auto @regular:self-start";
 
 /** Only while a request runs. */
 export const Working = ({ planRef, onCancel }: { planRef: FocusPlan; onCancel: () => void }) => {

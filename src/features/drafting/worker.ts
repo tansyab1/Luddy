@@ -1,6 +1,7 @@
 import { providerAccess } from "@/features/providers/worker";
-import type { FeatureWorker } from "@/shared/messaging/gate";
-import type { FeatureJobs } from "@/shared/messaging/jobs";
+import type { Sender } from "@/shared/messaging/contracts";
+import type { FeatureWorker, WorkerServices } from "@/shared/messaging/gate";
+import type { FeatureJobs, JobContext } from "@/shared/messaging/jobs";
 import { createDraftJobs } from "./application/draft-jobs";
 import { manageDraftSet } from "./application/draft-set";
 
@@ -19,6 +20,7 @@ export const draftingWorker: FeatureWorker = (services) => {
     },
     "workspace.save-edit": async (call) => {
       await manage.saveEdit(tabOf(call), call.message);
+      if (call.from === "page") await services.events.publish({ type: "work.changed" });
       return {};
     },
     "workspace.discard": async ({ message: { tabId } }) => {
@@ -28,5 +30,22 @@ export const draftingWorker: FeatureWorker = (services) => {
   };
 };
 
-export const draftingJobs: FeatureJobs = (services) =>
-  createDraftJobs({ ...providerAccess(services), session: services.session });
+/** An open panel shows the drafts of its tab, and learns of its own jobs by itself. */
+const thenTell =
+  <Call extends Readonly<{ from: Sender }>, Result>(
+    { events }: Pick<WorkerServices, "events">,
+    run: (call: Call, context: JobContext) => Promise<Result>,
+  ) =>
+  async (call: Call, context: JobContext): Promise<Result> => {
+    const result = await run(call, context);
+    if (call.from === "page") await events.publish({ type: "work.changed" });
+    return result;
+  };
+
+export const draftingJobs: FeatureJobs = (services) => {
+  const { draft, adjust } = createDraftJobs({
+    ...providerAccess(services),
+    session: services.session,
+  });
+  return { draft: thenTell(services, draft), adjust: thenTell(services, adjust) };
+};

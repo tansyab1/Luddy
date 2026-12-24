@@ -23,7 +23,7 @@ const IN_PAGE = { mode: "in-page", provider: "openai" } as const;
 const layout = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll("body *")]
-      .filter((one) => one.localName !== "luddy-trigger")
+      .filter((one) => !one.matches("[data-luddy=trigger]"))
       .map((one) => {
         const { left, top, width, height } = one.getBoundingClientRect();
         return [one.localName, left, top + scrollY, width, height].join(" ");
@@ -90,8 +90,8 @@ test("the full form needs 96 px, and without space there is no trigger (AC-001c)
     }
     document.querySelector("main")?.append(post);
   });
-  await expect(full.locator("#with-space luddy-trigger")).toHaveCount(1);
-  await expect(full.locator("luddy-trigger")).toHaveCount(1);
+  await expect(full.locator("#with-space [data-luddy=trigger]")).toHaveCount(1);
+  await expect(full.locator("[data-luddy=trigger]")).toHaveCount(1);
 });
 
 for (const name of ["messaging", "message-window", "advertisement"] as const) {
@@ -111,8 +111,8 @@ for (const name of ["messaging", "message-window", "advertisement"] as const) {
           setTimeout(() => requestIdleCallback(resolve), 600);
         }),
     );
-    await expect(page.locator("luddy-trigger")).toHaveCount(expected);
-    await expect(page.locator("main luddy-trigger")).toHaveCount(expected);
+    await expect(page.locator("[data-luddy=trigger]")).toHaveCount(expected);
+    await expect(page.locator("main [data-luddy=trigger]")).toHaveCount(expected);
     expect(await textReads(worker, page)).toEqual([]);
   });
 }
@@ -134,14 +134,14 @@ test("Chrome starts the trigger in in-page mode only, and a change works in an o
   };
 
   await change("Side panel only");
-  await expect(page.locator("luddy-trigger")).toHaveCount(0);
+  await expect(page.locator("[data-luddy=trigger]")).toHaveCount(0);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Made-up feed" })).toBeVisible();
   await change("In LinkedIn's page");
   // This page was loaded without the script. Only a reload brings the trigger (OB4).
   await stopWorker(context, app);
   await page.reload();
-  await expect(page.locator("luddy-trigger")).toHaveCount(3);
+  await expect(page.locator("[data-luddy=trigger]")).toHaveCount(3);
   expect(await problemsOf(app)).toEqual([]);
 });
 
@@ -196,12 +196,12 @@ test("follows the box as it opens, survives many changes, and a second start rep
       extra.remove();
     }
   });
-  await expect(page.locator("form + luddy-trigger")).toHaveCount(3);
-  await expect(page.locator("luddy-trigger")).toHaveCount(3);
+  await expect(page.locator("form + [data-luddy=trigger]")).toHaveCount(3);
+  await expect(page.locator("[data-luddy=trigger]")).toHaveCount(3);
   // The next stop of the Tab key after the box and its button.
   await page.locator("main form button[type=submit]").first().focus();
   await page.keyboard.press("Tab");
-  await expect(page.locator("luddy-trigger").first()).toBeFocused();
+  await expect(page.locator("[data-luddy=trigger]").first()).toBeFocused();
   expect(await overlaps(page)).toEqual([]);
 });
 
@@ -218,13 +218,13 @@ test("the look: rules of the page change nothing, and axe finds nothing", async 
   ] as const) {
     const page = await openBare({ context, worker }, name);
     // The page has a strict policy, so its rules come as a constructed sheet.
-    await expect(page.locator("luddy-trigger")).toHaveCount(0);
+    await expect(page.locator("[data-luddy=trigger]")).toHaveCount(0);
     await page.evaluate(() => {
       // An element with the name of Luddy's own variable must not stop it.
       document.querySelector("h1")?.setAttribute("id", "luddyTriggers");
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(`
-        luddy-trigger { display: block !important; position: static !important; --primary: lime;
+        [data-luddy=trigger] { display: block !important; position: static !important; --primary: lime;
           --background: lime; font-size: 60px !important; opacity: 0.1 !important; }
         * { --input: lime; letter-spacing: 1em; }`);
       document.adoptedStyleSheets = [sheet];
@@ -240,7 +240,7 @@ test("the look: rules of the page change nothing, and axe finds nothing", async 
     const lightness = Number(/oklch\(([\d.]+)/.exec(look.backgroundColor)?.[1]);
     expect(lightness > 0.5 ? "light" : "dark", look.backgroundColor).toBe(colour);
     expect(look).toMatchObject({ letterSpacing: "normal", height: "28px" });
-    const own = (await violationsOf(page)).filter(({ text }) => /luddy|aria-expanded/i.test(text));
+    const own = await violationsOf(page, "[data-luddy]");
     expect(own).toEqual([]);
     await page.close();
   }
@@ -255,7 +255,7 @@ test("in a page that runs from right to left it stands at the left end", async (
   const page = await openBare({ context, worker }, "rtl");
   await page.evaluate(() => (document.documentElement.dir = "rtl"));
   await startTrigger(worker, page);
-  const trigger = page.locator("luddy-trigger");
+  const trigger = page.locator("[data-luddy=trigger]");
   await expect(trigger).toBeVisible();
 
   const [own, form] = [await trigger.boundingBox(), await page.locator("main form").boundingBox()];

@@ -15,6 +15,7 @@ import { researchJobs, researchWorker } from "@/features/research/worker";
 import { usageWorker } from "@/features/usage/worker";
 import { voiceWorker } from "@/features/voice/worker";
 import { HAS_IN_PAGE } from "@/shared/config/build-parts";
+import { LINKEDIN_ACCESS } from "@/shared/config/linkedin-access";
 import { createLogger } from "@/shared/lib/logger";
 import { createBroadcast } from "@/shared/messaging/broadcast";
 import { createGate, joinHandlers, type WorkerServices } from "@/shared/messaging/gate";
@@ -42,10 +43,11 @@ const FEATURE_JOBS = [providersJobs, draftingJobs, researchJobs];
 const followSettings = ({ state, logger }: WorkerServices) =>
   void syncTriggerScript(state).catch(() => logger.log({ event: "subscriber_failed" }));
 
-function watchInPage(services: WorkerServices): void {
+function watchInPage(services: WorkerServices, recheckJobs: () => unknown): void {
   followSettings(services);
   const onChange = createBroadcast({ api: chrome, hasInPage: true, isToEveryTab: true });
   watchAccess(async () => {
+    void recheckJobs();
     await onChange();
     followSettings(services);
   });
@@ -90,12 +92,15 @@ export default defineBackground(() => {
     events: createWorkerEvents(() => void logger.log({ event: "subscriber_failed" })),
     logger,
   };
+  // For the panel only. A card would ask for its destination again at every edit.
+  services.events.subscribe("work.changed", createBroadcast({ api: chrome, hasInPage: false }));
   const openPanel = (tabId: number) => chrome.sidePanel.open({ tabId });
   const gate = createGate({
     ...services,
     extensionId: chrome.runtime.id,
     hasInPage: HAS_IN_PAGE,
     openPanel,
+    hasAccess: () => chrome.permissions.contains(LINKEDIN_ACCESS),
     handlers: joinHandlers(FEATURES.map((feature) => feature(services))),
   });
 
@@ -107,7 +112,7 @@ export default defineBackground(() => {
     logger,
   });
 
-  if (HAS_IN_PAGE) watchInPage(services);
+  if (HAS_IN_PAGE) watchInPage(services, jobs.recheck);
   watchPanelAndInstall(services, openPanel);
   chrome.runtime.onConnect.addListener(jobs.accept);
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {

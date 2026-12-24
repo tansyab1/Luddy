@@ -16,6 +16,7 @@ type View = Readonly<{
   hasFailed: boolean;
   /** Something may have changed. Until the answer is there, nothing may be sent (RS-03). */
   isAsking: boolean;
+  askAgain: () => void;
 }>;
 
 /** What the worker says about the destination. Asked at each opening and after each change. */
@@ -59,5 +60,5 @@ export function useViewState(visit: number, isOpen: boolean): View {
   useEffect(() => onStateChanged(askAgain), [askAgain]);
 
   const { data, hasFailed, isOld } = view;
-  return { data, hasFailed, isAsking: isOld || view.visit !== visit };
+  return { data, hasFailed, isAsking: isOld || view.visit !== visit, askAgain };
 }

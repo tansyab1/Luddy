@@ -1,3 +1,4 @@
+import { visibleText } from "@/shared/lib/visible-text";
 import type { Target } from "../../domain/page-adapter";
 import { contains, isConnected, some } from "./dom";
 import { EDITOR, isPrivate, MESSAGES } from "./signals";
@@ -19,5 +20,7 @@ export function readSelection({ post }: Target): string {
   if (!isInside) return "";
   const forbidden = some(post, `${MESSAGES},${EDITOR}`, PARTS_MAX_COUNT);
   if (forbidden.length === PARTS_MAX_COUNT) return "";
-  return forbidden.some((one) => range.intersectsNode(one)) ? "" : selection.toString().trim();
+  return forbidden.some((one) => range.intersectsNode(one))
+    ? ""
+    : visibleText(selection.toString()).trim();
 }

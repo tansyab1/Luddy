@@ -26,7 +26,6 @@ beforeEach(() => {
 const create = (kind: "post" | "reply" = "post") => {
   const onActivate = vi.fn();
   const view = createTriggerView({ kind, onActivate });
-  if (!view) throw new Error("No view");
   document.body.append(view.host);
   const button = view.host.shadowRoot?.querySelector("button");
   return { view, onActivate, button: button as HTMLButtonElement };
@@ -84,20 +83,12 @@ describe("the trigger", () => {
     for (const mode of ["production", "beta", "dev"]) {
       build.mode = mode;
       const view = createTriggerView({ kind: "post", onActivate: vi.fn() });
-      expect(view?.host.shadowRoot, mode).toBeNull();
+      expect(view.host.shadowRoot, mode).toBeNull();
     }
   });
 
-  it("does not exist if the page has taken over its element", () => {
-    customElements.define(
-      "luddy-trigger",
-      class extends HTMLElement {
-        constructor() {
-          super();
-          this.attachShadow({ mode: "open" });
-        }
-      },
-    );
-    expect(createTriggerView({ kind: "post", onActivate: vi.fn() })).toBeNull();
+  it("is an element that no page can make its own (C1 of the review)", () => {
+    const { host } = create().view;
+    expect([host.localName, host.dataset.luddy]).toEqual(["div", "trigger"]);
   });
 });

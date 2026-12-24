@@ -36,6 +36,7 @@ export const inPage = {
     noAnswer: "Luddy did not answer. Reload this page, then open Luddy again.",
     notOpened: "That did not open. Choose Luddy in Chrome's toolbar.",
     noProvider: "Connect an AI to use Luddy.",
+    researchOpened: "Research opened in the side panel",
     gone: "Luddy can no longer find this post on the page.",
     noText: "This post has no text that Luddy can read.",
     shortened:
@@ -68,6 +69,7 @@ export const inPage = {
     openSetup: "Open setup",
     openSidePanel: "Open the side panel",
     readAgain: "Read again",
+    research: "Research this post",
     showSent: "Show text to send",
     hideSent: "Hide text to send",
     changeTarget: "Change comment",

@@ -5,15 +5,13 @@
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 import { linkedInAdapter } from "@/features/in-page/infrastructure/linkedin/adapter";
 import { createCards } from "@/features/in-page/ui/card/cards";
+import { mayRun } from "@/features/in-page/ui/trigger/may-run";
 import { startTriggers } from "@/features/in-page/ui/trigger/triggers";
 import { ask, onStateChanged } from "@/shared/messaging/client";
 
 declare global {
   var luddyTriggers: { stop: () => void } | undefined;
 }
-
-/** Only if the worker says so. Without consent, in the other mode or without an answer: no (AC-002a). */
-const mayRun = async () => (await ask("page.view-state", {})).ok;
 
 export default defineUnlistedScript(() => {
   if (window.top !== window) return;
@@ -23,7 +21,8 @@ export default defineUnlistedScript(() => {
   const isCurrent = () => Boolean(chrome.runtime?.id);
   const activate = async () => (await ask("page.activate", {})).ok;
   const cards = createCards({ adapter: linkedInAdapter, activate, isCurrent });
-  const triggers = startTriggers({ adapter: linkedInAdapter, mayRun, cards, isCurrent });
+  const onPage = (page: "supported" | "unrecognised") => void ask("page.report", { page });
+  const triggers = startTriggers({ adapter: linkedInAdapter, mayRun, cards, isCurrent, onPage });
   const stopListening = onStateChanged(triggers.refresh);
   globalThis.luddyTriggers = {
     stop: () => {

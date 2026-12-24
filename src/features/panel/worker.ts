@@ -9,6 +9,7 @@ import { AppFailure } from "@/shared/messaging/errors";
 import type { FeatureWorker, WorkerServices } from "@/shared/messaging/gate";
 import { openPanelWith } from "./open-panel";
 import { openSetup } from "./open-setup";
+import { pageBeside } from "./page-state";
 
 const NO_SEARCH = { source: "none", service: null, label: null } as const;
 
@@ -19,7 +20,8 @@ type Readers = Readonly<{
 
 /** What the screens may know. A choice that this build does not have counts as not made (AC-030d). */
 async function publicState(
-  state: WorkerServices["state"],
+  { state, session }: Pick<WorkerServices, "state" | "session">,
+  tabId: number | null,
   { readModelFact, contextSizeOf }: Readers,
 ): Promise<PublicState> {
   const [consent, stored] = await Promise.all([state.consentStatus(), state.readSettings()]);
@@ -37,11 +39,11 @@ async function publicState(
   });
   const search = line.isReady ? line.search : NO_SEARCH;
   const mode = settings?.mode ?? null;
+  const isInPage = consent === "given" && mode === "in-page" && HAS_IN_PAGE;
   return {
     consent,
     mode: mode === "in-page" && !HAS_IN_PAGE ? null : mode,
-    // Known once Luddy runs in the page.
-    page: "unknown",
+    page: isInPage && tabId !== null ? await pageBeside(session, tabId) : "unknown",
     destination: publicDestination(line),
     textBudget: consent === "given" && place ? await budgetFor(place, contextSizeOf) : null,
     search: {
@@ -51,9 +53,9 @@ async function publicState(
   };
 }
 
-export const panelWorker: FeatureWorker = ({ state, session }) => ({
-  "state.get": () =>
-    publicState(state, {
+export const panelWorker: FeatureWorker = ({ state, session, events }) => ({
+  "state.get": (call) =>
+    publicState({ state, session }, call.from === "panel" ? call.message.tabId : null, {
       readModelFact: modelFactReader(),
       contextSizeOf: contextSizeReader(),
     }),
@@ -67,6 +69,12 @@ export const panelWorker: FeatureWorker = ({ state, session }) => ({
       workspace: stored.status === "ok" ? stored.value : null,
       incoming: await session.readIncoming(tabId),
     };
+  },
+  "page.report": async ({ tabId, message }) => {
+    if (await session.putPageState(tabId, message.page)) {
+      await events.publish({ type: "work.changed" });
+    }
+    return {};
   },
   "page.open-panel": async ({ tabId, message }) => {
     await openPanelWith(session)(tabId, message);

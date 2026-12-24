@@ -21,6 +21,8 @@ const sendMessage = vi.fn(() => Promise.resolve());
 const openPanel = vi.fn(() => Promise.resolve());
 const removeAccess = vi.fn<(origins: object) => Promise<boolean>>();
 const createTab = vi.fn(() => Promise.resolve({}));
+/** Chrome names the address only of a site that Luddy has access to. */
+const getTab = vi.fn<(tabId: number) => Promise<{ url?: string }>>();
 const noWrite = () => Promise.resolve();
 
 const extensionPage = (page: string) =>
@@ -62,6 +64,7 @@ const state = () => createStateRepository({ onWrite: noWrite });
 beforeEach(async () => {
   vi.clearAllMocks();
   removeAccess.mockResolvedValue(true);
+  getTab.mockReset().mockResolvedValue({ url: FEED });
   useEmptyDatabase();
   vi.stubGlobal("chrome", {
     runtime: {
@@ -78,7 +81,10 @@ beforeEach(async () => {
     permissions: { contains: () => Promise.resolve(true), remove: removeAccess, ...accessEvents },
     scripting: noScripts,
     storage: { session: createFakeSessionArea().area },
-    tabs: { query: () => Promise.resolve([]), sendMessage: noWrite, create: createTab },
+    tabs: {
+      ...{ query: () => Promise.resolve([]), sendMessage: noWrite, create: createTab },
+      get: getTab,
+    },
     sidePanel: { open: openPanel, setPanelBehavior: noWrite },
   });
   await state().saveConsent({ version: DISCLOSURE_VERSION, agreedAt: "2026-12-24T10:00:00.000Z" });
@@ -153,6 +159,61 @@ describe("a page's message", () => {
     const answers = await Promise.all(Array.from({ length: 20 }, setup));
     expect(answers.at(-1)).toMatchObject({ error: { reason: "rate_limited" } });
     expect(createTab.mock.calls.length).toBeLessThanOrEqual(5);
+  });
+});
+
+describe("what the panel says about the page beside it (R-024)", () => {
+  const pageState = async () => {
+    const answer = await say(PANEL, "state.get", { tabId: 7 });
+    return (answer as { data: { page: string } }).data.page;
+  };
+  const report = (page: string) => say(linkedIn(FEED), "page.report", { page });
+
+  it("nothing, until the page has said it", async () => {
+    expect(await pageState()).toBe("unknown");
+    expect(getTab).toHaveBeenLastCalledWith(7);
+  });
+
+  it("what the page has said, and open panels learn of a change", async () => {
+    await report("unrecognised");
+    expect(await pageState()).toBe("unrecognised");
+    expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ v: 1, type: "state.changed" });
+    await report("unrecognised");
+    expect(sendMessage).toHaveBeenCalledOnce();
+    await report("supported");
+    expect(await pageState()).toBe("supported");
+    expect(await say(PANEL, "state.get", { tabId: 8 })).toMatchObject({
+      data: { page: "unknown" },
+    });
+  });
+
+  it.each(["/messaging/thread/1", "/sales/inbox/2", "/talent/inbox"])(
+    "private messages at %s, whatever the page says",
+    async (path) => {
+      await report("supported");
+      getTab.mockResolvedValue({ url: `https://www.linkedin.com${path}` });
+      expect(await pageState()).toBe("messaging");
+    },
+  );
+
+  it.each([
+    ["another site", () => Promise.resolve({ url: "https://example.com/messaging/" })],
+    ["a site without access", () => Promise.resolve({})],
+    ["a tab that is gone", () => Promise.reject(new Error("No tab with id: 7."))],
+  ])("nothing about %s", async (_name, tab) => {
+    await report("unrecognised");
+    getTab.mockImplementation(tab);
+    expect(await pageState()).toBe("unknown");
+  });
+
+  it("nothing in side-panel-only mode, or without consent: the address is not even asked for", async () => {
+    await report("unrecognised");
+    await state().updateSettings({ mode: "side-panel" });
+    expect(await pageState()).toBe("unknown");
+    await state().updateSettings({ mode: "in-page" });
+    await state().deleteConsent();
+    expect(await pageState()).toBe("unknown");
+    expect(getTab).not.toHaveBeenCalled();
   });
 });
 

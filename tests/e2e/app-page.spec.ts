@@ -17,24 +17,24 @@ const openApp = async (context: BrowserContext, extensionId: string, hash = "") 
   return page;
 };
 
+/** One test for each page and theme: all pages in one test take too long on a busy machine. */
 for (const colorScheme of ["light", "dark"] as const) {
-  test(
-    `every page fits and is accessible, ${colorScheme}`,
-    { tag: "@a11y" },
-    async ({ context, extensionId }) => {
-      const page = await openApp(context, extensionId, "#/consent");
-      await page.emulateMedia({ colorScheme });
-      for (const route of [...SETUP, ...SETTINGS]) {
-        await page.goto(`chrome-extension://${extensionId}/app.html#/${route}`);
+  for (const route of [...SETUP, ...SETTINGS]) {
+    test(
+      `${route} fits and is accessible, ${colorScheme}`,
+      { tag: "@a11y" },
+      async ({ context, extensionId }) => {
+        const page = await openApp(context, extensionId, `#/${route}`);
+        await page.emulateMedia({ colorScheme });
         await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
         for (const width of PAGE_WIDTHS) {
           await page.setViewportSize({ width, height: 800 });
           expect(await overflowOf(page), `${route} at ${width}`).toBe(0);
         }
         expect(await problemsOf(page), route).toEqual([]);
-      }
-    },
-  );
+      },
+    );
+  }
 }
 
 test("the settings navigation is above the content, and beside it from 1024", async ({

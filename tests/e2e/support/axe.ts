@@ -34,10 +34,14 @@ export async function settled(page: Page): Promise<void> {
   await Promise.all(page.frames().map(settledFrame));
 }
 
-/** What axe finds once nothing moves any more. */
-export async function violationsOf(page: Page) {
+/**
+ * What axe finds once nothing moves any more. `within` looks at a part only, such as Luddy's own
+ * elements in a page whose own faults do not count.
+ */
+export async function violationsOf(page: Page, within?: string) {
   await settled(page);
-  const { violations } = await new AxeBuilder({ page }).analyze();
+  const axe = new AxeBuilder({ page });
+  const { violations } = await (within ? axe.include(within) : axe).analyze();
   return violations.map(({ id, impact, nodes }) => ({
     impact,
     text: `${id}: ${nodes.map(({ html }) => html).join(" ")}`,

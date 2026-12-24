@@ -16,6 +16,7 @@ import {
   POST_CANDIDATE,
   REGION,
 } from "./signals";
+import { replyTarget } from "./reply-target";
 
 // A page can hold any number of anything. Beyond these numbers Luddy looks no further.
 const CANDIDATES_MAX_COUNT = 2_000;
@@ -73,8 +74,22 @@ export function ownBoxOf(post: Element): Element | "closed" | "unclear" {
   return owners.some(({ owner }) => owner === "unclear") ? "unclear" : "closed";
 }
 
-const replyIdentity = (post: Element, comment: Element) =>
-  `${identityOf(post) ?? ""} ${identityOf(comment) ?? ""}`;
+const UNCLEAR = "unclear";
+
+/**
+ * One box can answer each comment of its thread, so the answered one belongs to the name. Null if one
+ * of the three has no name.
+ */
+function replyIdentity(post: Element, comment: Element, composer: Element): string | null {
+  const answered = replyTarget(post, composer);
+  const names = [post, comment, ...(answered ? [answered] : [])].map(identityOf);
+  if (names.includes(null)) return null;
+  return (answered ? names : [...names, UNCLEAR]).join(" ");
+}
+
+/** Whether Luddy knows for certain what a text in the box of this target would answer. */
+export const isCertain = ({ kind, identity }: Target) =>
+  identity !== null && !(kind === "reply" && identity.endsWith(` ${UNCLEAR}`));
 
 export function findTargets(post: Element): readonly Target[] {
   if (!isStillPost(post)) return [];
@@ -83,7 +98,7 @@ export function findTargets(post: Element): readonly Target[] {
   const replies = editorsOf(post).flatMap((composer): readonly Target[] => {
     const comment = ownerOf(post, composer);
     if (typeof comment === "string") return [];
-    const identity = replyIdentity(post, comment);
+    const identity = replyIdentity(post, comment, composer);
     return [{ kind: "reply", post, composer, comment, identity }];
   });
   return [{ kind: "post", post, composer, identity: identityOf(post) }, ...replies];
@@ -96,8 +111,18 @@ export function isStillThere(target: Target): boolean {
   if (target.kind === "post") return identityOf(post) === identity;
   const { composer, comment } = target;
   return (
-    replyIdentity(post, comment) === identity &&
+    replyIdentity(post, comment, composer) === identity &&
     editorsOf(post).includes(composer) &&
     ownerOf(post, composer) === comment
   );
+}
+
+/** Whether it is certain that the same place now stands for something else. */
+export function isAnotherNow(target: Target): boolean {
+  const now = findTargets(target.post).find((one) =>
+    target.kind === "post"
+      ? one.kind === "post"
+      : one.kind === "reply" && one.composer === target.composer,
+  );
+  return now !== undefined && isCertain(now) && now.identity !== target.identity;
 }

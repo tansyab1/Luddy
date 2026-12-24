@@ -1,9 +1,10 @@
 /**
  * The cards of the page: one can be open (AC-028c). A card belongs to a post or comment by the name
  * that the page has for it, not by its element. So drafts are there again when the post comes back,
- * and a card never shows up at another post that uses the same element.
+ * and a card never shows up at another post that uses the same element. Where the page has no name,
+ * nobody can tell whether it still is the same post, so such a card ends when it folds.
  */
-import type { PageAdapter, Target } from "../../domain/page-adapter";
+import type { ComposerState, PageAdapter, Target } from "../../domain/page-adapter";
 import { insertAfter, isInPage, nextOf } from "../trigger/elements";
 import { isDarkAround } from "../trigger/theme";
 import { type CardPage, type CardUi, loadedCard } from "./card-page";
@@ -38,6 +39,10 @@ type Card = {
   hasDrafts: boolean;
   isBusy: boolean;
   reinsertions: number;
+  /** The words of a post without a name when the card opened. Other words mean another post. */
+  words: string | null;
+  /** The box that the last answer was about, with its text at that time. */
+  seen: ComposerState | undefined;
 };
 type Key = string | Element;
 
@@ -57,8 +62,7 @@ class Cards {
   open(target: Target, trigger: CardTrigger): void {
     if (this.#open) this.#closeByItself(this.#open);
     const card = this.#cards.get(keyOf(target)) ?? this.#create(target, trigger);
-    if (!card) return trigger.fold();
-    Object.assign(card, { target, trigger, reinsertions: 0 });
+    Object.assign(card, { target, trigger, reinsertions: 0, words: this.#wordsOf(target) });
     if (!this.#place(card)) return trigger.fold();
     this.#open = card;
     card.frame.focusTitle();
@@ -66,17 +70,26 @@ class Cards {
     else void this.#fill(card);
   }
 
-  #create(target: Target, trigger: CardTrigger): Card | null {
+  #create(target: Target, trigger: CardTrigger): Card {
     const close = () => this.#closeByUser(card);
     const frame = createFrame({ kind: target.kind, onClose: close });
-    if (!frame) return null;
     const { adapter } = this.#options;
     const page: CardPage = {
       kind: target.kind,
       read: () => adapter.readPost(card.target),
       readSelection: () => adapter.readSelection(card.target),
-      composerState: () => adapter.findComposer(card.target).state,
-      insert: (text, mode) => adapter.insert(card.target, text, mode),
+      composerState: () => {
+        card.seen = adapter.findComposer(card.target);
+        return card.seen.state;
+      },
+      insert: async (text, mode) => {
+        const result = await adapter.insert(card.target, text, mode, card.seen);
+        // The card asks now, and its question is about what is in the box at this moment.
+        if (!result.ok && result.reason === "has-text") {
+          card.seen = adapter.findComposer(card.target);
+        }
+        return result;
+      },
       close,
       focusTitle: frame.focusTitle,
       report: (work) => {
@@ -87,9 +100,23 @@ class Cards {
     const card: Card = {
       ...{ target, trigger, frame, page },
       ...{ ui: null, hasDrafts: false, isBusy: false, reinsertions: 0 },
+      ...{ words: null, seen: undefined },
     };
+    frame.beforeClick(() => {
+      // The page has a new answer in the same box, and Luddy has not looked again yet.
+      if (!adapter.isAnotherNow(card.target)) return true;
+      this.#closeByItself(card);
+      return false;
+    });
     this.#cards.set(keyOf(target), card);
     return card;
+  }
+
+  /** Null: the post has a name, or cannot be read. */
+  #wordsOf(target: Target): string | null {
+    if (target.identity !== null) return null;
+    const source = this.#options.adapter.readPost(target)?.source;
+    return source ? JSON.stringify([source.text, source.target?.text]) : null;
   }
 
   /** Puts the card where it belongs now. False if there is no such place. */
@@ -129,7 +156,9 @@ class Cards {
     card.frame.host.remove();
     if (this.#open === card) this.#open = null;
     card.ui?.flush();
-    if (!card.hasDrafts && !card.isBusy) this.#forget(card);
+    const isUnnamed = card.target.identity === null;
+    if (isUnnamed) card.trigger.setKept(false);
+    if (isUnnamed || (!card.hasDrafts && !card.isBusy)) this.#forget(card);
   }
 
   #forget(card: Card): void {
@@ -153,6 +182,7 @@ class Cards {
     const card = this.#open;
     if (!card || card.trigger !== trigger) return;
     card.target = target;
+    if (this.#wordsOf(target) !== card.words) return this.#closeByItself(card);
     const { host, root } = card.frame;
     const isThere = isInPage(host);
     // Moving it would take the focus out of the user's hands.
@@ -163,6 +193,7 @@ class Cards {
   }
 
   hasDrafts(target: Target): boolean {
+    if (target.identity === null) return false;
     return this.#cards.get(keyOf(target))?.hasDrafts ?? false;
   }
 

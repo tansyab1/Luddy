@@ -6,7 +6,7 @@
 | Commit range | Not known yet: the conductor commits. Filled in with T-087 |
 | CI run | Not run. CI needs a push to GitHub by the project owner |
 
-This report grows with each task. So far it covers T-001 to T-064, the review of T-026 to T-034, the security review of T-035 to T-039, the review of T-040 to T-044, the review of T-045 to T-049, the security review of T-050 to T-054 and the review of T-055 to T-059.
+This report grows with each task. So far it covers T-001 to T-068, the review of T-026 to T-034, the security review of T-035 to T-039, the review of T-040 to T-044, the review of T-045 to T-049, the security review of T-050 to T-054, the review of T-055 to T-059 and the review of T-060 to T-064.
 
 ## 1. Task status
 No pull requests exist, so the PR column says "none". Every test file named here was run and seen to fail before the code was written.
@@ -82,9 +82,40 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-062 | R-003 to R-006, R-028 | done | none | `tests/wiring/drafting.test.ts` 2 failed \| 5 passed; `card.test.tsx`: module missing (30 tests) | `src/features` and wiring 1722 passed; `card-insert.spec.ts` shows it in the browser |
 | T-063 | R-007, R-009 | done | none | `card-insert.test.tsx` 18 failed \| 2 passed (with T-064); page limit 4 failed \| 839 passed. The browser tests were first run after the code: 2 failed, both faults of the test (an unclear locator) | Unit passed; `card-insert.spec.ts` 7 passed |
 | T-064 | R-010 | done | none | See T-063; "one endless sign" 1 failed | Unit passed; `card-reply.spec.ts` 2 passed |
+| T-065 | R-020, R-023, R-024, R-028, R-031, R-032 | done | none | 4 failed \| 135 passed. `card-changes.spec.ts` was first run after the code: 2 failed \| 5 passed | Unit 139 passed; `card-changes.spec.ts` 14 passed on both browsers |
+| T-066 | R-011, R-017, R-024, R-028, R-032, R-033 | done | none | 19 failed \| 2945 passed. `card-panel.spec.ts` was first run after the code: 2 failed \| 10 passed (with T-065), both wrong expectations of the test | First run 3 failed \| 3464 passed (two timing tests of the trigger, one wait of 1 s under load), then passed; `card-panel.spec.ts` 10 passed on both browsers |
+| T-067 | R-001, R-002, R-007, R-008, R-010, R-024, R-028, NR-009, NR-105, NR-106, NR-125 | done on made-up pages | none | Tests only, so there is no failing run for missing code. First run: 2 failed \| 65 passed, both faults of the test (shape of a made-up answer; a wrong expectation of the spy) | `in-page.spec.ts` and `in-page-safety.spec.ts` passed on both browsers |
+| T-068 | R-002, NR-102, NR-104, NR-108, NR-126 | done, **but NR-104 has an open release blocker, see H1 below** | H1 | The production test failed before C1 was fixed: the page caught three triggers and the card. The tests of a hostile content script found no fault; first run 2 failed \| 9 passed, both because Chrome leaves out `null` in arguments. Without the check of consent, and without the limit for each minute, the two matching tests fail | `page.production.spec.ts` 2 passed; `hostile-page.spec.ts` passed on both browsers |
 | Review of T-040 to T-044 | R-006, R-019 | done | none | See the table "Review of T-040 to T-044" below | See the same table |
 | Security review of T-035 to T-039 | AC-005d, AC-006c, SR-9, SR-11, SR-21 | done | none | See the table "Security review of T-035 to T-039" below | See the same table |
 | Unstable test, `finish-setup.test.tsx` | T-033 | fixed | none | Failed once under load in the batch before: it checked a call without waiting | It waits for the call. No time limit was changed |
+
+### Review of T-060 to T-064
+
+RED for all findings together: `44 failed` in `src/features/in-page`, `src/shared/lib` and `gate.test.ts`; some of them failed only because the name of the element changed. In the browser: the page caught Luddy's elements (C1), and 1,073 lines of the card's style differed after a page had registered its own properties and fonts (M1, M2). GREEN: see section 2. Sixteen protections were removed one at a time; a unit test failed each time.
+
+| Finding | What was done |
+| --- | --- |
+| C1, critical: a page could define `luddy-card` or `luddy-trigger` and get the closed root | The host is a plain `div` with `data-luddy`. As a second layer, trigger and card act only on events that the browser marks as trusted. The keyboard still works. Tested on the production build and with a hostile page |
+| **H1, high: `window.find()` tells a page whether words stand in the closed card** | **Not fixed. Open release blocker for in-page mode.** See section 6 |
+| M1: a page's `@font-face` could replace Luddy's fonts, and the page could see Luddy's font | In the page Luddy uses `system-ui, sans-serif` and `monospace`, which a page cannot replace (tried in Chromium 160 and Chrome 116). The font script is gone |
+| M2: a page's `@property` could change Luddy's variables | Every variable gets a random prefix when the style is made |
+| M3: the gate did not check the access to LinkedIn | It does, for messages and jobs of a page, and again while a job runs. No answer counts as no access |
+| M4: one reply box for a thread could get the reply to another comment | The answered comment is part of the target. If it is not certain, the answer is "unclear" and nothing is inserted |
+| L1: invisible signs in the text | Removed when reading, and again in the message contract |
+| L2: a failed question to the worker cleared the drafts | Only a clear "no" clears them |
+| L3: two posts without identity counted as the same | Their words are compared; their drafts are not kept after folding |
+| L4: the question Replace/Add was not tied to box and text | It is, and it is asked again if either has changed |
+| Five missing tests | Written |
+
+Four more faults were found by failed full runs of this batch. Each was first taken apart, not called load:
+
+| Failure | Cause and what was done |
+| --- | --- |
+| `insert.spec.ts` "change-later", Chrome 116 | Luddy waited 100 ms after inserting. A busy browser had drawn no frame by then, so Luddy said "Inserted" about a text that the editor changed a moment later. It now waits for the next frame too. RED 2 failed \| 45 passed, GREEN 47 passed; `insert.spec.ts` 220 passed (5 rounds, both browsers) |
+| `card-reply.spec.ts` "one box for a thread", card stays | On a page that is never idle Luddy did one step of work a second. Measured on a page kept busy on purpose: the card folded after 7.5 s, on a quiet page after 0.1 s. Now up to 5 ms of work are done when the wait has run out: 1.2 to 2.4 s. RED 1 failed \| 2 passed, GREEN 3 passed. The test also clicked below the window; that is fixed |
+| `card-reply.spec.ts`, card gone | A trigger that was pressed before Luddy's next look opened the card for the old comment, and the look then closed it. The trigger now finds its target when it is pressed. RED 2 failed \| 37 passed, GREEN 39 passed |
+| `card-panel.spec.ts` AC-017d, last edit missing | Fault of the test. The card stores an edit when the field loses the focus, which Chrome causes when the user changes the tab. Playwright keeps every tab focused, and the test switched the mode off 0.4 s after typing. The test now leaves the field. That a real change of tab does so was not tested |
 
 ### Review of T-055 to T-059
 
@@ -279,6 +310,11 @@ What Chrome fills in `sender`, read with a small test extension. Messages and po
 | T-062 | `src/features/in-page/application/view-state.ts`, `src/features/in-page/ui/card/{card,card-drafts,card-error,sent-text,use-view-state,use-ways-out}.*`, `src/features/drafting/ui/*`, `tests/setup/card.tsx` |
 | T-063 | `src/features/in-page/ui/card/use-insertion.tsx`, `src/shared/ui/{inline-question,draft-actions,draft-ledger}.tsx`, `src/shared/messaging/{page-rate,gate}.ts`, `tests/e2e/card-insert.spec.ts` |
 | T-064 | `src/features/in-page/ui/card/reply-target.tsx`, `tests/e2e/card-reply.spec.ts` |
+| T-065 | `src/features/in-page/ui/card/{use-view-state.ts,card.tsx}`, `src/features/in-page/ui/trigger/triggers.ts`, `tests/e2e/card-changes.spec.ts` |
+| T-066 | `src/features/panel/{page-state,worker,open-panel}.ts`, `src/features/panel/ui/use-address-change.ts`, `src/entrypoints/sidepanel/panel.tsx`, `src/shared/messaging/{contracts,worker-events}.ts`, `src/shared/storage/session-store.ts`, `src/features/in-page/ui/card/{card.tsx,use-ways-out.tsx}`, `tests/e2e/card-panel.spec.ts` |
+| T-067 | `tests/e2e/{in-page,in-page-safety}.spec.ts`, `tests/e2e/support/keyboard.ts`, `tests/fixtures/linkedin/v1/page-script.js` |
+| T-068 | `tests/e2e/{page.production,hostile-page}.spec.ts`, `tests/e2e/support/{hostile-script,closed-root}.ts` |
+| Review of T-060 to T-064 | `src/features/in-page/ui/{isolated,is-real}.ts`, `src/features/in-page/ui/trigger/may-run.ts`, `src/features/in-page/infrastructure/linkedin/{find-posts,composer,text,selection}.ts`, `src/shared/lib/visible-text.ts`, `src/shared/messaging/gate.ts`, `scripts/{build-tokens,token-format}.mjs`, `wxt.config.ts`, `.size-limit.json` |
 | Review of T-040 to T-044 | `src/features/providers/application/{in-turn,manage,remove}.ts`, `src/shared/ui/{draft-actions,draft-ledger}.tsx` |
 | Security review | `drafting/domain/{web-addresses,answers,text}.ts`, `src/shared/storage/{vault,database,state-repository}.ts`, `providers/application/{manage,connection-test}.ts`, `infrastructure/compatible.ts`, `vault-trial.test.ts`, `web-addresses.test.ts` |
 
@@ -429,6 +465,25 @@ The conductor's full check failed once: `tests/e2e/gallery.spec.ts:70`, light, 3
 - Screenshots of the card at 280, 400 and 560 px in light, dark and right-to-left, before and with drafts, and 12 other states in light, were made and looked at. They showed two faults that no test had found: a trigger vanished when a card above it folded, and triggers stayed behind when something above them grew. Both have tests now.
 - **Not run:** the real LinkedIn, a real provider, a real screen reader, taking the access away in Chrome's own settings (unit and wiring tests only), and "Read again" after LinkedIn's "see more" in a browser (unit test only).
 
+**State after T-065 to T-068 and the review of T-060 to T-064, 2026-12-24**
+
+- Last full check (`check.sh impl-068-final4`): build, manifest, size, audit, tokens, secrets, format, types, lint, unit, coverage and end-to-end exit 0. Unit: `137 passed` files, `4330 passed | 11 skipped`. Coverage: 97.03% of lines, 92.70% of branches; the files that need 100% have it. End-to-end: `482 passed | 9 skipped`. After it only this report and the status cells were changed.
+- **Three full checks before it failed.** First: unit and coverage `1 failed | 4322 passed` (a test still asked for the size budget of the font script, which is gone) and end-to-end `1 failed | 481 passed`. Second: end-to-end `2 failed | 480 passed`. Third: end-to-end `3 failed | 479 passed`. The causes are in the second table of "Review of T-060 to T-064", except one.
+- That one: `app-page.spec.ts` "every page fits and is accessible, light" on Chrome 116 ended after its 30 s in the second check. Its record shows 416 steps, no step that hung (the longest took about 2 s), and a total just above the limit. The load of the computer was about 100. During the third check another program, not part of this work, used about 23 processor cores; whether it ran during the second was not looked at. It passed in the other three checks. The limit was not changed, so it can fail again on a busy computer.
+- Two older tests that depended on load were changed: `find-posts.test.ts` "cannot make a scan endless or slow" has a time limit of its own, and the E4 case of `side-panel.spec.ts` waits until the request has arrived.
+- Size (gzip): trigger 19.9 of 25 kB, card 117.8 of 150 kB, service worker 78.4 of 120 kB, side panel 160.1 of 300 kB, app page 159.0 of 300 kB. There is no font script any more.
+- **Not run:** the real LinkedIn, a real provider, a real Ollama, a real screen reader, Chrome's own permission prompt, taking the access away in Chrome's settings, an update of the extension with a card open (unit test only), and a real change of tab while a draft has the focus. All pages are made up, so nothing here shows that Luddy works on LinkedIn (open risk C1).
+
+**The browser test that ran past its limit (`app-page.spec.ts`, Chrome 116), 2026-12-24**
+
+- **Cause: the size of the test on a busy computer, not the product.** One test went through 8 pages, with about 230 browser steps and 8 runs of axe, and cost 10 to 15 s of processor time in Chrome 116. The same work took between 14 and 54 s for a set of 4 tests, depending only on what else the computer did. With 4 cores the original test failed 4 of 4 times in one round and passed in the next two; no step hung.
+- The product did not become slower: the build of `bc97145` (before T-055) and the present one, 4 alternating rounds each, cost 45.0 and 43.8 s of processor time on average for the same 4 tests. The old build also came to 29.7 s once.
+- Chrome 116 takes about 1.5 times as long as Chromium, and this test is among the first that start there. Reading the browser from a cold disk cache added 1 to 5 s for the set, so it is a smaller part.
+- **Change (tests only):** one test for each page and theme in `app-page.spec.ts` (2 became 16), for each step of the setup in `slice.spec.ts` (1 became 5), for each page in `card-insert.spec.ts` (1 became 2) and for each private address in `card-changes.spec.ts` (1 became 4). Checks, widths and the limit of 30 s are the same. One difference: a card now leaves and comes back twice in one page instead of four times.
+- `realPanelText` read the body of a side panel that had none yet, which failed one test in the first run below. It now looks again.
+- Full browser runs (Chromium, production build, Chrome 116), with the median load. Before the change: `2 failed | 480 passed` (100): `card-changes.spec.ts` "E14 goes on in Chrome's side panel", once through `realPanelText` and once through `net::ERR_NETWORK_CHANGED`, while Docker of another project changed the network. After the first three splits: `520 passed` (143). Final code, two in a row: `526 passed` (137) and `526 passed` (128), each with 9 skipped. The slowest test took 18.6 s, the slowest page of `app-page.spec.ts` 11.2 s.
+- **Still open:** a change of the network on the computer can fail any browser test. `ai-services.spec.ts` "add a provider" ran past the limit once, in its setup; that was not seen again and its cause was not proven.
+
 ## 3. Acceptance criteria status
 | Requirement | Criteria met? | Evidence |
 |---|---|---|
@@ -443,6 +498,8 @@ The conductor's full check failed once: `tests/e2e/gallery.spec.ts:70`, light, 3
 | NR-013 | partial | Same spec: no request but one connection test and one draft request, and the LinkedIn page's DOM is unchanged |
 | R-001, R-002, NR-104, NR-106 | on made-up pages only | `tests/e2e/trigger.spec.ts`, `src/features/in-page/ui/trigger/*.test.ts`. Chrome starts the registered script |
 | R-003, R-005, R-007, R-009, R-010, R-028, NR-125 | on made-up pages only | `read-post.test.ts`, `composer.test.ts`, `src/features/in-page/ui/card/*.test.*`, `tests/e2e/{insert,card-frame,card-insert,card-reply}.spec.ts` |
+| R-001, R-002, R-007, R-008, R-010, R-011, R-017, R-024, R-031 to R-033, NR-009, NR-102, NR-105, NR-106, NR-108, NR-126 | on made-up pages only | `tests/e2e/{in-page,in-page-safety,card-changes,card-panel,hostile-page,page.production}.spec.ts` |
+| NR-104 | **not as intended** | The root is closed and made-up events do nothing, but `window.find()` still tells a page what stands in the card (H1) |
 
 All other requirements: not started, or only prepared. The full table is filled in with T-087.
 
@@ -458,6 +515,7 @@ All other requirements: not started, or only prepared. The full table is filled 
 - T-031 to T-034, seen in Chromium: the panel page in a tab at 320, 400 and 560 px in the states Empty, Ready, Loading, Drafts and Error, also without text, cancelled, copied and with a failed copy; the last setup step with and without an AI at 320, 768, 1024 and 1440 px. Light and dark, after every transition had ended: no washed-out look was left. axe finds nothing in any theme. Pictures: `docs/reports/demo-m1/`. Not looked at: forced colours, and the picture inside Chrome's own side panel.
 - T-040 to T-044, seen in Chromium: the forms, the list of providers and its question at 320, 768, 1024 and 1440 px; the panel at 320, 400 and 560 px, empty, as a reply with a missing field and a long text, shortened, choosing a tone, with an error at a draft, with a gap, and with the three questions. Light and dark, after every transition. axe finds nothing in them. Not looked at: forced colours, and the panel inside Chrome's own side panel.
 - T-059, seen in Chromium at 960 px on the made-up pages: light, dark, right to left, compact, reply, dialog and no space. Faults that were found there and fixed: the trigger covered a coloured part beside a name, stood outside the inner edge of a post, and stayed light on a dark page.
+- T-061 to T-066 after the change of font, seen in Chromium: the card with drafts at 280, 400 and 560 px, light and dark, right to left and in a dialog; the side panel page in a tab at 400 px with drafts from the page. In the page the font is that of the system, not Inter.
 - Visual regression: not run. It starts with T-077.
 
 ## 5. Deviations from spec
@@ -601,9 +659,22 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-062 | Edited drafts of card A stay in the memory of the page after card B replaced the stored set | They are never lost without a question, but they are gone after a reload, and the card says "not saved" | not approved |
 | T-063 | The limit for page messages (240 a minute for a tab, 1,200 for all) is counted in memory and leaves no note in the diagnostics | The side panel opens only if nothing is waited for before. A flood would fill the diagnostics. A worker that starts again counts from zero | not approved |
 | T-064 | The visible word is "Change"; its accessible name is "Change comment" | The destination line has a "Change" too | not approved |
+| Review M1 | In the page Luddy uses the fonts of the system, not Inter. `font.ts` and its size budget are gone, also from `scripts/ci-workflow.test.ts` | Design-system §3 asks for Inter and architecture §4 and §8 name the font script. A page can replace a named font or see that it is loaded. The documents need a correction or another decision | not approved |
+| T-065, T-066 | `sync.ts`, `card-errors.tsx`, `route-watch.ts`, `research-action.tsx`, `in-page/worker.ts` and `kept-drafts.tsx` do not exist; the test is `card-changes.spec.ts`, not `card-sync.spec.ts` | The parts are small and stand in files that exist | not approved |
+| T-065 | A card that is open when Luddy is updated stays until the page is loaded again | The old script loses its connection, and removing the card would throw unsaved edits away | not approved |
+| T-066 | New message `page.report` and new event `work.changed`; `page.open-panel` keeps the origin `selection` | Architecture §7.1 does not name them. The panel must learn that a page is not recognised, and that drafts were made in the page | not approved |
+| T-068 | The production test is `page.production.spec.ts`, not `production.spec.ts` | `playwright.config.ts` runs only `*.production.spec.ts` on the production build, and may not be changed | not approved |
+| T-068 | No second extension `hostile-extension`. The hostile code runs as a content script of Luddy itself | Chrome gives it the same identity as Luddy's own script, which is the stronger attacker. A second extension could not send as Luddy at all | not approved |
+| T-068 | For the production build the test copies the package and lists the access to LinkedIn as required | Playwright cannot press Chrome's permission prompt. The manifest itself is compared with the snapshot in its unchanged form | not approved |
+| Review M4 | If the page does not show clearly which comment is answered, nothing is inserted, also when the user has selected the comment (AC-010b) | A reply to the wrong person is worse than a copy by hand. Copy works | not approved |
+| Review L3 | A post without identity loses its drafts, and a running job, when its card folds | Nothing ties the drafts to that post | not approved |
+| T-059, T-067 | On a page that is never idle, Luddy takes up to 5 ms at a time, at most about once a second | One step a second made triggers and cards many seconds late | not approved |
+| T-067 | After inserting, Luddy waits for the next frame, at most 2 s more | A busy browser had not yet run the editor's own code after 100 ms, and Luddy said "Inserted" about a text that was then changed | not approved |
 | Security review L1, L3 | Not done exactly as the finding proposed | See the table "Security review of T-050 to T-054" | not approved |
 
 ## 6. Known issues & risks
+- **Open release blocker for in-page mode (H1): a page can find out what stands in the card.** `window.find("…")` searches the text inside the closed root too and answers yes or no. A script on the page can so rebuild a draft letter by letter. This was seen again on the production build. Nothing in Luddy stops it. Three ways exist, and the project owner must choose: (1) show the drafts in a frame of the extension, which changes ADR-0007 and NR-108 and needs an approved change; (2) show drafts only in the side panel; (3) the owner decides to live with it. None has been chosen. The sentence "Page scripts cannot read the shadow root" in `docs/architecture/architecture.md:431` is wrong and needs an approved correction.
+- **What else a page can do to the card, tried once by hand on the production build:** a style sheet of the page does not change the host, but a script can set its style (it became nearly invisible), move or remove it. A page can lay a picture over the card that lets clicks through; the user's real click on it then pressed "Draft comments" and one request was sent. It could not press anything by itself, and Insert only fills the box. A page also sees each key that is pressed in the card. No test holds this, so that it is not read as wanted behaviour.
 - **Dependency audit: settled by an override.** `htmlparser2@10>domutils` is set to 4.1.2 in `pnpm-workspace.yaml`, with the six advisory IDs. htmlparser2 10 asked for domutils 3, so this pair is not tested by its makers. It runs only at build time, through `wxt > linkedom`. Remove it when linkedom uses a fixed version.
 - Skeleton lines use the token `muted`, as specified. In the light theme they are hard to see on `background`. The loading text beside them carries the meaning; a stronger token is a design decision.
 - `en.ts` joins all texts. Code for LinkedIn's page must import its own area file, or a build without in-page mode would contain in-page wording (RS-21).
@@ -671,3 +742,12 @@ Nobody has approved these. They are listed for the conductor and the project own
 - For T-066: the card opens the side panel with its text, but has no Research button. The open-card part of AC-017d is to be tested.
 - For T-067: "Read again" needs a made-up "see more" that opens.
 - For T-071 and T-073: `consent.withdraw` still has no handler. When it gets one, it should probably also clear `searchNoticeAcceptedFor`.
+- In the heading "Drafts for …" of the panel, a right-to-left title is not kept apart from the English words, so its emoji and full stop can stand in an odd place. Seen on the picture, not changed.
+- For the owner: a tab that was loaded on a messaging page and then moved to the feed is refused until it is loaded again, because Chrome keeps telling the first address. A stricter answer than needed, not changed.
+- An edit that has not been sent when the mode is switched off is refused with `mode_off` and is lost. The card sends it when the field loses the focus, or half a second after the last key.
+- After a failed question to the worker nothing is tried again until the next signal or change. The drafts stay on the screen.
+- If card B replaces the stored drafts, the edits of card A live only in the memory of the page. Folded cards with drafts stay in that memory on a messaging page too, without being shown.
+- Single joiners and selectors of emoji stay in the text, because words and emoji need them. A few invisible signs can so remain.
+- The known remaining risk from T-063 stays: another form right below the actions of a post, while Comment is open, could be taken for the comment box. The normal box of the made-up page has no other sign, so "unclear" would break it. It needs the check of the real markup (C1).
+- For T-071 and T-073: "delete everything" must stop writes in flight. What can still write: a running draft or research job, the card's and the panel's delayed saving of edits, `page.report` with the state of a page, and `page.open-panel` with its text. `consent.withdraw` and `data.delete-all` have no handler yet; a forged message of either kind from a page is refused before that. The end-to-end test withdraws consent by writing to the store.
+- For T-081: `tests/e2e/support/hostile-script.ts` runs any code as Luddy's content script.

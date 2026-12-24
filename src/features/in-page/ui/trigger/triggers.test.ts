@@ -71,6 +71,7 @@ const adapter = {
   findCardPlace: vi.fn(),
   topInset: vi.fn(),
   readSelection: vi.fn(),
+  isAnotherNow: vi.fn(() => false),
 } satisfies PageAdapter;
 
 const shown = () => made.views.filter(({ host }) => host.isConnected);
@@ -81,11 +82,15 @@ const allNear = async () => {
   for (const post of document.querySelectorAll("p")) near(post);
   await settle();
 };
-async function start(html: string, mayRun: () => Promise<boolean> = () => Promise.resolve(true)) {
+const onPage = vi.fn<(page: "supported" | "unrecognised") => void>();
+async function start(
+  html: string,
+  mayRun: () => Promise<boolean | null> = () => Promise.resolve(true),
+) {
   document.body.replaceChildren(
     ...new DOMParser().parseFromString(html, "text/html").body.childNodes,
   );
-  const triggers = startTriggers({ adapter, mayRun, cards });
+  const triggers = startTriggers({ adapter, mayRun, cards, onPage });
   stop = triggers.stop;
   await allNear();
   return triggers;
@@ -308,6 +313,32 @@ describe("only while the worker allows it (AC-002a)", () => {
     expect(mayRun).toHaveBeenCalledTimes(2);
   });
 
+  it("comes when the user goes on from private messages, where the worker says no (AC-024b)", async () => {
+    kind = "messaging";
+    await start("<p></p>", () => Promise.resolve(kind !== "messaging"));
+    expect(shown()).toHaveLength(0);
+    kind = "feed";
+    document.body.append(document.createElement("div"));
+    await allNear();
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("a change of the settings while messages are shown throws no drafts away", async () => {
+    let isAllowed = true;
+    const { refresh } = await start("<p></p>", () => Promise.resolve(isAllowed));
+    [kind, isAllowed] = ["messaging", false];
+    refresh();
+    await settle();
+    expect(shown()).toHaveLength(0);
+    expect(cards.clear).not.toHaveBeenCalled();
+    // Nobody can tell there whether Luddy may still run, so the answer comes on the next page.
+    kind = "feed";
+    document.body.append(document.createElement("div"));
+    await settle();
+    expect(cards.clear).toHaveBeenCalled();
+    expect(shown()).toHaveLength(0);
+  });
+
   it("stop removes every trigger and every observer", async () => {
     const { stop: end } = await start("<p></p>");
     end();
@@ -316,6 +347,61 @@ describe("only while the worker allows it (AC-002a)", () => {
     document.body.append(document.createElement("p"));
     await allNear();
     expect(shown()).toHaveLength(0);
+  });
+});
+
+describe("what the page is (AC-024a)", () => {
+  const told = () => onPage.mock.calls.map(([page]) => page);
+  const change = async (name = "div") => {
+    document.body.append(document.createElement(name));
+    await settle();
+  };
+
+  it("a page with posts, once", async () => {
+    await start("<p></p>");
+    await change();
+    expect(told()).toEqual(["supported"]);
+  });
+
+  it("not recognised only after a while, because posts often come late", async () => {
+    await start("");
+    expect(told()).toEqual([]);
+    await change("p");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(told()).toEqual(["supported"]);
+  });
+
+  it("not recognised, also if it was before, and the other way round", async () => {
+    await start("<p></p>");
+    document.querySelector("p")?.remove();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(told()).toEqual(["supported", "unrecognised"]);
+    await change("p");
+    expect(told()).toEqual(["supported", "unrecognised", "supported"]);
+  });
+
+  it("nothing about private messages, and nothing while Luddy is off", async () => {
+    kind = "messaging";
+    await start("");
+    await vi.advanceTimersByTimeAsync(10_000);
+    kind = "feed";
+    await start("", () => Promise.resolve(false));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(told()).toEqual([]);
+  });
+
+  it("says nothing more once it was turned off or has reached private messages", async () => {
+    let isAllowed = true;
+    const { refresh } = await start("", () => Promise.resolve(isAllowed));
+    isAllowed = false;
+    refresh();
+    await vi.advanceTimersByTimeAsync(10_000);
+    stop();
+    await start("");
+    kind = "messaging";
+    await change();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(told()).toEqual([]);
   });
 });
 
@@ -366,6 +452,23 @@ describe("activation", () => {
       expect.objectContaining({ identity: "another" }),
       expect.anything(),
     );
+  });
+
+  it("opens for what the page shows now, also before Luddy has looked again", async () => {
+    await start("<p id=one></p>");
+    document.querySelector("p")?.setAttribute("id", "two");
+    made.views[0]?.activate();
+    expect(cards.open.mock.calls[0]?.[0].identity).toBe("two");
+    await settle();
+    expect(made.views[0]?.isOpen).toBe(true);
+    expect(cards.fold).not.toHaveBeenCalled();
+  });
+
+  it("does not open for a box that has gone a moment before", async () => {
+    await start("<p><s></s></p>");
+    document.querySelector("s")?.remove();
+    made.views.find(({ kind }) => kind === "reply")?.activate();
+    expect(cards.open).not.toHaveBeenCalled();
   });
 
   it("tells the open card what its trigger stands for now", async () => {
@@ -428,5 +531,25 @@ describe("the page stays as it is", () => {
     document.body.append(document.createElement("div"));
     await settle();
     expect(shown()).toHaveLength(0);
+  });
+});
+
+describe("what the worker's answer does to cards that hold drafts (L2 of the review)", () => {
+  it.each([
+    ["no: they go", () => Promise.resolve(false), 1],
+    ["no answer: they stay", () => Promise.resolve(null), 0],
+    ["a fault: they stay", () => Promise.reject(new Error("made up")), 0],
+  ])("%s, and the triggers go", async (_, later, times) => {
+    const mayRun = vi.fn<() => Promise<boolean | null>>().mockResolvedValueOnce(true);
+    const triggers = await start("<p></p>", mayRun);
+    expect(shown()).toHaveLength(1);
+    mayRun.mockImplementationOnce(later).mockResolvedValue(true);
+    triggers.refresh();
+    await settle();
+    expect(shown()).toHaveLength(0);
+    expect(cards.clear).toHaveBeenCalledTimes(times);
+    triggers.refresh();
+    await allNear();
+    expect(shown()).toHaveLength(1);
   });
 });

@@ -11,6 +11,8 @@ import { createFakePort } from "../setup/fake-port";
 import { rawRecords, useEmptyDatabase } from "../setup/indexed-db";
 import { createFakeSessionArea } from "../setup/session-area";
 
+/** The default of one second is too short for the first job of a file on a busy machine. */
+const WAIT = { timeout: 4_000 };
 const TAVILY = "https://api.tavily.com";
 const KEY_ID = "search:tavily";
 const OLD_KEY = "made-up-old-words-abcd";
@@ -69,7 +71,7 @@ const endOf = (events: readonly JobEvent[]) =>
     const last = events.at(-1);
     if (last?.type !== "result" && last?.type !== "error") throw new Error("still running");
     return last;
-  });
+  }, WAIT);
 const saveAndTest = async (key: string) => {
   await saveKey(key);
   return endOf(startTest().events);

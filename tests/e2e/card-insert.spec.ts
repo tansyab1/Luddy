@@ -147,32 +147,30 @@ test("an edit outlives its post, and never shows up at another one (R-033)", asy
   await page.evaluate((index) => {
     const post = document.querySelectorAll("article")[index];
     const copy = post?.cloneNode(true) as Element;
-    copy.querySelector("luddy-card")?.remove();
-    copy.querySelector("luddy-trigger")?.remove();
+    copy.querySelector("[data-luddy=card]")?.remove();
+    copy.querySelector("[data-luddy=trigger]")?.remove();
     post?.setAttribute("data-urn", "urn:li:activity:999");
     document.querySelector("main")?.append(copy);
   }, EMPTY_BOX);
-  await expect(page.locator("luddy-card")).toHaveCount(0);
+  await expect(page.locator("[data-luddy=card]")).toHaveCount(0);
   await openCard(page, EMPTY_BOX);
   await expect(draftIn(page)).toHaveCount(0);
   await page.getByRole("button", { name: "Luddy, drafts kept" }).click();
   await expect(draftIn(page)).toHaveValue("My edited words");
 });
 
-test("axe finds nothing in the card, before and with drafts, light and dark", async ({
-  readyExtension,
-  context,
-}) => {
-  await readyExtension(IN_PAGE);
-  for (const name of ["card-widths", "card-widths-dark"] as const) {
+for (const name of ["card-widths", "card-widths-dark"] as const) {
+  test(`axe finds nothing in the card, before and with drafts, on ${name}`, async ({
+    readyExtension,
+    context,
+  }) => {
+    await readyExtension(IN_PAGE);
     const page = await openLinkedIn({ context }, name);
     await openCard(page, 0);
-    const problems = async () =>
-      (await violationsOf(page)).filter(({ where }) => where.includes("luddy"));
-    expect(await problems(), name).toEqual([]);
+    const problems = () => violationsOf(page, "[data-luddy]");
+    expect(await problems(), "before drafting").toEqual([]);
     await button(page, "Draft comments").click();
     await expect(draftIn(page)).toBeVisible();
-    expect(await problems(), name).toEqual([]);
-    await page.close();
-  }
-});
+    expect(await problems(), "with drafts").toEqual([]);
+  });
+}

@@ -50,7 +50,7 @@ export async function openWithTrigger(luddy: Luddy, name: PageName): Promise<Pag
 export const textReads = (worker: Worker, page: Page) =>
   inject(worker, page, `func: ${takeTextReads.toString()}`);
 
-export const triggersIn = (page: Page) => page.locator("luddy-trigger").getByRole("button");
+export const triggersIn = (page: Page) => page.locator("[data-luddy=trigger]").getByRole("button");
 
 /** The one card that is open. */
 export const cardIn = (page: Page) => page.getByRole("region", { name: "Luddy drafts" });
@@ -58,7 +58,7 @@ export const cardIn = (page: Page) => page.getByRole("region", { name: "Luddy dr
 /** What a trigger covers. A dialog floats over the page behind it, so that is not compared. */
 export const overlaps = (page: Page) =>
   page.evaluate(() => {
-    const hosts = [...document.querySelectorAll("luddy-trigger")];
+    const hosts = [...document.querySelectorAll("[data-luddy=trigger]")];
     const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     const boxes: { name: string; box: DOMRect; layer: Element | null }[] = [];
     const layerOf = (one: Element | null) => one?.closest("[role=dialog]") ?? null;

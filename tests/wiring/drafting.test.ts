@@ -12,6 +12,8 @@ import { createFakePort } from "../setup/fake-port";
 import { useEmptyDatabase } from "../setup/indexed-db";
 import { createFakeSessionArea } from "../setup/session-area";
 
+/** The default of one second is too short for the first job of a file on a busy machine. */
+const WAIT = { timeout: 4_000 };
 const readModelFact = () => Promise.resolve("unknown" as const);
 
 const ORIGIN = "https://api.openai.com";
@@ -34,6 +36,7 @@ const message =
       ) => boolean,
     ) => void
   >();
+const signal = vi.fn(() => Promise.resolve());
 const network = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 const state = createStateRepository({ onWrite: () => Promise.resolve() });
 let area = createFakeSessionArea().area;
@@ -69,10 +72,10 @@ async function connectProvider() {
   });
 }
 
-/** Runs one job from the side panel and gives its last event. */
-async function draft(): Promise<JobEvent> {
+/** Runs one job and gives its last event. */
+async function draft(from = sender): Promise<JobEvent> {
   const line = await storedDestination({ state, readModelFact });
-  const { worker, screen } = createFakePort(sender);
+  const { worker, screen } = createFakePort(from);
   const events: JobEvent[] = [];
   screen.onMessage.addListener((event: JobEvent) => void events.push(event));
   connect.mock.lastCall?.[0](worker);
@@ -80,7 +83,7 @@ async function draft(): Promise<JobEvent> {
     v: 1,
     requestId: "request-1",
     destinationId: line.isReady ? line.destinationId : "none",
-    tabId: TAB,
+    ...(from === sender && { tabId: TAB }),
     kind: "draft",
     task: "comment",
     source: {
@@ -96,7 +99,7 @@ async function draft(): Promise<JobEvent> {
     const last = events.at(-1);
     if (last?.type !== "result" && last?.type !== "error") throw new Error("still running");
     return last;
-  });
+  }, WAIT);
 }
 const ask = (fields: object, from = sender) =>
   new Promise((resolve) => message.mock.lastCall?.[0]({ v: 1, ...fields }, from, resolve));
@@ -110,12 +113,13 @@ beforeEach(async () => {
   useEmptyDatabase();
   area = createFakeSessionArea().area;
   network.mockReset();
+  signal.mockClear();
   answerWith(DRAFTS);
   vi.stubGlobal("fetch", network);
   vi.stubGlobal("chrome", {
     runtime: {
       id: "luddy",
-      sendMessage: () => Promise.resolve(),
+      sendMessage: signal,
       onConnect: { addListener: connect },
       onMessage: { addListener: message },
       onInstalled: { addListener: vi.fn() },
@@ -161,6 +165,16 @@ describe("drafting in the worker", () => {
     expect(await ask({ type: "workspace.get", tabId: TAB })).toMatchObject({
       data: { workspace: null },
     });
+  });
+
+  it("tells an open panel of drafts that were made in the page (R-033)", async () => {
+    await agree();
+    await state.updateSettings({ mode: "in-page" });
+    await draft();
+    expect(signal).not.toHaveBeenCalled();
+
+    expect(await draft(page)).toMatchObject({ type: "result" });
+    expect(signal).toHaveBeenCalledExactlyOnceWith({ v: 1, type: "state.changed" });
   });
 
   it("without consent nothing is sent", async () => {

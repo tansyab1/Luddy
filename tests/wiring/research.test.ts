@@ -13,6 +13,8 @@ import { createFakePort } from "../setup/fake-port";
 import { useEmptyDatabase } from "../setup/indexed-db";
 import { createFakeSessionArea } from "../setup/session-area";
 
+/** The default of one second is too short for the first job of a file on a busy machine. */
+const WAIT = { timeout: 4_000 };
 const ORIGIN = "https://api.openai.com";
 const TAB = 7;
 const post = {
@@ -64,7 +66,7 @@ async function run(fields: object, sender = PANEL): Promise<readonly JobEvent[]>
     const last = events.at(-1);
     if (last?.type !== "result" && last?.type !== "error") throw new Error("still running");
     return events;
-  });
+  }, WAIT);
 }
 
 beforeEach(async () => {

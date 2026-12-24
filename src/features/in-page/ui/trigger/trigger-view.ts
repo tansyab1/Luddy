@@ -4,7 +4,6 @@ import { createIsolated, createMark, setStyle, sheetOf } from "../isolated";
 import type { Slot } from "./placement";
 import css from "./trigger.css?inline";
 
-const TAG = "luddy-trigger";
 const ROUNDING_PX = 1;
 
 export type TriggerView = Readonly<{
@@ -80,12 +79,9 @@ function createLabel(host: HTMLElement, button: HTMLButtonElement, kind: Options
   };
 }
 
-/** Null if the page has made the element its own. */
-export function createTriggerView(options: Options): TriggerView | null {
+export function createTriggerView(options: Options): TriggerView {
   styles ??= sheetOf(css);
-  const isolated = createIsolated(TAG, styles);
-  if (!isolated) return null;
-  const { host, inside } = isolated;
+  const { host, inside } = createIsolated("trigger", styles);
   // Out of the flow, so it moves nothing.
   setStyle(host, { all: "initial", position: "absolute", contain: "layout style", "z-index": "0" });
   const button = createButton(options);

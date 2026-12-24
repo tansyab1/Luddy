@@ -19,6 +19,7 @@ import {
   textStart,
 } from "./dom";
 import { NOT_TEXT } from "./signals";
+import { visibleText } from "@/shared/lib/visible-text";
 
 const NODES_MAX_COUNT = 5_000;
 const DEPTH_MAX = 200;
@@ -200,8 +201,9 @@ function readWords(progress: Progress, node: CharacterData, place: Place) {
   const words = textStart(node, Math.min(shown, progress.charsLeft));
   if (whole > words.length) progress.isCut = true;
   progress.charsLeft -= words.length;
-  if (isPreformatted) progress.lines.addPreformatted(words);
-  else progress.lines.addWords(words);
+  const visible = visibleText(words);
+  if (isPreformatted) progress.lines.addPreformatted(visible);
+  else progress.lines.addWords(visible);
 }
 
 /** Puts the first child on the list. The end of a block comes after all of its children. */
@@ -210,7 +212,7 @@ function enter(progress: Progress, element: Element, place: Place): void {
   if (tagName(element) === "br") return lines.breakLine();
   if (tagName(element) === "img") {
     const alt = attribute(element, "alt") ?? "";
-    if (alt.length <= EMOJI_MAX_CHARS && EMOJI.test(alt)) lines.addWords(alt);
+    if (alt.length <= EMOJI_MAX_CHARS && EMOJI.test(alt)) lines.addWords(visibleText(alt));
     return;
   }
   const style = getComputedStyle(element);

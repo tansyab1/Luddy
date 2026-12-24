@@ -76,21 +76,32 @@ const aimAt = (cards: CardsOfPage, trigger: Trigger, target: Target) => {
   if (isOther) trigger.view.setKept(cards.hasDrafts(target));
 };
 
+/** What the page shows at this moment. */
+const targetsOf = (adapter: PageAdapter, post: Element): ReadonlyMap<Key, Target> => {
+  const targets = new Map<Key, Target>();
+  for (const target of adapter.findTargets(post)) {
+    targets.set(target.kind === "post" ? "post" : target.composer, target);
+  }
+  return targets;
+};
+
 /** The triggers of one post: its own, and one for each open reply box. */
 export function createPostTriggers({ adapter, cards }: Options, post: Element) {
   const triggers = new Map<Key, Trigger>();
 
   const toggle = (key: Key) => {
     const trigger = triggers.get(key);
-    // The address can have changed a moment ago, before Luddy has looked again.
+    // The page can have changed a moment ago, before Luddy has looked again.
     if (!trigger || adapter.classifyPage() === "messaging") return;
     if (trigger.isOpen) return fold(cards, trigger);
+    const target = targetsOf(adapter, post).get(key);
+    if (!target) return;
+    aimAt(cards, trigger, target);
     setOpen(trigger, true);
     cards.open(trigger.target, trigger.forCard);
   };
-  const add = (key: Key, target: Target): Trigger | null => {
+  const add = (key: Key, target: Target): Trigger => {
     const view = createTriggerView({ kind: target.kind, onActivate: () => toggle(key) });
-    if (!view) return null;
     const { host, focus, setKept } = view;
     const forCard = { host, focus, setKept, fold: () => setOpen(trigger, false) };
     const trigger: Trigger = {
@@ -108,14 +119,10 @@ export function createPostTriggers({ adapter, cards }: Options, post: Element) {
   };
   return {
     update: () => {
-      const targets = new Map<Key, Target>();
-      for (const target of adapter.findTargets(post)) {
-        targets.set(target.kind === "post" ? "post" : target.composer, target);
-      }
+      const targets = targetsOf(adapter, post);
       for (const [key, trigger] of [...triggers]) if (!targets.has(key)) drop(key, trigger);
       for (const [key, target] of targets) {
         const trigger = triggers.get(key) ?? add(key, target);
-        if (!trigger) continue;
         aimAt(cards, trigger, target);
         show(adapter, trigger);
         if (trigger.isOpen) cards.follow(target, trigger.forCard);

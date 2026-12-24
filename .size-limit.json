@@ -12,12 +12,6 @@
     "gzip": true
   },
   {
-    "name": "Font script",
-    "path": ".output/production/chrome-mv3/font.js",
-    "limit": "200 kB",
-    "gzip": true
-  },
-  {
     "name": "Service worker",
     "path": ".output/production/chrome-mv3/background.js",
     "limit": "120 kB",

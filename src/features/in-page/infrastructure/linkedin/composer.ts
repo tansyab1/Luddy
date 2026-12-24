@@ -20,12 +20,14 @@ import {
   textStart,
   valueOf,
 } from "./dom";
-import { isStillThere, ownBoxOf } from "./find-posts";
+import { isCertain, isStillThere, ownBoxOf } from "./find-posts";
 
 const NODES_MAX_COUNT = 20_000;
 const CHARS_MAX_COUNT = 100_000;
 /** Editors with a model of their own can change the text a moment later. */
 const SETTLE_MS = 100;
+/** A hidden tab draws no frame, so the wait for one has an end. */
+const FRAME_MAX_MS = 2_000;
 const BLOCKS = /^(?:p|div|li|ul|ol|blockquote|pre|h[1-6])$/;
 const WITHOUT_WIDTH = /[\u200b\u2060\ufeff]/g;
 
@@ -84,19 +86,22 @@ const wordsIn = (box: Element) => {
   return text === null ? null : comparable(text);
 };
 
-const stateOf = (box: Element): ComposerState =>
-  box instanceof HTMLElement
-    ? { state: wordsIn(box)?.trim() === "" ? "empty" : "has-text", box }
-    : { state: "unclear" };
+function stateOf(box: Element): ComposerState {
+  if (!(box instanceof HTMLElement)) return { state: "unclear" };
+  const text = wordsIn(box);
+  return text?.trim() === "" ? { state: "empty", box } : { state: "has-text", box, text };
+}
 
 /** Looks again each time: since the target was found, the page can have changed everything. */
 export function findComposer(target: Target): ComposerState {
   if (!isStillThere(target)) return { state: "closed" };
-  if (target.kind === "reply") return stateOf(target.composer);
+  // Without a name the page could show another post here by now, and nobody would notice.
+  if (target.kind === "reply") {
+    return isCertain(target) ? stateOf(target.composer) : { state: "unclear" };
+  }
   const box = ownBoxOf(target.post);
   if (box === "closed") return { state: "closed" };
-  // Without an identity the page could show another post here by now, and nobody would notice.
-  return box === "unclear" || target.identity === null ? { state: "unclear" } : stateOf(box);
+  return box === "unclear" || !isCertain(target) ? { state: "unclear" } : stateOf(box);
 }
 
 const hasFocus = (box: Element) => {
@@ -125,26 +130,46 @@ function type(text: string): boolean {
   }
 }
 
-const settled = () => new Promise<void>((resolve) => setTimeout(resolve, SETTLE_MS));
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * An editor may act only in the next frame, and a busy browser can need longer than SETTLE_MS for
+ * it. The page asked for its frame first, so its code has run when Luddy's turn comes.
+ */
+async function settled(): Promise<void> {
+  const frame = new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  await wait(SETTLE_MS);
+  await Promise.race([frame, wait(FRAME_MAX_MS)]);
+}
 
 /** The box if text may go into it now, or why not. */
-function boxFor(target: Target, mode: InsertMode): HTMLElement | InsertResult {
+function boxFor(
+  target: Target,
+  mode: InsertMode,
+  asked: ComposerState | undefined,
+): HTMLElement | InsertResult {
   const found = findComposer(target);
   if (!("box" in found)) return { ok: false, reason: found.state };
-  if (mode === "fill" && found.state === "has-text") return { ok: false, reason: "has-text" };
-  return found.box;
+  if (found.state === "empty") return found.box;
+  const isAnswered =
+    mode !== "fill" &&
+    asked?.state === "has-text" &&
+    asked.box === found.box &&
+    asked.text === found.text;
+  return isAnswered ? found.box : { ok: false, reason: "has-text" };
 }
 
 export async function insert(
   target: Target,
   draft: string,
   mode: InsertMode,
+  asked?: ComposerState,
 ): Promise<InsertResult> {
-  const first = boxFor(target, mode);
+  const first = boxFor(target, mode, asked);
   if (!(first instanceof HTMLElement)) return first;
   giveFocus(first);
   // The page has run its own code now, so everything is checked again.
-  const box = boxFor(target, mode);
+  const box = boxFor(target, mode, asked);
   if (!(box instanceof HTMLElement)) return box;
   if (box !== first || !hasFocus(box)) return { ok: false, reason: "refused" };
 

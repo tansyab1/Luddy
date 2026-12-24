@@ -34,6 +34,7 @@ const WORKSPACE_ORDER = "workspace-order";
 const DIAGNOSTICS = "diagnostics";
 const PAGE_JOBS = "page-jobs";
 const SETUP_OPENINGS = "setup-openings";
+const PAGE_STATES = "page-states";
 const workspaceKey = (tabId: number) => `workspace:${tabId}`;
 const intentKey = (tabId: number) => `intent:${tabId}`;
 const incomingKey = (tabId: number) => `incoming:${tabId}`;
@@ -52,6 +53,9 @@ const intentRecord = z.strictObject({
 });
 const tabIds = z.array(z.int());
 const moments = z.array(z.number());
+const { page } = MESSAGES["page.report"].requests.page.shape;
+const pageStates = z.array(z.strictObject({ tabId: z.int(), page }));
+type PageState = z.infer<typeof page>;
 
 export const DIAGNOSTIC_EVENTS = [
   "message_refused",
@@ -213,6 +217,29 @@ function incomingPart({ area, inTurn, onIncoming }: Tools) {
   };
 }
 
+/** What the trigger script has said about the page of a tab. It holds nothing of the page itself. */
+function pageStatesPart({ area, inTurn }: Tools) {
+  // A damaged list is not the user's data, so a new one may replace it.
+  const read = async () => pageStates.safeParse(await get(area, PAGE_STATES)).data ?? [];
+  const stateIn = (states: z.infer<typeof pageStates>, tabId: number): PageState | null =>
+    states.find((one) => one.tabId === tabId)?.page ?? null;
+
+  return {
+    readPageState: (tabId: number) => inTurn(async () => stateIn(await read(), tabId)),
+    /** True if this is news. */
+    putPageState: (tabId: number, page: PageState) =>
+      inTurn(async (): Promise<boolean> => {
+        const states = await read();
+        if (stateIn(states, tabId) === page) return false;
+        const others = states.filter((one) => one.tabId !== tabId);
+        await set(area, {
+          [PAGE_STATES]: [...others, { tabId, page }].slice(-WORKSPACES_MAX_COUNT),
+        });
+        return true;
+      }),
+  };
+}
+
 function diagnosticsPart({ area, inTurn }: Tools) {
   // A damaged list is not the user's data, so a new one may replace it.
   const read = async () =>
@@ -254,6 +281,7 @@ export function createSessionStore(area: SessionArea, options: Options = {}) {
     ...workspacesPart(tools),
     ...intentsPart(tools),
     ...incomingPart(tools),
+    ...pageStatesPart(tools),
     ...diagnosticsPart(tools),
     takePageJobSlot: takeSlot(tools, PAGE_JOBS, PAGE_JOBS_PER_MINUTE_MAX_COUNT),
     takeSetupSlot: takeSlot(tools, SETUP_OPENINGS, SETUP_OPENINGS_PER_MINUTE),

@@ -10,6 +10,7 @@ import {
   ReadError,
   SetupNeeded,
 } from "@/features/panel/ui/setup-needed";
+import { useAddressChange } from "@/features/panel/ui/use-address-change";
 import { useActiveTab } from "@/features/panel/ui/use-active-tab";
 import { ResearchTab } from "@/features/research/ui/research-tab";
 import { useResearchJobs, useResearchWork } from "@/features/research/ui/use-research-work";
@@ -152,6 +153,11 @@ const isAgreedError = ({ reason }: AppError) => reason === "settings_unreadable"
  */
 function PanelOfTab({ tabId }: { tabId: number }) {
   const state = useWorkerData("state.get", { tabId });
+  useAddressChange(
+    tabId,
+    state.status === "ready" && state.data.page !== "unknown",
+    state.askAgain,
+  );
   const [name, setName] = useState<TabName>("draft");
   const visited = useVisitedTabs(tabId);
   const step = state.status === "ready" ? missingStep(state.data) : null;

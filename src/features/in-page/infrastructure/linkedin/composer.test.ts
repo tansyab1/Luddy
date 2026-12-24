@@ -6,7 +6,7 @@ import { PAGES, type PageName } from "../../../../../tests/fixtures/linkedin/v1/
 import { installVisibility } from "../../../../../tests/setup/visibility";
 import type { Target } from "../../domain/page-adapter";
 import { editorText, findComposer, insert } from "./composer";
-import { findPosts, findTargets } from "./find-posts";
+import { findPosts, findTargets, isAnotherNow } from "./find-posts";
 
 function show(html: string, path = "/feed/") {
   const parsed = new DOMParser().parseFromString(html, "text/html");
@@ -41,7 +41,9 @@ describe("findComposer", () => {
     open("open-boxes");
     expect(findComposer(target(0))).toEqual({ state: "closed" });
     expect(findComposer(target(1))).toEqual({ state: "empty", box: editors()[0] });
-    expect(findComposer(target(2))).toEqual({ state: "has-text", box: editors()[1] });
+    expect(findComposer(target(2))).toEqual({
+      ...{ state: "has-text", box: editors()[1], text: "My own words" },
+    });
   });
 
   it("finds a box that the page has opened since then", () => {
@@ -149,6 +151,50 @@ describe("an element that the page uses again for something else", () => {
   });
 });
 
+describe("one reply box for a whole thread (M4 of the review)", () => {
+  const comment = (id: number, name: string, rest = "") => `
+    <article data-urn="urn:li:comment:(1,${id})">
+      <a href="/in/${name}/"><span dir="ltr">${name}</span></a><p dir="ltr">Words of ${name}.</p>
+      <div role="group"><button>Like</button><button id="to-${name}">Reply</button></div>${rest}
+    </article>`;
+  const answering = (name: string | null) => {
+    for (const one of document.querySelectorAll("[id^=to-]")) {
+      one.setAttribute("aria-expanded", String(one.id === `to-${name}`));
+    }
+  };
+  beforeEach(() => {
+    const box = `<form><div role="textbox" contenteditable="true"></div></form>`;
+    const thread = comment(1, "alice", comment(2, "bob") + comment(3, "carol") + box);
+    const bar = `<div role="group">${"<button></button>".repeat(3)}</div>`;
+    show(`<main><article data-urn="urn:li:activity:1">${bar}${thread}</article></main>`);
+  });
+
+  it("a draft for Bob does not go into the answer to Carol", async () => {
+    answering("bob");
+    const bob = target(0, "reply");
+    expect(findComposer(bob).state).toBe("empty");
+    answering("carol");
+    expect(findComposer(bob)).toEqual({ state: "closed" });
+    expect(await insert(bob, "For Bob", "fill")).toEqual({ ok: false, reason: "closed" });
+    expect(target(0, "reply").identity).not.toBe(bob.identity);
+    expect(isAnotherNow(bob)).toBe(true);
+    expect(isAnotherNow(target(0, "reply"))).toBe(false);
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it("nor anywhere when nobody can tell who is answered", async () => {
+    answering("bob");
+    const bob = target(0, "reply");
+    answering(null);
+    expect(await insert(bob, "For Bob", "fill")).toMatchObject({ ok: false });
+    expect(isAnotherNow(bob)).toBe(false);
+    const unclear = target(0, "reply");
+    expect(findComposer(unclear)).toEqual({ state: "unclear" });
+    expect(await insert(unclear, "For Bob", "fill")).toEqual({ ok: false, reason: "unclear" });
+    expect(command).not.toHaveBeenCalled();
+  });
+});
+
 describe("editorText: the words of an editor, line by line", () => {
   it.each([
     ["one\ntwo", "one\ntwo"],
@@ -211,6 +257,39 @@ describe("insert, as far as it needs no real editor", () => {
     expect(command).not.toHaveBeenCalled();
   });
 
+  it("stops if the page has another box for this post when that gets the focus", async () => {
+    open("open-boxes");
+    const [box] = editors();
+    const form = box?.closest("form");
+    box?.addEventListener("focus", () => {
+      const copy = form?.cloneNode(true) as Element;
+      form?.replaceWith(copy);
+      copy.querySelector<HTMLElement>("[role=textbox]")?.focus();
+    });
+    expect(await insert(target(1), "x", "fill")).toEqual({ ok: false, reason: "refused" });
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it.each(["append", "replace"] as const)(
+    "%s: asks again if the user has written more, or if it is another box (L4)",
+    async (mode) => {
+      open("open-boxes");
+      const asked = findComposer(target(2));
+      const box = editors()[1];
+      box?.append(" and more");
+      const again = { ok: false, reason: "has-text" };
+      expect(await insert(target(2), "x", mode, asked)).toEqual(again);
+      expect(await insert(target(2), "x", mode)).toEqual(again);
+      const now = findComposer(target(2));
+      box?.closest("form")?.replaceWith(box.closest("form")?.cloneNode(true) ?? "");
+      expect(await insert(target(2), "x", mode, now)).toEqual(again);
+      expect(command).not.toHaveBeenCalled();
+      // An empty box has nothing that could get lost.
+      fill(editors()[1], "");
+      expect(await insert(target(2), "x", mode, now)).toEqual({ ok: true });
+    },
+  );
+
   it("stops if the page removes the box when it gets the focus", async () => {
     open("open-boxes");
     const [box] = editors();
@@ -234,6 +313,42 @@ describe("insert, as far as it needs no real editor", () => {
       return true;
     });
     expect(await insert(target(1), "x", "fill")).toEqual({ ok: false, reason: "changed" });
+  });
+
+  it("waits for the next frame of a busy browser, in which an editor may change the text", async () => {
+    open("open-boxes");
+    const frames: FrameRequestCallback[] = [];
+    const ask = vi.spyOn(window, "requestAnimationFrame");
+    ask.mockImplementation((run) => frames.push(run));
+    try {
+      const [box] = editors();
+      box?.addEventListener("luddy-test", () =>
+        requestAnimationFrame(() => box.replaceChildren("changed")),
+      );
+      command.mockImplementationOnce((_, __, text) => {
+        box?.append(text);
+        box?.dispatchEvent(new Event("luddy-test"));
+        return true;
+      });
+      const result = insert(target(1), "Three trees", "fill");
+      // Two callbacks: the page's own, and after it Luddy's. No time counts here, only the order.
+      await vi.waitFor(() => expect(frames).toHaveLength(2), { timeout: 10_000 });
+      frames.forEach((run) => run(0));
+      expect(await result).toEqual({ ok: false, reason: "changed" });
+    } finally {
+      ask.mockRestore();
+    }
+  });
+
+  it("answers also if no frame comes, as in a hidden tab", async () => {
+    open("open-boxes");
+    const ask = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+    try {
+      expect(await insert(target(1), "x", "fill")).toEqual({ ok: true });
+      expect(ask).toHaveBeenCalled();
+    } finally {
+      ask.mockRestore();
+    }
   });
 
   it("does not throw if the command does", async () => {

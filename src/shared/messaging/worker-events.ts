@@ -14,7 +14,9 @@ export type WorkerEvent =
       outcome: "completed" | "cancelled" | ErrorCode | PolicyReason;
       providerType: ProviderType | null;
     }>
-  | Readonly<{ type: "draft.used"; setId: Uuid; how: "insert" | "copy" }>;
+  | Readonly<{ type: "draft.used"; setId: Uuid; how: "insert" | "copy" }>
+  /** The page has changed what the panel shows of its tab: drafts, an edit, or the page itself. */
+  | Readonly<{ type: "work.changed" }>;
 
 type EventType = WorkerEvent["type"];
 type EventOf<Type extends EventType> = Extract<WorkerEvent, { type: Type }>;

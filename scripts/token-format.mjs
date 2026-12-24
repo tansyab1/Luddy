@@ -2,7 +2,7 @@
  * Checks token values against their DTCG type and writes them as CSS.
  *
  * @typedef {import("./token-tree.mjs").Token} Token
- * @typedef {{ unit: "rem" | "px", fontFamily: string[] }} Target
+ * @typedef {{ unit: "rem" | "px", fonts: "all" | "generic" }} Target
  */
 
 import { z } from "zod";
@@ -44,6 +44,9 @@ function formatShadowLayer({ offsetX, offsetY, blur, spread, color: layerColor }
   return `${lengths.join(" ")} ${formatColor(layerColor)}`;
 }
 
+/** No `@font-face` rule can take these over. `ui-sans-serif` and `ui-monospace` it can. */
+const GENERIC = /^(system-ui|sans-serif|monospace)$/;
+
 /** Generic families and `ui-*` keywords must stay unquoted. @param {string} family */
 const formatFamily = (family) =>
   /^(ui-[a-z-]+|system-ui|sans-serif|monospace)$/.test(family) ? family : `"${family}"`;
@@ -60,8 +63,8 @@ const schemasFor = (target, path) => ({
     .object({ value: z.number(), unit: z.enum(["ms", "s"]) })
     .transform(({ value, unit }) => `${value}${unit}`),
   fontFamily: z.array(z.string()).transform((families) => {
-    const ownFamily = path === "font.family.sans" ? target.fontFamily : [];
-    return [...ownFamily, ...families].map(formatFamily).join(", ");
+    const kept = families.filter((name) => target.fonts === "all" || GENERIC.test(name));
+    return kept.map(formatFamily).join(", ");
   }),
   fontWeight: z.number().transform(String),
   // Letter spacing is a share of the font size.

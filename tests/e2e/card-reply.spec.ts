@@ -57,3 +57,46 @@ test("when nobody can tell, the user selects the comment (AC-010b)", async ({
   await expect(cardIn(page).getByRole("textbox", { name: "Draft: Add insight" })).toBeVisible();
   expect(JSON.stringify(provider.requests()[0]?.body)).toContain("Or this one?");
 });
+
+test("one box for a thread: a draft for one comment never goes to another one (M4 of the review)", async ({
+  readyExtension,
+  context,
+}) => {
+  await readyExtension(IN_PAGE);
+  const page = await openLinkedIn({ context }, "unclear-threads");
+  const post = page.getByRole("article").filter({ hasText: "Nothing is marked" }).first();
+  /** As the page does it when the user presses Reply at another comment: the box stays where it is. */
+  const answer = (id: 13 | 14) =>
+    post.evaluate((element, wanted) => {
+      for (const button of element.querySelectorAll("article button")) {
+        if (button.textContent.trim() !== "Reply") continue;
+        const own = button.closest("article")?.getAttribute("data-id");
+        button.setAttribute("aria-expanded", String(own?.endsWith(`,${wanted})`)));
+      }
+    }, id);
+  const open = () => post.getByRole("button", { name: /^Luddy[:,]/ }).last();
+  const box = post.getByRole("textbox", { name: "Add a reply" });
+
+  await answer(14);
+  await open().click();
+  await expect(cardIn(page).getByText("Replying to: “Or me?”")).toBeVisible();
+  await button(page, "Draft replies").click();
+  await button(page, "Insert").scrollIntoViewIfNeeded();
+  const place = await button(page, "Insert").boundingBox();
+  if (!place) throw new Error("No button to insert");
+  await answer(13);
+  // Before Luddy has looked at the page again.
+  await page.mouse.click(place.x + place.width / 2, place.y + place.height / 2);
+  await expect(cardIn(page)).toHaveCount(0);
+  await expect(box).toHaveText("");
+
+  await open().click();
+  await expect(cardIn(page).getByText("Replying to: “Is it me?”")).toBeVisible();
+  await expect(button(page, "Insert")).toHaveCount(0);
+
+  await answer(14);
+  await expect(cardIn(page)).toHaveCount(0);
+  await open().click();
+  await button(page, "Insert").click();
+  await expect(box).toHaveText(DRAFTS.insight);
+});

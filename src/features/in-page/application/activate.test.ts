@@ -9,17 +9,9 @@ beforeEach(() => {
 
 const target = { tabId: 7, frameIds: [0] };
 
-it("puts the card and the font into the top frame of the tab that asked, and nowhere else", async () => {
+it("puts the card into the top frame of the tab that asked, and nowhere else", async () => {
   await activate(7);
-  expect(executeScript.mock.calls).toEqual([
-    [{ target, files: ["card.js"] }],
-    [{ target, files: ["font.js"] }],
-  ]);
-});
-
-it("works without the font", async () => {
-  executeScript.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("made up"));
-  await expect(activate(7)).resolves.toBeUndefined();
+  expect(executeScript.mock.calls).toEqual([[{ target, files: ["card.js"] }]]);
 });
 
 it("fails if the card cannot be put there", async () => {

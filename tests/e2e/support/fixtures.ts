@@ -1,5 +1,5 @@
 /** The shared fixtures. Every end-to-end test of the extension starts from this `test`. */
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,11 +9,16 @@ import { type LinkedInFixture, startLinkedInServer } from "../../fixtures/linked
 import { type MockProvider, startMockProvider } from "../../mock-provider/server";
 import { createCertificate } from "./certificate";
 import { type Guard, startGuard } from "./guard";
-import { hostRules } from "./hosts";
+import { hostRules, LINKEDIN_ORIGIN, OLLAMA_ORIGIN, PROVIDER_ORIGINS } from "./hosts";
 
 type Options = {
   /** Set by the project in `playwright.config.ts`. */
   buildMode: BuildMode;
+  /**
+   * The user has given access to LinkedIn and to the providers. Nobody can press "Allow" in Chrome's
+   * own window in a test, so the manifest of a copy asks for it at the install. All else is the same.
+   */
+  isAccessGiven: boolean;
 };
 type TestFixtures = {
   linkedin: LinkedInFixture;
@@ -27,6 +32,16 @@ type WorkerFixtures = { certificate: { key: string; cert: string } };
 
 const extensionFolder = (mode: BuildMode) =>
   fileURLToPath(new URL(`../../../.output/${mode}/chrome-mv3`, import.meta.url));
+
+function copyWithAccess(extension: string, folder: string): string {
+  cpSync(extension, folder, { recursive: true });
+  const path = join(folder, "manifest.json");
+  const manifest = JSON.parse(readFileSync(path, "utf8")) as object;
+  const { origin } = Object.assign(new URL(OLLAMA_ORIGIN), { port: "" });
+  const host_permissions = [LINKEDIN_ORIGIN, ...PROVIDER_ORIGINS, origin].map((one) => `${one}/*`);
+  writeFileSync(path, JSON.stringify({ ...manifest, host_permissions }));
+  return folder;
+}
 
 /**
  * Waits until Chrome has installed and activated the worker. In Chrome 116 Playwright hands a worker
@@ -48,6 +63,7 @@ async function untilActivated(worker: Worker): Promise<Worker> {
 
 export const test = base.extend<TestFixtures & Options, WorkerFixtures>({
   buildMode: ["e2e", { option: true }],
+  isAccessGiven: [false, { option: true }],
 
   certificate: [
     async ({}, use) => {
@@ -68,9 +84,14 @@ export const test = base.extend<TestFixtures & Options, WorkerFixtures>({
     await server.stop();
   },
 
-  context: async ({ buildMode, linkedin, provider, launchOptions, channel }, use) => {
+  context: async (
+    { buildMode, isAccessGiven, linkedin, provider, launchOptions, channel },
+    use,
+  ) => {
     const profile = mkdtempSync(join(tmpdir(), "luddy-profile-"));
-    const extension = extensionFolder(buildMode);
+    const built = extensionFolder(buildMode);
+    const copy = `${profile}-extension`;
+    const extension = isAccessGiven ? copyWithAccess(built, copy) : built;
     const context = await chromium.launchPersistentContext(profile, {
       ...launchOptions,
       ...(channel && { channel }),
@@ -86,7 +107,7 @@ export const test = base.extend<TestFixtures & Options, WorkerFixtures>({
       await use(context);
     } finally {
       await context.close();
-      rmSync(profile, { recursive: true, force: true });
+      for (const folder of [profile, copy]) rmSync(folder, { recursive: true, force: true });
     }
   },
 

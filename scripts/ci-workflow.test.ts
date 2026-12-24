@@ -141,7 +141,6 @@ describe("size budgets (architecture §8)", () => {
     expect(limits).toEqual({
       "Trigger script": "25 kB",
       "Card script": "150 kB",
-      "Font script": "200 kB",
       "Service worker": "120 kB",
       "Side panel JS": "300 kB",
       "Side panel CSS": "50 kB",
