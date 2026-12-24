@@ -205,17 +205,17 @@ test("follows the box as it opens, survives many changes, and a second start rep
   expect(await overlaps(page)).toEqual([]);
 });
 
-test("the look: rules of the page change nothing, and axe finds nothing", async ({
-  readyExtension,
-  context,
-  worker,
-}) => {
-  await readyExtension(IN_PAGE);
-  for (const [name, colour] of [
-    ["open-boxes", "light"],
-    ["dark", "dark"],
-    ["rtl", "light"],
-  ] as const) {
+for (const [name, colour] of [
+  ["open-boxes", "light"],
+  ["dark", "dark"],
+  ["rtl", "light"],
+] as const) {
+  test(`the look in the page ${name}: its rules change nothing, and axe finds nothing`, async ({
+    readyExtension,
+    context,
+    worker,
+  }) => {
+    await readyExtension(IN_PAGE);
     const page = await openBare({ context, worker }, name);
     // The page has a strict policy, so its rules come as a constructed sheet.
     await expect(page.locator("[data-luddy=trigger]")).toHaveCount(0);
@@ -242,9 +242,8 @@ test("the look: rules of the page change nothing, and axe finds nothing", async 
     expect(look).toMatchObject({ letterSpacing: "normal", height: "28px" });
     const own = await violationsOf(page, "[data-luddy]");
     expect(own).toEqual([]);
-    await page.close();
-  }
-});
+  });
+}
 
 test("in a page that runs from right to left it stands at the left end", async ({
   readyExtension,

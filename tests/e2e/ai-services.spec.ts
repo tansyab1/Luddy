@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 import { madeUpAnswer } from "../mock-provider/answers";
 import type { MockProvider } from "../mock-provider/server";
-import { expectFitAndAccessible, PAGE_WIDTHS } from "./support/screens";
+import { expectFitAndAccessible, PAGE_WIDTHS, THEMES } from "./support/screens";
 import { expect, type Setup, test } from "./support/setup";
 
 const ANSWER = { kind: "success", content: madeUpAnswer } as const;
@@ -140,9 +140,13 @@ const STATES: Readonly<Record<string, (state: State) => Promise<void>>> = {
     await expect(state.page.getByRole("alertdialog")).toBeVisible();
   },
 };
-for (const [name, reach] of Object.entries(STATES)) {
+/** Every state in both themes. One test each: the way to ST1 takes long on a busy machine. */
+const CASES = Object.entries(STATES).flatMap(([name, reach]) =>
+  THEMES.map((theme) => ({ name, reach, theme })),
+);
+for (const { name, reach, theme } of CASES) {
   test(
-    `${name} fits and is accessible`,
+    `${name} fits and is accessible, ${theme}`,
     { tag: "@a11y" },
     async ({ context, extensionId, provider, readyExtension }) => {
       await readyExtension({ mode: "side-panel", provider: null });
@@ -150,7 +154,7 @@ for (const [name, reach] of Object.entries(STATES)) {
       const connect: State["connect"] = (one) =>
         readyExtension({ mode: "side-panel", provider: one });
       await reach({ page, extensionId, provider, connect });
-      await expectFitAndAccessible(page, PAGE_WIDTHS, name);
+      await expectFitAndAccessible(page, PAGE_WIDTHS, name, [theme]);
     },
   );
 }

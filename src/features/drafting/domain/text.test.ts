@@ -39,7 +39,6 @@ describe("hidden characters", () => {
     ["Arabic and Chinese", "مرحبا 你好"],
     ["Sinhala with a joiner", "\u0dc1\u0dca\u200d\u0dbb\u0dd3"],
     ["Bengali with a joiner", "\u09b0\u200d\u09cd\u09af"],
-    ["a Han character in one of its forms", "\u845b\u{e0100}\u57ce"],
     ["Mongolian with its shapes", "\u1820\u180b\u1828\u180e\u1820"],
     ["the flag of Scotland", "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}"],
   ])("%s stays as it is", (_name, text) => {

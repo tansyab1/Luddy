@@ -84,7 +84,9 @@ function withoutSamples<T extends Answered>(
   { source, draft = "" }: Asked,
 ): z.ZodType<T> {
   const { text, target, comments } = source;
-  const known = [draft, text, target?.text ?? "", ...comments.map((one) => one.text)];
+  const seen = [draft, text, target?.text ?? "", ...comments.map((one) => one.text)];
+  // Sent as facts about the user, so a draft may use them, also if a sample has the same sentence.
+  const known = [...seen, voice?.expertise ?? ""];
   return answer.refine((value: Answered) => {
     const drafts = typeof value === "string" ? [value] : value.map((one) => one.text);
     return !quotesSample(drafts, voice?.samples ?? [], known);

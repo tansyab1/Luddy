@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 import type { MockProvider } from "../mock-provider/server";
 import { DRAFTS, madeUpAnswer, requestName } from "../mock-provider/answers";
-import { LINKEDIN_ORIGIN } from "./support/hosts";
+import { openFeed } from "./support/open-page";
 import {
   expectFitAndAccessible,
   installTab,
@@ -36,7 +36,7 @@ test("install, agree, side panel only, connect, paste, three drafts, copy", asyn
 }) => {
   provider.use(ANSWER);
   const feed = await context.newPage();
-  await feed.goto(`${LINKEDIN_ORIGIN}/feed/`);
+  await openFeed(feed);
   const pageBefore = await feed.content();
 
   const setup = await installTab(context);

@@ -6,10 +6,12 @@ import type { Page } from "@playwright/test";
 import { MARKER_NAMES, PEOPLE } from "../fixtures/linkedin/v1/markup";
 import { ANALYSIS, DRAFTS, madeUpAnswer, requestName } from "../mock-provider/answers";
 import type { MockRequest } from "../mock-provider/format";
+import type { MockProvider } from "../mock-provider/server";
 import { HAS_IN_PAGE } from "./support/build";
 import { cardIn, openLinkedIn, triggersIn } from "./support/in-page";
 import { filesWith, listen, storesOf } from "./support/leaks";
-import { openPanelPage } from "./support/screens";
+import { openPanelBeside, openPanelPage } from "./support/screens";
+import { useSelection } from "./support/selection";
 import { expect, test } from "./support/setup";
 
 const KEY = "made-up-marker-wxyz";
@@ -25,9 +27,21 @@ const CONTENT = {
   edit: "markereditqzvw",
   cardEdit: "markercardeditqzvw",
   claim: "markerclaimqzvw",
+  /** A person's name inside a text that the user pastes or selects. It is sent as it is. */
+  pastedName: "markerpastednameqzvw",
+  selected: "markerselectedqzvw",
+  selectedName: "markerselectednameqzvw",
+};
+/** Typed and never saved, so not even the settings may hold them. */
+const UNSAVED = {
+  shownKey: "markershownkeyqzvw",
+  model: "markermodelqzvw",
+  address: "markeraddressqzvw",
 };
 /** Written on purpose, in the same store: the search of the files has to find this one. */
 const CONTROL = "markercontrolqzvw";
+
+type Beside = Parameters<typeof openPanelBeside>[0] & Readonly<{ provider: MockProvider }>;
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const PAGE = { url: "https://news.example/a", title: "A page", date: "2025-04-30" };
@@ -64,8 +78,43 @@ async function typeSecrets(page: Page, app: string): Promise<void> {
   await expect(page.getByText(/1 sample/)).toBeVisible();
 }
 
+/** Chrome keeps what stands in the fields of a tab, so this tab is loaded again and stays open. */
+async function typeWithoutSaving(page: Page, app: string): Promise<void> {
+  const fill = async () => {
+    await page.getByRole("radio", { name: "OpenAI-compatible", exact: true }).check();
+    await page.getByRole("button", { name: /^Show API key/ }).click();
+    await page.getByLabel("API key").and(page.locator("input")).fill(UNSAVED.shownKey);
+    await page.getByLabel("Model", { exact: true }).fill(UNSAVED.model);
+    await page.getByLabel("Base URL").fill(`https://${UNSAVED.address}.invalid/v1`);
+  };
+  await page.goto(`${app}#/connect`);
+  await fill();
+  await page.reload();
+  await fill();
+}
+
+/** Without a part in the page, the way from LinkedIn is the right-click menu. */
+async function useSelectionBesidePanel(luddy: Beside): Promise<void> {
+  const { context, worker, provider } = luddy;
+  const feed = await openLinkedIn({ context }, "open-boxes");
+  const shown = await feed.locator("body").innerText();
+  for (const name of [PEOPLE.author.name, PEOPLE.second.name]) expect(shown).toContain(name);
+  const words = `${CONTENT.selected} by ${CONTENT.selectedName}`;
+  await useSelection(worker, feed.url(), words);
+  const panel = await openPanelBeside(luddy, feed);
+  await expect(panel.getByLabel("Post text")).toHaveValue(words);
+  const before = provider.requests().length;
+  await button(panel, "Draft comments").click();
+  await expect(panel.getByRole("heading", { level: 3 })).toHaveCount(3);
+  // What is promised: the selected text goes as it is, with the name in it, and nothing else does.
+  const sent = JSON.stringify(provider.requests().slice(before));
+  for (const marker of [CONTENT.selected, CONTENT.selectedName]) expect(sent).toContain(marker);
+}
+
 async function draftAndResearch(panel: Page): Promise<void> {
-  await panel.getByLabel("Post text").fill(`Small teams ship more. ${CONTENT.post}`);
+  await panel
+    .getByLabel("Post text")
+    .fill(`Small teams ship more. ${CONTENT.post} ${CONTENT.pastedName}`);
   await panel.getByLabel("Other visible comments").fill(CONTENT.other);
   await button(panel, "Draft comments").click();
   await expect(panel.getByRole("heading", { level: 3 })).toHaveCount(3);
@@ -111,8 +160,13 @@ test("a long session leaves no key, voice, post, name or draft where it must not
   const panel = await openPanelPage(context, extensionId);
   await draftAndResearch(panel);
 
+  await typeWithoutSaving(await context.newPage(), app);
+
   await test.step("LinkedIn's page and the requests from it", async () => {
-    if (!HAS_IN_PAGE) return;
+    if (!HAS_IN_PAGE) {
+      await useSelectionBesidePanel({ context, worker, extensionId, provider });
+      return;
+    }
     const before = provider.requests().length;
     const feed = await openLinkedIn({ context }, "open-boxes");
     await triggersIn(feed).last().click();
@@ -132,7 +186,9 @@ test("a long session leaves no key, voice, post, name or draft where it must not
 
   const requests = provider.requests().filter((one) => requestName(one) !== "connection_test");
   const sent = requests.map(({ path, body }) => `${path} ${JSON.stringify(body)}`).join("\n");
-  for (const marker of [VOICE.sample, CONTENT.post]) expect(sent, "is sent").toContain(marker);
+  for (const marker of [VOICE.sample, CONTENT.post, CONTENT.pastedName])
+    expect(sent, "is sent").toContain(marker);
+  // Names in the details of LinkedIn's page. In every build such a page was open by now.
   const details = Object.values(PEOPLE).map((one) => one.path);
   for (const marker of [KEY, ...MARKER_NAMES, ...details])
     expect(sent, marker).not.toContain(marker);
@@ -156,7 +212,8 @@ test("a long session leaves no key, voice, post, name or draft where it must not
   expect(session, "the drafts of the session").toContain(CONTENT.edit);
   for (const marker of [KEY, ...Object.values(VOICE)]) expect(session).not.toContain(marker);
   expect(kept["diagnostics"], "something was logged").not.toBe("null");
-  for (const marker of [KEY, ...Object.values(VOICE), ...Object.values(CONTENT), ...MARKER_NAMES]) {
+  const typed = [...Object.values(VOICE), ...Object.values(CONTENT), ...Object.values(UNSAVED)];
+  for (const marker of [KEY, ...typed, ...MARKER_NAMES]) {
     for (const [store, text] of Object.entries(kept)) expect(text, store).not.toContain(marker);
     expect(heard.console(), "console").not.toContain(marker);
   }
@@ -175,7 +232,7 @@ test("a long session leaves no key, voice, post, name or draft where it must not
   await context.close();
 
   expect(filesWith(profile, CONTROL), "the search works").not.toEqual([]);
-  const found = [KEY, ...Object.values(VOICE), ...Object.values(CONTENT)].flatMap((marker) =>
+  const found = [KEY, ...typed].flatMap((marker) =>
     filesWith(profile, marker).map((path) => `${marker} in ${path.slice(profile.length)}`),
   );
   expect(found).toEqual([]);

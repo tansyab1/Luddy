@@ -1,8 +1,9 @@
 /** Work on drafts in the panel: reply, text that comes from a page, another version, and the ways back. */
-import type { Page, Worker } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { DRAFTS, madeUpAnswer, requestName } from "../mock-provider/answers";
 import { LINKEDIN_ORIGIN } from "./support/hosts";
 import { expectFitAndAccessible, openPanelPage, PANEL_WIDTHS } from "./support/screens";
+import { type Dispatched, useSelection } from "./support/selection";
 import { expect, test } from "./support/setup";
 
 const POST = "Small teams ship more often.";
@@ -17,19 +18,6 @@ const draft = async (page: Page) => {
   await button(page, "Draft comments").click();
   await expect(draftIn(page, "Add insight")).toBeVisible();
 };
-
-/** Chrome's own events. A test cannot click in the right-click menu. */
-type Dispatched = Readonly<{ dispatch: (...values: unknown[]) => void }>;
-const useSelection = (worker: Worker, address: string, selectionText: string) =>
-  worker.evaluate(
-    async ([pageUrl, text]) => {
-      const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-      const click = { menuItemId: "use-selection", pageUrl, selectionText: text };
-      const clicked = chrome.contextMenus.onClicked as unknown as Dispatched;
-      clicked.dispatch(click, { ...tab, url: pageUrl });
-    },
-    [address, selectionText] as const,
-  );
 
 test.beforeEach(({ provider }) => {
   provider.use(ANSWER);

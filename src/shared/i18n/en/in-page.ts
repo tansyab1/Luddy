@@ -21,6 +21,8 @@ export const inPage = {
     steps: ["Open LinkedIn.", "Find the Luddy control on a post.", "Choose Draft comments."],
     reload: "Reload LinkedIn tabs that are already open.",
   },
+  /** SP2 without a text. */
+  researchEmpty: "Choose Research this post on a LinkedIn post, or select or paste its text here.",
   trigger: {
     label: "Luddy",
     post: "Luddy: open for this post",

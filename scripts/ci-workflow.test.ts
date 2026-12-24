@@ -33,7 +33,7 @@ describe.each(readdirSync(FOLDER))("%s (NR-013, NR-123)", (name) => {
   it("only names scripts that exist", () => {
     const scripts = commandsOf(workflow)
       .filter((command) => command !== INSTALL)
-      .map((command) => /^pnpm ([a-z0-9:]+)( --pass-with-no-tests)?$/.exec(command ?? "")?.[1]);
+      .map((command) => /^pnpm ([a-z0-9:-]+)( --pass-with-no-tests)?$/.exec(command ?? "")?.[1]);
 
     expect(scripts.length).toBeGreaterThan(0);
     expect(scripts.filter((script) => !(String(script) in packageJson.scripts))).toEqual([]);
@@ -99,12 +99,23 @@ describe("ci.yml", () => {
       ],
       security: [INSTALL, "pnpm secrets:scan", "pnpm audit:deps"],
       e2e: [INSTALL, BROWSERS, "pnpm test:e2e"],
+      "e2e-first-release": [INSTALL, BROWSERS, "pnpm test:e2e:first-release"],
       "e2e-116": [INSTALL, BROWSERS, "pnpm test:e2e:116"],
       // T-077 and T-074 remove the option when their first tests exist.
       visual: [INSTALL, BROWSERS, "pnpm test:visual"],
       performance: [INSTALL, BROWSERS, "pnpm test:perf"],
       lighthouse: [INSTALL, BROWSERS, "pnpm test:lighthouse"],
     });
+  });
+
+  it("tests the first release without its three optional parts, with the marker session", () => {
+    const script =
+      packageJson.scripts["test:e2e:first-release" as keyof typeof packageJson.scripts];
+
+    for (const part of ["LUDDY_IN_PAGE=off", "LUDDY_GEMINI=off", "LUDDY_SEARCH_SERVICES=none"]) {
+      expect(script).toContain(`${part} `);
+    }
+    expect(script).toMatch(/pnpm build:e2e && playwright test .*\bmarkers\b/);
   });
 
   it("gives the secret scan the full history", () => {

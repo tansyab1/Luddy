@@ -42,23 +42,68 @@ async function send(app: App, message: object): Promise<unknown> {
   return data;
 }
 
+/** Chrome drops every connection when another program changes the network of the computer. */
+export const NETWORK_CHANGED = "net::ERR_NETWORK_CHANGED";
+/** Luddy's words for a request that got no answer: from another computer, and from this one. */
+const LOST = new Set(["E6", "E11"]);
+export const MOST_TRIES = 3;
+export const printNote = (words: string): void => {
+  process.stderr.write(`${words}\n`);
+};
+
+/** Which requests of the worker failed, in the words of the browser itself. */
+export type BrowserReport = Readonly<{
+  /** The errors since the last call. With `wait` it gives an error a moment to arrive. */
+  takeFailures: (options: { wait: boolean }) => Promise<readonly string[]>;
+  note?: (words: string) => void;
+}>;
+type LastEvent = Readonly<{ type: string; error?: Readonly<{ code: string }> }>;
+
 /** Runs the connection test, without which no provider can be used. */
-async function testConnection(app: App, target: string, destinationId: string): Promise<void> {
-  const last = await app.evaluate(
+const askForTest = (app: App, target: string, destinationId: string) =>
+  app.evaluate(
     (request) =>
-      new Promise<{ type: string }>((resolve) => {
+      new Promise<LastEvent>((resolve) => {
         const port = chrome.runtime.connect({ name: "job" });
-        port.onMessage.addListener((event: { type: string }) => {
+        port.onMessage.addListener((event: LastEvent) => {
           if (event.type !== "progress") resolve(event);
         });
         port.postMessage(request);
       }),
     { v: 1, requestId: "setup", kind: "test", target, destinationId },
   );
-  if (last.type !== "result") throw new Error(`The test failed: ${JSON.stringify(last)}`);
+
+/**
+ * Other programs on the computer can change its network, and Chrome then drops every connection, also
+ * those to the mock. Only for this error, and only here in the setup, the test is asked for again.
+ */
+async function testConnection(
+  app: App,
+  target: string,
+  destinationId: string,
+  report?: BrowserReport,
+): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    await report?.takeFailures({ wait: false });
+    const last = await askForTest(app, target, destinationId);
+    if (last.type === "result") return;
+    const isLost = LOST.has(last.error?.code ?? "");
+    const failures = isLost ? await report?.takeFailures({ wait: true }) : undefined;
+    const hasNetworkChanged =
+      failures && failures.length > 0 && failures.every((one) => one === NETWORK_CHANGED);
+    if (!hasNetworkChanged || attempt === MOST_TRIES) {
+      throw new Error(`The test failed: ${JSON.stringify({ last, failures })}`);
+    }
+    const print = report?.note ?? printNote;
+    print(`[setup] The browser reported ${NETWORK_CHANGED}: try ${attempt + 1} of ${MOST_TRIES}`);
+  }
 }
 
-async function connect(app: App, provider: keyof typeof PROVIDERS): Promise<void> {
+async function connect(
+  app: App,
+  provider: keyof typeof PROVIDERS,
+  report?: BrowserReport,
+): Promise<void> {
   const { hasKey, ...fields } = PROVIDERS[provider];
   const id = `provider:${provider}`;
   const saved = await send(app, { type: "settings.save-provider", provider, ...fields });
@@ -72,11 +117,15 @@ async function connect(app: App, provider: keyof typeof PROVIDERS): Promise<void
     });
   }
   const { destination } = saved as { destination: { destinationId: string } };
-  await testConnection(app, provider, destination.destinationId);
+  await testConnection(app, provider, destination.destinationId, report);
   await send(app, { type: "settings.use-provider", provider });
 }
 
-async function connectSearch(app: App, source: NonNullable<Setup["search"]>): Promise<void> {
+async function connectSearch(
+  app: App,
+  source: NonNullable<Setup["search"]>,
+  report?: BrowserReport,
+): Promise<void> {
   if (source === "native")
     return void (await send(app, { type: "settings.set-search-source", source }));
   const baseUrl = "https://api.tavily.com";
@@ -84,13 +133,17 @@ async function connectSearch(app: App, source: NonNullable<Setup["search"]>): Pr
   await send(app, { type: "secret.set", id: "search:tavily", ...key });
   // A test that works makes the service the source. The ID is that of `search-service.ts`, which
   // cannot be loaded here: it needs the constants of a build.
-  await testConnection(app, source, `search-${source}`);
+  await testConnection(app, source, `search-${source}`, report);
 }
 
 /** Does the setup from `app`, a tab with the app page. The mock provider must answer the test. */
-export async function setUp(app: App, { mode, provider, search }: Setup): Promise<void> {
+export async function setUp(
+  app: App,
+  { mode, provider, search }: Setup,
+  report?: BrowserReport,
+): Promise<void> {
   await send(app, { type: "consent.agree", disclosureVersion: DISCLOSURE_VERSION });
   await send(app, { type: "mode.set", mode });
-  if (provider) await connect(app, provider);
-  if (search) await connectSearch(app, search);
+  if (provider) await connect(app, provider, report);
+  if (search) await connectSearch(app, search, report);
 }

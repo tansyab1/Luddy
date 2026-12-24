@@ -84,9 +84,12 @@ test("one box for a thread: a draft for one comment never goes to another one (M
   await button(page, "Insert").scrollIntoViewIfNeeded();
   const place = await button(page, "Insert").boundingBox();
   if (!place) throw new Error("No button to insert");
+  // The change comes while the button is held. A whole click after it could be too late: Luddy takes
+  // the card away, and the click opens the link that was below it.
+  await page.mouse.move(place.x + place.width / 2, place.y + place.height / 2);
+  await page.mouse.down();
   await answer(13);
-  // Before Luddy has looked at the page again.
-  await page.mouse.click(place.x + place.width / 2, place.y + place.height / 2);
+  await page.mouse.up();
   await expect(cardIn(page)).toHaveCount(0);
   await expect(box).toHaveText("");
 

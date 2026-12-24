@@ -71,13 +71,23 @@ export async function problemsOf(page: Page): Promise<string[]> {
 export const overflowOf = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-/** At each width: nothing scrolls sideways. At the last one, and in both themes: axe finds nothing. */
-export async function expectFitAndAccessible(page: Page, widths: readonly number[], name: string) {
+export const THEMES = ["light", "dark"] as const;
+
+/**
+ * At each width: nothing scrolls sideways. At the last one, and in both themes: axe finds nothing. A
+ * test with a long way to its screen takes one theme, and another test the other.
+ */
+export async function expectFitAndAccessible(
+  page: Page,
+  widths: readonly number[],
+  name: string,
+  themes: readonly (typeof THEMES)[number][] = THEMES,
+) {
   for (const width of widths) {
     await page.setViewportSize({ width, height: 800 });
     expect(await overflowOf(page), `${name} at ${width}`).toBe(0);
   }
-  for (const colorScheme of ["light", "dark"] as const) {
+  for (const colorScheme of themes) {
     await page.emulateMedia({ colorScheme });
     expect(await problemsOf(page), `${name}, ${colorScheme}`).toEqual([]);
   }

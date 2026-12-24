@@ -4,12 +4,13 @@ import type { InsertMode } from "../../src/features/in-page/domain/page-adapter"
 import { HIDDEN_WORDS, PAGES, type PageName } from "../fixtures/linkedin/v1/pages";
 import { expect, test } from "./support/fixtures";
 import { LINKEDIN_ORIGIN } from "./support/hosts";
+import { openPage } from "./support/open-page";
 import { loadPageCode } from "./support/page-code";
 
 const DRAFT = "First line, with  two spaces.\n\nالفرق الصغيرة أسرع 🚀👩‍👩‍👧\nLast line ✅";
 
 async function show(page: Page, name: PageName) {
-  await page.goto(`${LINKEDIN_ORIGIN}${PAGES[name].path}`);
+  await openPage(page, `${LINKEDIN_ORIGIN}${PAGES[name].path}`);
   await loadPageCode(page);
 }
 /** Inserts into the post whose text contains `words`. */

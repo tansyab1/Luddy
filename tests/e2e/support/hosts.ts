@@ -13,7 +13,7 @@ export const PROVIDER_ORIGINS = [
 
 /** Where Ollama listens by default. A real one on this computer must never be asked. */
 export const OLLAMA_ORIGIN = "http://127.0.0.1:11434";
-const OLLAMA_ORIGINS = [OLLAMA_ORIGIN, "http://localhost:11434"];
+export const OLLAMA_ORIGINS = [OLLAMA_ORIGIN, "http://localhost:11434"];
 
 type Servers = Readonly<{
   linkedin: LinkedInFixture;

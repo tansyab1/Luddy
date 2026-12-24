@@ -93,11 +93,11 @@ Status legend: `todo` · `in-progress` · `review` · `done` · `blocked`
 | T-076 | Accessibility sweep | R-006, R-028, NR-004 | T-073, T-070, T-066 | `tests/e2e/accessibility.spec.ts`, `tests/e2e/keyboard.spec.ts` | M | [P] | done |
 | T-077 | Visual regression set | R-028, NR-004 | T-076 | `tests/e2e/visual.spec.ts`, `tests/e2e/visual.spec.ts-snapshots`, `.github/workflows/ci.yml` | S |  | done |
 | T-078 | Security and privacy sweep | NR-005, NR-006, NR-009, NR-102, NR-115, NR-117, NR-119 | T-073, T-068, T-053 | `tests/e2e/markers.spec.ts`, `tests/security`, `docs/security` | M | [P] | done |
-| T-079 | Release policy check and packaging | R-030, R-035, NR-124 | T-006 | `scripts/check-release.mjs`, `scripts/check-release.test.ts`, `scripts/package-release.mjs`, `release` | M | [P] | todo |
-| T-080 | End to end: builds with parts left out | R-015, R-017, R-030 | T-079, T-054, T-072 | `tests/e2e/build-parts.spec.ts` | S | [P] | todo |
-| T-081 | Tools for the project owner and QA | R-024, NR-012 | T-067 | `scripts/sanitize-fixture.mjs`, `scripts/sanitize-fixture.test.ts`, `scripts/probe-context-menu` | S | [P] | todo |
-| T-082 | Quality evaluation kit | NR-016 | T-030, T-045 | `tests/evaluation` | S | [P] | todo |
-| T-083 | README, privacy policy draft and store material | R-016, NR-010, NR-011 | T-079, T-073 | `README.md`, `docs/release`, `CHANGELOG.md` | S | [P] | todo |
+| T-079 | Release policy check and packaging | R-030, R-035, NR-124 | T-006 | `scripts/check-release.mjs`, `scripts/check-release.test.ts`, `scripts/package-release.mjs`, `release` | M | [P] | done |
+| T-080 | End to end: builds with parts left out | R-015, R-017, R-030 | T-079, T-054, T-072 | `tests/e2e/build-parts.spec.ts` | S | [P] | done |
+| T-081 | Tools for the project owner and QA | R-024, NR-012 | T-067 | `scripts/sanitize-fixture.mjs`, `scripts/sanitize-fixture.test.ts`, `scripts/probe-context-menu` | S | [P] | done |
+| T-082 | Quality evaluation kit | NR-016 | T-030, T-045 | `tests/evaluation` | S | [P] | done |
+| T-083 | README, privacy policy draft and store material | R-016, NR-010, NR-011 | T-079, T-073 | `README.md`, `docs/release`, `CHANGELOG.md` | S | [P] | done |
 | T-084 | Usage summary preview and file (FR-26, Should) | R-026, NR-004, NR-006, NR-119 | T-072, T-034 | `src/features/usage/domain/summary.ts`, `src/features/usage/domain/summary.test.ts`, `src/features/usage/ui`, `tests/e2e/summary.spec.ts`, `src/shared/i18n/en/usage.ts`, `tests/e2e/summary.spec.ts-snapshots` | S | [P] | todo |
 | T-085 | Draft from findings: worker rules (FR-27, Could) | R-027, NR-129 | T-049, T-031 | `src/features/research/application/findings-intent.ts`, `src/features/research/application/findings-intent.test.ts`, `src/features/drafting/application/findings-input.ts`, `src/features/research/worker.ts` | S | [P] | todo |
 | T-086 | Draft from findings: screens (FR-27, Could) | R-027, NR-004 | T-085, T-052, T-066 | `src/features/research/ui/findings-picker.tsx`, `src/features/research/ui/findings-picker.test.tsx`, `src/features/research/ui/research-results.tsx`, `tests/e2e/findings.spec.ts`, `src/shared/i18n/en/findings.ts`, `tests/e2e/findings.spec.ts-snapshots` | S | [P] | todo |

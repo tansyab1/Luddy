@@ -1,13 +1,16 @@
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { build } from "wxt";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { promisify } from "node:util";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import snapshot from "./manifest.snapshot.json" with { type: "json" };
 import packageJson from "../package.json" with { type: "json" };
+import { copyProject } from "../tests/setup/project-copy";
 import { bundleProblems, manifestProblems } from "./check-manifest.mjs";
 
 const BUILD_TIME_LIMIT_MS = 60_000;
+const BUILD = `import { build } from "wxt"; await build({ mode: process.argv[1] });`;
 const VERSION = packageJson.version;
 const IN_PAGE_SCRIPTS = ["trigger.js", "card.js"];
 
@@ -105,11 +108,17 @@ describe("real builds", { timeout: BUILD_TIME_LIMIT_MS }, () => {
   });
   afterAll(() => rm(folder, { recursive: true, force: true }));
 
+  /** In a process and a copy of its own: a build here would run this project's files a second time. */
   async function buildWith(name: string, mode: string, env: Record<string, string> = {}) {
-    for (const [key, value] of Object.entries(env)) vi.stubEnv(key, value);
-    const outDir = join(folder, name);
-    await build({ mode, outDir, logger: silentLogger });
-    vi.unstubAllEnvs();
+    const project = join(folder, name);
+    await mkdir(project);
+    copyProject(project);
+    const command = ["--input-type=module", "-e", BUILD, mode];
+    await promisify(execFile)(process.execPath, command, {
+      cwd: project,
+      env: { ...process.env, ...env },
+    });
+    const outDir = join(project, ".output");
     const [target = ""] = await readdir(join(outDir, mode));
     const root = join(outDir, mode, target);
     return {
@@ -143,15 +152,3 @@ describe("real builds", { timeout: BUILD_TIME_LIMIT_MS }, () => {
     expect(problemsOf(manifest)).toEqual([]);
   });
 });
-
-const ignore = () => undefined;
-const silentLogger = {
-  debug: ignore,
-  log: ignore,
-  info: ignore,
-  warn: ignore,
-  error: ignore,
-  fatal: ignore,
-  success: ignore,
-  level: 0,
-};

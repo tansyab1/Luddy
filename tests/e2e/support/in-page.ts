@@ -6,6 +6,7 @@ import type { BrowserContext, Page, Worker } from "@playwright/test";
 import { PAGES, type PageName } from "../../fixtures/linkedin/v1/pages";
 import { installTextTraps, takeTextReads } from "../../fixtures/linkedin/v1/text-traps";
 import { LINKEDIN_ORIGIN } from "./hosts";
+import { openPage } from "./open-page";
 
 type Luddy = Readonly<{ context: BrowserContext; worker: Worker }>;
 
@@ -28,7 +29,7 @@ export async function openLinkedIn(
   name: PageName,
 ): Promise<Page> {
   const page = await context.newPage();
-  await page.goto(`${LINKEDIN_ORIGIN}${PAGES[name].path}`);
+  await openPage(page, `${LINKEDIN_ORIGIN}${PAGES[name].path}`);
   return page;
 }
 

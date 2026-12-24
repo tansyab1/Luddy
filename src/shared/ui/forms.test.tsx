@@ -196,11 +196,8 @@ describe("Input", () => {
       expect(input.value).toBe("made-up-value");
     });
 
-    it("is never sent to a spelling service and allows password managers", () => {
-      const input = renderSecret();
-
-      expect(input.getAttribute("spellcheck")).toBe("false");
-      expect(input.getAttribute("autocomplete")).not.toBe("off");
+    it("is never sent to a spelling service", () => {
+      expect(renderSecret().getAttribute("spellcheck")).toBe("false");
     });
 
     it("does not submit the form when its value is shown", async () => {
@@ -215,6 +212,17 @@ describe("Input", () => {
 
       expect(onSubmit).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("what Chrome keeps to restore a tab", () => {
+  it.each(["default", "secret"] as const)("nothing of a %s input", async (variant) => {
+    render(<Input variant={variant} aria-label="Field" />);
+    const input = screen.getByLabelText<HTMLInputElement>("Field", { selector: "input" });
+
+    expect(input.getAttribute("autocomplete")).toBe("off");
+    if (variant === "secret") await userEvent.click(screen.getByRole("button", { name: "Show" }));
+    expect(input.getAttribute("autocomplete")).toBe("off");
   });
 });
 

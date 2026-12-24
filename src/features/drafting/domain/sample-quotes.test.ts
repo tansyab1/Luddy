@@ -23,6 +23,16 @@ describe("a draft that repeats a writing sample", () => {
     ],
   ])("%s", (_name, draft) => expect(quotes(draft)).toBe(true));
 
+  it.each([
+    ["forms of Han characters", "\u{e0101}"],
+    ["forms of emoji", "\ufe0f"],
+    ["fillers that count as letters", "\u3164"],
+    ["joiners", "\u200d"],
+  ])("with %s between the signs", (_name, sign) => {
+    expect(quotes([...JAPANESE].join(sign), [JAPANESE])).toBe(true);
+    expect(quotes(JAPANESE, [[...JAPANESE].join(sign)])).toBe(true);
+  });
+
   it("in a script without spaces", () => {
     expect(quotes(`\u306f\u3044\u3002${JAPANESE.slice(4, 40)}`, [JAPANESE])).toBe(true);
     expect(quotes(JAPANESE.slice(4, 14), [JAPANESE])).toBe(false);

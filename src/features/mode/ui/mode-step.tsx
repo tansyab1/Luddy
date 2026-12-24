@@ -61,8 +61,10 @@ const Result = ({ status }: { status: Status }) => (
   <>
     {HAS_IN_PAGE && status === "denied" && <Alert variant="danger">{inPage.mode.denied}</Alert>}
     {status === "not-saved" && <Alert variant="danger">{text.notSaved}</Alert>}
-    <p role="status" className="text-sm text-muted-foreground empty:hidden">
+    {/* The answer waits until the choice is safely on the disk, and a busy disk can take seconds. */}
+    <p role="status" className="text-sm text-muted-foreground empty:sr-only">
       {HAS_IN_PAGE && status === "asking" && inPage.mode.waiting}
+      {status === "saving" && common.saving}
     </p>
   </>
 );

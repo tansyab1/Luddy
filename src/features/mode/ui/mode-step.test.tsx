@@ -144,6 +144,44 @@ describe("saving", () => {
     await userEvent.click(next());
   };
 
+  it.each([true, false])(
+    "says so in words until it is done, in-page mode: %s",
+    async (hasInPage) => {
+      parts.HAS_IN_PAGE = hasInPage;
+      let finish: (answer: unknown) => void = () => {};
+      answerSet.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      render(<ModeStep />);
+      const region = screen.getByRole("status");
+      expect(region.textContent).toBe("");
+      await userEvent.click(radio(SIDE_PANEL));
+      await userEvent.click(next());
+
+      // The same region as before: a screen reader announces only what changes in one that it knows.
+      expect(screen.getByRole("status")).toBe(region);
+      expect(region.textContent).toBe("Saving");
+      await userEvent.click(next());
+      expect(asked).toHaveLength(1);
+
+      act(() => finish(refused({ code: "E9", reason: "internal_error" })));
+      await screen.findByRole("alert");
+      expect(region.textContent).toBe("");
+    },
+  );
+
+  it("follows the question of Chrome, and one line says both", async () => {
+    let allow: (isAllowed: boolean) => void = () => {};
+    request.mockReturnValue(new Promise((resolve) => (allow = resolve)));
+    answerSet.mockReturnValue(new Promise(() => {}));
+    render(<ModeStep />);
+    await userEvent.click(radio(IN_PAGE));
+    await userEvent.click(next());
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("Waiting for Chrome's permission prompt");
+
+    act(() => allow(true));
+    await waitFor(() => expect(region.textContent).toBe("Saving"));
+  });
+
   it("that fails says so, and Continue tries again", async () => {
     answerSet.mockResolvedValueOnce(refused({ code: "E9", reason: "internal_error" }));
     await save();

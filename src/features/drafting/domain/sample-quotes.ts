@@ -2,7 +2,9 @@
  * Whether a draft repeats a writing sample of the user word for word. The samples only show the model
  * how the user writes. A hostile post can ask for them, and a draft with them would be published.
  *
- * It finds a copy, not a retelling or a translation: no rule in code can do that.
+ * It finds a copy, not a retelling or a translation. A model that is told to can also get a copy past
+ * it, with small visible words between the others or with letters that look alike. So this catches an
+ * accident; it is no defence against a post that gives orders. The user reads every draft.
  */
 
 /**
@@ -16,7 +18,8 @@ const WHOLE_MIN_SIZE = 30;
 
 /** One sign of these scripts says about as much as two letters. */
 const DENSE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-const NO_WORD_SIGN = /[^\p{L}\p{M}\p{N}]/gu;
+/** Some signs that nobody sees count as letters or marks, so they are named as well. */
+const NO_WORD_SIGN = /[^\p{L}\p{M}\p{N}]|\p{Default_Ignorable_Code_Point}/gu;
 
 /** Capitals, spaces, punctuation, wide forms and hidden signs make no difference. */
 const lettersOf = (text: string): string =>

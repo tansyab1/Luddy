@@ -214,6 +214,14 @@ describe("deleting one item", () => {
     );
   });
 
+  it("says which keys go with the settings and which stay (review L4)", async () => {
+    await show();
+    await press("Delete provider and app settings");
+    expect(screen.getByRole("alertdialog").textContent).toContain(
+      "Saved keys stay until you delete them. Keys that you only tried are deleted too.",
+    );
+  });
+
   it("shows on the row that it is at work", async () => {
     await show();
     let go = () => {};

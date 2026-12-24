@@ -96,7 +96,7 @@ async function readScannedFiles(folder) {
 }
 
 /** @param {string} folder @returns {Promise<object>} */
-const readManifest = async (folder) =>
+export const readManifest = async (folder) =>
   z.looseObject({}).parse(JSON.parse(await readFile(join(folder, "manifest.json"), "utf8")));
 
 async function main() {

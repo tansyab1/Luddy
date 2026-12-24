@@ -1,15 +1,16 @@
 /** The shared fixtures. Every end-to-end test of the extension starts from this `test`. */
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { test as base, chromium, expect, type Worker } from "@playwright/test";
+import { test as base, chromium, expect, type LaunchOptions, type Worker } from "@playwright/test";
 import type { BuildMode } from "../../../src/shared/config/build-settings";
 import { type LinkedInFixture, startLinkedInServer } from "../../fixtures/linkedin/server";
 import { type MockProvider, startMockProvider } from "../../mock-provider/server";
+import { type Started, startWithWorker } from "./browser-start";
 import { createCertificate } from "./certificate";
 import { type Guard, startGuard } from "./guard";
-import { hostRules, LINKEDIN_ORIGIN, OLLAMA_ORIGIN, PROVIDER_ORIGINS } from "./hosts";
+import { hostRules, LINKEDIN_ORIGIN, OLLAMA_ORIGINS, PROVIDER_ORIGINS } from "./hosts";
 
 type Options = {
   /** Set by the project in `playwright.config.ts`. */
@@ -21,8 +22,12 @@ type Options = {
   isAccessGiven: boolean;
 };
 type TestFixtures = {
+  /** The folder of the build under test. `build-parts.spec.ts` puts other builds here. */
+  builtFolder: string;
   linkedin: LinkedInFixture;
   provider: MockProvider;
+  /** The browser together with its worker: the two are found in one step. */
+  started: Started;
   worker: Worker;
   extensionId: string;
   /** The folder in which Chrome keeps what must outlive it. It is new for each test. */
@@ -35,13 +40,19 @@ type WorkerFixtures = { certificate: { key: string; cert: string } };
 export const extensionFolder = (mode: BuildMode) =>
   fileURLToPath(new URL(`../../../.output/${mode}/chrome-mv3`, import.meta.url));
 
-export function copyWithAccess(extension: string, folder: string): string {
+/** An update has another `version` than the build before it. */
+export function copyWithAccess(extension: string, folder: string, version?: string): string {
   cpSync(extension, folder, { recursive: true });
   const path = join(folder, "manifest.json");
   const manifest = JSON.parse(readFileSync(path, "utf8")) as object;
-  const { origin } = Object.assign(new URL(OLLAMA_ORIGIN), { port: "" });
-  const host_permissions = [LINKEDIN_ORIGIN, ...PROVIDER_ORIGINS, origin].map((one) => `${one}/*`);
-  writeFileSync(path, JSON.stringify({ ...manifest, host_permissions }));
+  // Chrome's rights know no port.
+  const local = OLLAMA_ORIGINS.map((one) => Object.assign(new URL(one), { port: "" }).origin);
+  const origins = [LINKEDIN_ORIGIN, ...PROVIDER_ORIGINS, ...local];
+  const host_permissions = origins.map((one) => `${one}/*`);
+  writeFileSync(
+    path,
+    JSON.stringify({ ...manifest, host_permissions, ...(version && { version }) }),
+  );
   return folder;
 }
 
@@ -54,7 +65,7 @@ export function copyWithAccess(extension: string, folder: string): string {
  * its own: on a busy machine a browser can need longer than the 5 s of `expect`, and the limit of the
  * test still ends it.
  */
-async function untilActivated(worker: Worker): Promise<Worker> {
+export async function untilActivated(worker: Worker): Promise<Worker> {
   const state = () =>
     worker.evaluate(
       () => (globalThis as { serviceWorker?: { state: string } }).serviceWorker?.state,
@@ -63,9 +74,36 @@ async function untilActivated(worker: Worker): Promise<Worker> {
   return worker;
 }
 
+type Start = Readonly<{
+  profile: string;
+  /** The folder of the extension. */
+  extension: string;
+  servers: Parameters<typeof hostRules>[0];
+  launchOptions: LaunchOptions;
+  channel: string | undefined;
+}>;
+
+/** Starts the browser with Luddy, on a new profile or on one that was used before. */
+export const launch = ({ profile, extension, servers, launchOptions, channel }: Start) =>
+  chromium.launchPersistentContext(profile, {
+    ...launchOptions,
+    ...(channel && { channel }),
+    args: [
+      ...(launchOptions.args ?? []),
+      `--disable-extensions-except=${extension}`,
+      `--load-extension=${extension}`,
+      `--host-resolver-rules=${hostRules(servers)}`,
+      "--ignore-certificate-errors",
+    ],
+  });
+
 export const test = base.extend<TestFixtures & Options, WorkerFixtures>({
   buildMode: ["e2e", { option: true }],
   isAccessGiven: [false, { option: true }],
+
+  builtFolder: async ({ buildMode }, use) => {
+    await use(extensionFolder(buildMode));
+  },
 
   certificate: [
     async ({}, use) => {
@@ -92,35 +130,35 @@ export const test = base.extend<TestFixtures & Options, WorkerFixtures>({
     rmSync(folder, { recursive: true, force: true });
   },
 
-  context: async (
-    { buildMode, isAccessGiven, linkedin, provider, profile, launchOptions, channel },
+  started: async (
+    { builtFolder, isAccessGiven, linkedin, provider, profile, launchOptions, channel },
     use,
   ) => {
-    const built = extensionFolder(buildMode);
     const copy = `${profile}-extension`;
-    const extension = isAccessGiven ? copyWithAccess(built, copy) : built;
-    const context = await chromium.launchPersistentContext(profile, {
-      ...launchOptions,
-      ...(channel && { channel }),
-      args: [
-        ...(launchOptions.args ?? []),
-        `--disable-extensions-except=${extension}`,
-        `--load-extension=${extension}`,
-        `--host-resolver-rules=${hostRules({ linkedin, provider })}`,
-        "--ignore-certificate-errors",
-      ],
+    const extension = isAccessGiven ? copyWithAccess(builtFolder, copy) : builtFolder;
+    const servers = { linkedin, provider };
+    const started = await startWithWorker({
+      launch: () => launch({ profile, extension, servers, launchOptions, channel }),
+      extension,
+      beforeNext: () => {
+        rmSync(profile, { recursive: true, force: true });
+        mkdirSync(profile);
+      },
     });
     try {
-      await use(context);
+      await use(started);
     } finally {
-      await context.close();
+      await started.context.close();
       rmSync(copy, { recursive: true, force: true });
     }
   },
 
-  worker: async ({ context }, use) => {
-    const [running] = context.serviceWorkers();
-    await use(await untilActivated(running ?? (await context.waitForEvent("serviceworker"))));
+  context: async ({ started }, use) => {
+    await use(started.context);
+  },
+
+  worker: async ({ started }, use) => {
+    await use(await untilActivated(started.worker));
   },
 
   extensionId: async ({ worker }, use) => {

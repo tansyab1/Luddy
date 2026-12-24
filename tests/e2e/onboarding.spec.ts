@@ -56,6 +56,30 @@ test("setup from the install to a connected AI, with the keyboard", async ({
   await expect(panel.getByRole("status").first()).toHaveText("Luddy is ready.");
 });
 
+test("OB2 says in words that it is saving, for as long as that takes", async ({ context }) => {
+  const page = await installTab(context);
+  await page.getByRole("button", { name: AGREE }).click();
+  await expect(h1(page)).toHaveText("Where should Luddy appear?");
+  // The answer to this one message waits until the test lets it go.
+  await page.evaluate(() => {
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime) as (
+      one: object,
+    ) => Promise<object>;
+    const isLetGo = new Promise((resolve) => addEventListener("let-go", resolve, { once: true }));
+    const sendLater = async (one: { type?: string }) => {
+      if (one.type === "mode.set") await isLetGo;
+      return send(one);
+    };
+    Object.assign(chrome.runtime, { sendMessage: sendLater });
+  });
+  await page.getByRole("radio", { name: "Side panel only" }).check();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await expect(page.getByRole("status").filter({ hasText: /^Saving$/ })).toBeVisible();
+  await page.evaluate(() => dispatchEvent(new Event("let-go")));
+  await expect(h1(page)).toHaveText("Connect an AI");
+});
+
 test("Not now keeps Luddy off, and nothing is sent", async ({ context, provider }) => {
   const page = await installTab(context);
   await page.getByRole("button", { name: "Not now" }).click();

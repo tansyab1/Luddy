@@ -2,6 +2,7 @@
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
 import { LINKEDIN_ORIGIN } from "./support/hosts";
+import { openPage } from "./support/open-page";
 import { loadWorkerCode, stopWorker, type WorkerCode } from "./support/worker-code";
 
 declare const luddyTestCode: WorkerCode;
@@ -22,7 +23,7 @@ const openApp = async (context: BrowserContext, extensionId: string) => {
 };
 const openFeed = async (context: BrowserContext) => {
   const page = await context.newPage();
-  await page.goto(`${LINKEDIN_ORIGIN}/feed/`);
+  await openPage(page, `${LINKEDIN_ORIGIN}/feed/`);
   return page;
 };
 const send = (page: Page, message: object): Promise<unknown> =>

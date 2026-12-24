@@ -6,20 +6,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { copyProject } from "../setup/project-copy";
 
 const BUILD_LIMIT_MS = 60_000;
-const BUILD = `import { build } from "wxt";
-await build({ mode: "production", outDir: process.argv[1] });`;
+const BUILD = `import { build } from "wxt"; await build({ mode: "production" });`;
 
 let folder = "";
 let files: readonly string[] = [];
 
 beforeAll(async () => {
   folder = await mkdtemp(join(tmpdir(), "luddy-build-"));
-  await promisify(execFile)(process.execPath, ["--input-type=module", "-e", BUILD, folder], {
+  copyProject(folder);
+  await promisify(execFile)(process.execPath, ["--input-type=module", "-e", BUILD], {
+    cwd: folder,
     env: { ...process.env, LUDDY_IN_PAGE: "off" },
   });
-  files = globSync("**/*", { cwd: folder, withFileTypes: true })
+  files = globSync(".output/**/*", { cwd: folder, withFileTypes: true })
     .filter((one) => one.isFile())
     .map((one) => join(one.parentPath, one.name));
 }, BUILD_LIMIT_MS);
@@ -38,7 +40,9 @@ it("has no script for LinkedIn's page, and the worker registers none", () => {
 
 it("says nothing about in-page mode, and asks for no access to LinkedIn", () => {
   expect(
-    holding(/In LinkedIn's page|In-page mode is paused|Access to linkedin\.com|Removing access/),
+    holding(
+      /In LinkedIn's page|In-page mode is paused|Research this post|Access to linkedin\.com|Removing access/,
+    ),
   ).toEqual([]);
   // The worker's signal names the address too, but without access Chrome lists no tab for it.
   const asking = holding(/https:\/\/www\.linkedin\.com\/\*/);

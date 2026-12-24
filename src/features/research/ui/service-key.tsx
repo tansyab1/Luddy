@@ -199,7 +199,6 @@ const KeyFields = ({ fields, fieldRef, note, isDisabled, onEdit }: FieldsProps) 
       <Input
         ref={fieldRef}
         variant="secret"
-        autoComplete="off"
         value={fields.value}
         onChange={(event) => {
           fields.enter(event.target.value);

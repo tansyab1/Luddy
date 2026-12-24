@@ -179,6 +179,13 @@ describe("a draft job", () => {
       expect(store).not.toHaveBeenCalled();
     });
 
+    it("may come back if the user has written it in the field for expertise too", async () => {
+      readVoice.mockResolvedValue({ ...VOICE, expertise: SAMPLE, samples: ["Mine.", SAMPLE] });
+      answerWith(quoted);
+
+      expect((await draft()).drafts).toHaveLength(3);
+    });
+
     it("does not come back in a change either", async () => {
       const { drafts } = await draft();
       answerWith({ text: SAMPLE });

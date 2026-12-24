@@ -51,6 +51,10 @@ const Choice = ({ onDecline }: { onDecline: () => void }) => {
           {onboarding.buttons.decline}
         </Button>
       </div>
+      {/* The answer waits until the choice is safely on the disk, and a busy disk can take seconds. */}
+      <p role="status" className="text-sm text-muted-foreground empty:sr-only">
+        {isSaving && common.saving}
+      </p>
     </>
   );
 };

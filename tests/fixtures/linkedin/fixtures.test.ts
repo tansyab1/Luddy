@@ -7,8 +7,9 @@ import { globSync, readFileSync } from "node:fs";
 import { get } from "node:https";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCertificate } from "../../e2e/support/certificate";
+import { contentProblems } from "./content-rule";
 import { type LinkedInFixture, SPY_SCRIPT, startLinkedInServer } from "./server";
-import { MARKER_NAMES, PAGES, type PageName } from "./v1/pages";
+import { PAGES, type PageName } from "./v1/pages";
 import { installTextTraps, takeTextReads } from "./v1/text-traps";
 
 const FOLDER = "tests/fixtures/linkedin";
@@ -47,26 +48,18 @@ describe("every page", () => {
     );
   });
 
-  it.each(NAMES)("%s says that its structure is an assumption", (name) => {
-    expect(PAGES[name].html).toMatch(/^<!doctype html>\n<!-- [^>]*assumption[^>]*C1/i);
-  });
-
-  it.each(NAMES)("%s names no real host, person or brand", (name) => {
+  it.each(NAMES)("%s keeps to the content rule", (name) => {
     const { html } = PAGES[name];
-    expect(html).not.toMatch(/https?:|\/\/[a-z]|@[a-z]+\.|linkedin|microsoft|artdeco/i);
-    show(name);
-    for (const link of document.querySelectorAll("a[href]")) {
-      expect(link.getAttribute("href")).toMatch(/^\/|^#/);
-    }
-    const people = [...document.querySelectorAll('a[href^="/in/"], a[href^="/company/"]')]
-      .map((link) => link.textContent.trim())
-      .filter(Boolean);
-    for (const person of people) expect(MARKER_NAMES).toContain(person);
+    expect(contentProblems(html, new DOMParser().parseFromString(html, "text/html"))).toEqual([]);
   });
 
-  it.each(NAMES)("%s runs under a strict policy: no inline script or style", (name) => {
-    show(name);
-    expect(count("script:not([src]), style, [style], [onclick]")).toBe(0);
+  it("the content rule finds each thing that may not be there", () => {
+    const html = `<a href="https://a.example/">x</a><a href="/in/x">Real Person</a>
+      <style></style><p style="top:0" onclick="x()"></p>`;
+    const found = contentProblems(html, new DOMParser().parseFromString(html, "text/html"));
+    expect(found.map((one) => one.split(/[ :]/).slice(0, 2).join(" "))).toEqual(
+      "does not,names a,links to,names Real,has inline,has inline".split(","),
+    );
   });
 });
 

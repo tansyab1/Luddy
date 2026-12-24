@@ -100,6 +100,8 @@ test(
     const page = await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/sidepanel.html`);
     await expect(h1(page)).toBeVisible();
+    // It is a live region too, and comes a moment after the heading. It is no step of the work.
+    await expect(page.getByText(/^Sends to OpenAI, /)).toBeVisible();
     // Screen readers say nothing about a region that comes together with its text.
     expect(await page.locator("[role=status], [aria-live=polite]").count()).toBeGreaterThan(0);
     await listen(page);

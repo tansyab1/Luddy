@@ -31,7 +31,8 @@ export const data = {
     key: "If you delete it, this provider stops working.",
     triedKey: "Luddy does not use it, so deleting it changes nothing else.",
     searchKey: "If you delete it, Research lists claims only.",
-    settings: "If you delete them, setup asks again. Your keys stay until you delete them.",
+    settings:
+      "If you delete them, setup asks again. Saved keys stay until you delete them. Keys that you only tried are deleted too.",
     voice: "If you delete it, drafts use the defaults.",
     consent: "If you delete it, Luddy turns off at once.",
     usage: "They hold no content. If you delete them, the counts restart.",

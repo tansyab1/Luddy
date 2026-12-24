@@ -29,8 +29,6 @@ export const research = {
   empty: {
     title: "Check a post",
     text: "Select or paste a post's text here.",
-    /** With the control in LinkedIn's page. */
-    textWithPage: "Choose Research this post on a LinkedIn post, or select or paste its text here.",
   },
   commentText: "Comment text",
   commentTextMissing: "Add the comment text first.",

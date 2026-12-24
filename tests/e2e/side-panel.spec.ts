@@ -2,7 +2,7 @@
 import type { Page } from "@playwright/test";
 import { ANALYSIS, DRAFTS, madeUpAnswer, requestName } from "../mock-provider/answers";
 import type { Scenario } from "../mock-provider/server";
-import { LINKEDIN_ORIGIN } from "./support/hosts";
+import { openFeed } from "./support/open-page";
 import { openPanelPage } from "./support/screens";
 import { expect, test } from "./support/setup";
 import { shortenTimeLimits } from "./support/time-limits";
@@ -60,7 +60,7 @@ for (const [name, walk] of Object.entries(JOURNEYS)) {
   }) => {
     await readyExtension(OPENAI);
     const feed = await context.newPage();
-    await feed.goto(`${LINKEDIN_ORIGIN}/feed/`);
+    await openFeed(feed);
     const before = await feed.content();
     const panel = await openPanelPage(context, extensionId);
     await walk(panel);

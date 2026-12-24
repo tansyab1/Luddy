@@ -84,7 +84,7 @@ const KeyFields = (props: ProviderFieldsProps) => {
         isSubmitError
         isDisabled={isDisabled}
       >
-        <Input variant="secret" autoComplete="off" {...propsOf(props, "key")} />
+        <Input variant="secret" {...propsOf(props, "key")} />
       </Field>
       <Controller
         control={form.control}
@@ -107,7 +107,7 @@ const ModelField = (props: ProviderFieldsProps) => (
     isSubmitError
     isDisabled={props.isDisabled}
   >
-    <Input autoComplete="off" spellCheck={false} {...propsOf(props, "model")} />
+    <Input spellCheck={false} {...propsOf(props, "model")} />
   </Field>
 );
 
@@ -126,7 +126,6 @@ const AddressField = (props: ProviderFieldsProps) => {
       >
         <Input
           inputMode="url"
-          autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
           {...propsOf(props, "baseUrl")}

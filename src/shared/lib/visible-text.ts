@@ -6,9 +6,21 @@
  * The rule: whatever Unicode tells a browser to draw nothing for goes, with the control characters. A
  * sign that changes how the letter or emoji before it looks stays, but only there and only once, so a
  * row of them cannot hide a text. This is the one rule for the screen, the store and every request.
+ *
+ * The forms of Han characters go too. There are 240 of them, so one after each character would carry a
+ * whole message. The character stays, but the shape that the writer chose, as in some names, is lost.
+ * So do the signs that place hieroglyphs: 16 of them, which a font may draw as nothing. Other signs of
+ * format, such as the Arabic ones around a number, are drawn, so they hide nothing and stay.
+ *
+ * What stays can still carry a little that nobody sees, and a long text more of it: up to 1.6 bits for
+ * each letter of a script with joiners, 2.6 for an emoji or a Syriac letter, and 4.3 for a Mongolian
+ * letter, whose spelling has four forms and three joiners.
  */
 const CONTROL = "\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ufff9-\\ufffb";
-const INVISIBLE = `\\p{Default_Ignorable_Code_Point}${CONTROL}`;
+/** It marks a short form, has no width, and is not among the signs that Unicode tells to ignore. */
+const SYRIAC_MARK = "\u070f";
+const HIEROGLYPH_CONTROLS = "\\u{13430}-\\u{1343f}";
+const INVISIBLE = `\\p{Default_Ignorable_Code_Point}${CONTROL}${SYRIAC_MARK}${HIEROGLYPH_CONTROLS}`;
 /** Each row with the one visible sign before it, if there is one. */
 const ROW = new RegExp(`([^${INVISIBLE}]?)([${INVISIBLE}]+)`, "gu");
 
@@ -21,8 +33,11 @@ const FLAGS = ["gbeng", "gbsct", "gbwls"].map(
 const BLACK_FLAG = "\u{1f3f4}";
 
 const EMOJI = /^\p{Emoji}$/u;
+/** Unicode counts these as emoji, but only the frame of a key makes them one. */
+const KEY = /^[\d#*]$/;
+const KEY_FRAME = "\u20e3";
+const SYRIAC = /^\p{Script=Syriac}/u;
 const MONGOLIAN = /^(?=\p{L})\p{Script=Mongolian}$/u;
-const HAN = /^\p{Unified_Ideograph}$/u;
 /** An emoji can be made of several, with a joiner between two of them. */
 const PICTURE = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}]/u;
 
@@ -31,7 +46,9 @@ const PICTURE = /^[\p{Extended_Pictographic}\p{Emoji_Modifier}]/u;
  * spelling. In other scripts a joiner after each letter would only hide a message.
  */
 const JOINED_SCRIPTS = [
-  ...["Arabic", "Syriac", "Nko", "Mongolian"],
+  // Unicode's joining types: the cursive scripts.
+  ...["Arabic", "Syriac", "Nko", "Mongolian", "Mandaic", "Manichaean", "Psalter_Pahlavi"],
+  ...["Phags_Pa", "Sogdian", "Chorasmian", "Old_Uyghur", "Adlam", "Hanifi_Rohingya"],
   ...["Devanagari", "Bengali", "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu", "Kannada"],
   ...["Malayalam", "Sinhala", "Khmer", "Myanmar", "Balinese", "Javanese"],
 ];
@@ -42,9 +59,9 @@ const JOINED = new RegExp(
 
 const NOTHING = /(?!)/;
 /** The form that a letter or an emoji can have. */
-function formsOf(before: string): RegExp {
+function formsOf(before: string, after: string): RegExp {
   if (MONGOLIAN.test(before)) return /[\u180b-\u180d\u180f]/;
-  if (HAN.test(before)) return /[\u{e0100}-\u{e01ef}]/u;
+  if (KEY.test(before)) return after.startsWith(KEY_FRAME) ? /\ufe0f/ : NOTHING;
   return EMOJI.test(before) ? /[\ufe0e\ufe0f]/ : NOTHING;
 }
 function joinersOf(before: string, after: string): RegExp {
@@ -53,13 +70,14 @@ function joinersOf(before: string, after: string): RegExp {
   return PICTURE.test(before) && PICTURE.test(after) ? /\u200d/ : NOTHING;
 }
 
-/** What may stay of a row: a flag, or at most a form and then a joiner. */
+/** What may stay of a row: a flag, or at most a form, then a joiner, then the Syriac mark. */
 function keptOf(before: string, row: string, after: string): string {
   const flag = before === BLACK_FLAG && FLAGS.find((one) => row.startsWith(one));
   if (flag) return flag;
-  const [form] = formsOf(before).exec(row) ?? [""];
+  const [form] = formsOf(before, after).exec(row) ?? [""];
   const [joiner] = joinersOf(before, after).exec(row) ?? [""];
-  return `${form}${joiner}`;
+  const hasMark = row.includes(SYRIAC_MARK) && (SYRIAC.test(before) || SYRIAC.test(after));
+  return `${form}${joiner}${hasMark ? SYRIAC_MARK : ""}`;
 }
 
 export const visibleText = (text: string): string =>

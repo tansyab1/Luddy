@@ -5,6 +5,7 @@ import { TEST_LIMITS_KEY } from "../../src/shared/config/test-limits-key";
 import { PAGES } from "../fixtures/linkedin/v1/pages";
 import { expect, test } from "./support/fixtures";
 import { LINKEDIN_ORIGIN, OLLAMA_ORIGIN, PROVIDER_ORIGINS } from "./support/hosts";
+import { openFeed, openPage, openWithoutFaults } from "./support/open-page";
 import { shortenTimeLimits } from "./support/time-limits";
 
 const UNLISTED = "https://unlisted.invalid/";
@@ -94,7 +95,7 @@ test.describe("the worker's requests", () => {
 test.describe("the harness reports", () => {
   test("an error on a page", async ({ context, guard }) => {
     const page = await context.newPage();
-    await page.goto(`${LINKEDIN_ORIGIN}/feed/`);
+    await openFeed(page);
 
     await page.evaluate(() => setTimeout(() => void Promise.reject(new Error("made up")), 0));
 
@@ -119,7 +120,7 @@ test.describe("the harness reports", () => {
 
   test("a click and a submit that a script makes", async ({ context, guard }) => {
     const page = await context.newPage();
-    await page.goto(`${LINKEDIN_ORIGIN}/feed/`);
+    await openFeed(page);
 
     await page.evaluate(() => {
       document.querySelector<HTMLElement>("form button[type=submit]")?.click();
@@ -137,7 +138,7 @@ test.describe("the harness reports", () => {
 
   test("nothing for a click of the user on a harmless control", async ({ context, guard }) => {
     const page = await context.newPage();
-    await page.goto(`${LINKEDIN_ORIGIN}/feed/`);
+    await openFeed(page);
 
     await page.getByRole("textbox", { name: "Add a comment" }).first().click();
     await page.keyboard.type("Hello");
@@ -164,7 +165,7 @@ test.describe("the harness fails a test after", () => {
 
   test("a spy activation", async ({ context, linkedin }) => {
     const page = await context.newPage();
-    await page.goto(`${LINKEDIN_ORIGIN}/feed/`);
+    await openFeed(page);
     await page.evaluate(() => document.querySelector("button")?.click());
     await expect.poll(() => linkedin.activations().length).toBeGreaterThan(0);
   });
@@ -181,7 +182,7 @@ test("the e2e build takes shorter time limits from a test", async ({ worker }) =
 test.describe("the made-up LinkedIn", () => {
   test("changes the address without loading a page", async ({ context, linkedin }) => {
     const page = await context.newPage();
-    await page.goto(`${LINKEDIN_ORIGIN}/feed/`);
+    await openFeed(page);
     await page.evaluate(() => (document.documentElement.dataset.kept = "yes"));
 
     await page.getByRole("link", { name: "Messages" }).click();
@@ -194,7 +195,7 @@ test.describe("the made-up LinkedIn", () => {
 
   test("has a dialog that keeps the focus inside", async ({ context }) => {
     const page = await context.newPage();
-    await page.goto(`${LINKEDIN_ORIGIN}${PAGES.dialog.path}`);
+    await openPage(page, `${LINKEDIN_ORIGIN}${PAGES.dialog.path}`);
 
     await page.getByRole("link", { name: "All news" }).focus();
 
@@ -205,10 +206,12 @@ test.describe("the made-up LinkedIn", () => {
     const page = await context.newPage();
     const faults: string[] = [];
     page.on("console", (message) => message.type() === "error" && faults.push(message.text()));
+    const takeFaults = () => faults.splice(0);
     for (const { path } of Object.values(PAGES)) {
-      await page.goto(`${LINKEDIN_ORIGIN}${path}`);
+      await openWithoutFaults(page, `${LINKEDIN_ORIGIN}${path}`, takeFaults);
     }
 
+    // What came after the last visit was looked at.
     expect(faults).toEqual([]);
   });
 });

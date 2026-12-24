@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { DraftError, isRepeated } from "@/features/drafting/ui/draft-error";
 import { NewText, PageNotice } from "@/features/drafting/ui/source-form";
+import { HAS_IN_PAGE } from "@/shared/config/build-parts";
 import { common } from "@/shared/i18n/en/common";
 import { drafting } from "@/shared/i18n/en/drafting";
+import { inPage } from "@/shared/i18n/en/in-page";
 import { research as text } from "@/shared/i18n/en/research";
 import { iconsOf } from "@/shared/lib/destination-icons";
 import { excerptOf } from "@/shared/lib/excerpt";
@@ -233,7 +235,7 @@ const Text = ({
       {!work.isFolded && !work.shown && (
         <div>
           <p className="font-medium">{text.empty.title}</p>
-          <p>{mode === "in-page" ? text.empty.textWithPage : text.empty.text}</p>
+          <p>{HAS_IN_PAGE && mode === "in-page" ? inPage.researchEmpty : text.empty.text}</p>
         </div>
       )}
       <SourceText

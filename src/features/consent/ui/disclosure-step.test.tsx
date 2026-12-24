@@ -111,6 +111,29 @@ describe("agreeing", () => {
     await act(async () => finish(await failed()));
   });
 
+  it("says in words that it is saving, for as long as the disk takes", async () => {
+    let finish: (answer: unknown) => void = () => {};
+    answerAgree = () => new Promise((resolve) => (finish = resolve));
+    await show();
+    // Screen readers say nothing about a region that comes together with its text.
+    const region = screen.getByRole("status");
+    expect(region.textContent).toBe("");
+
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await userEvent.click(button(AGREE));
+    expect(region.textContent).toBe("Saving");
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(region.textContent).toBe("Saving");
+    expect(button(AGREE).getAttribute("aria-busy")).toBe("true");
+    expect(window.location.hash).toBe("#/consent");
+    expect(document.activeElement).toBe(button(AGREE));
+    vi.useRealTimers();
+
+    await act(async () => finish(await failed()));
+    expect(region.textContent).toBe("");
+    expect(screen.getByRole("alert").textContent).toContain("Luddy is still off");
+  });
+
   it("says that Luddy is still off if it could not be saved, and can be tried again", async () => {
     answerAgree = failed;
     await show();

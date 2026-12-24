@@ -17,6 +17,9 @@ type InputProps = Omit<ComponentProps<"input">, "aria-disabled"> & {
 /**
  * One line of text. While disabled it can still be reached with the keyboard, so that the reason
  * beside it can be found.
+ *
+ * `autocomplete="off"` keeps Chrome from writing the text to its profile, unencrypted, to restore the
+ * tab later. That includes a key while it is shown.
  */
 export function Input({ variant = "default", ...props }: InputProps) {
   return variant === "secret" ? <SecretInput {...props} /> : <PlainInput {...props} />;
@@ -27,6 +30,7 @@ function PlainInput({ className, disabled, readOnly, ...props }: Omit<InputProps
   return (
     <input
       data-slot="input"
+      autoComplete="off"
       {...props}
       {...links}
       readOnly={readOnly || links["aria-disabled"]}
