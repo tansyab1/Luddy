@@ -15,7 +15,13 @@ export const StateLoading = () => (
   </>
 );
 
-export const StateUnreadable = ({ onTryAgain }: { onTryAgain: () => void }) => (
+type UnreadableProps = Readonly<{
+  onTryAgain: () => void;
+  /** On "Privacy and data" itself, where a link to it leads nowhere. */
+  isDataPage?: boolean;
+}>;
+
+export const StateUnreadable = ({ onTryAgain, isDataPage = false }: UnreadableProps) => (
   <Alert
     variant="danger"
     actions={
@@ -23,7 +29,7 @@ export const StateUnreadable = ({ onTryAgain }: { onTryAgain: () => void }) => (
         <Button size="sm" variant="outline" onClick={onTryAgain}>
           {common.buttons.tryAgain}
         </Button>
-        <TextLink href={hrefOf("data")}>{common.buttons.openData}</TextLink>
+        {!isDataPage && <TextLink href={hrefOf("data")}>{common.buttons.openData}</TextLink>}
       </>
     }
   >

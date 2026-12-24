@@ -21,6 +21,7 @@ import { createBroadcast } from "@/shared/messaging/broadcast";
 import { createGate, joinHandlers, type WorkerServices } from "@/shared/messaging/gate";
 import { createJobRunner, joinJobs } from "@/shared/messaging/jobs";
 import { createWorkerEvents } from "@/shared/messaging/worker-events";
+import { guardedArea } from "@/shared/storage/session-area";
 import { createSessionStore } from "@/shared/storage/session-store";
 import { createStateRepository } from "@/shared/storage/state-repository";
 import { createVault } from "@/shared/storage/vault";
@@ -53,6 +54,9 @@ function watchInPage(services: WorkerServices, recheckJobs: () => unknown): void
   });
 }
 
+/** For Luddy's own pages only. A card would ask for its destination again at every edit. */
+const tellOwnPages = () => createBroadcast({ api: chrome, hasInPage: false })();
+
 type OpenPanel = (tabId: number) => Promise<void>;
 
 function watchPanelAndInstall(services: WorkerServices, openPanel: OpenPanel): void {
@@ -82,18 +86,18 @@ export default defineBackground(() => {
     await broadcast();
     if (HAS_IN_PAGE) followSettings(services);
   };
-  const session = createSessionStore(chrome.storage.session, { onIncoming: broadcast });
-  const state = createStateRepository({ onWrite });
+  const sessionArea = guardedArea(chrome.storage.session);
+  const session = createSessionStore(sessionArea, { onIncoming: broadcast });
+  const state = createStateRepository({ onWrite, onCount: tellOwnPages });
   const logger = createLogger({ state, session });
   const services: WorkerServices = {
     state,
-    vault: createVault({ session: chrome.storage.session, onWrite }),
-    session,
+    vault: createVault({ session: sessionArea, onWrite }),
+    ...{ session, sessionArea },
     events: createWorkerEvents(() => void logger.log({ event: "subscriber_failed" })),
     logger,
   };
-  // For the panel only. A card would ask for its destination again at every edit.
-  services.events.subscribe("work.changed", createBroadcast({ api: chrome, hasInPage: false }));
+  services.events.subscribe("work.changed", tellOwnPages);
   const openPanel = (tabId: number) => chrome.sidePanel.open({ tabId });
   const gate = createGate({
     ...services,

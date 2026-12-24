@@ -4,6 +4,8 @@ import { activeDestination } from "@/features/providers/application/stored-desti
 import type { ReadModelFact } from "@/features/providers/infrastructure/ollama-model-facts";
 import { contextSizeReader, modelFactReader } from "@/features/providers/worker";
 import { publicDestination } from "@/features/providers/domain/destination";
+import { readVoiceIfPossible } from "@/features/voice/application/voice-for-drafts";
+import { sentBytesOf } from "@/shared/lib/text-budget";
 import type { PublicState } from "@/shared/messaging/contracts";
 import { AppFailure } from "@/shared/messaging/errors";
 import type { FeatureWorker, WorkerServices } from "@/shared/messaging/gate";
@@ -20,7 +22,7 @@ type Readers = Readonly<{
 
 /** What the screens may know. A choice that this build does not have counts as not made (AC-030d). */
 async function publicState(
-  { state, session }: Pick<WorkerServices, "state" | "session">,
+  { state, session, vault }: Pick<WorkerServices, "state" | "session" | "vault">,
   tabId: number | null,
   { readModelFact, contextSizeOf }: Readers,
 ): Promise<PublicState> {
@@ -39,13 +41,16 @@ async function publicState(
   });
   const search = line.isReady ? line.search : NO_SEARCH;
   const mode = settings?.mode ?? null;
+  const voice = consent === "given" ? await readVoiceIfPossible(vault) : null;
   const isInPage = consent === "given" && mode === "in-page" && HAS_IN_PAGE;
   return {
     consent,
     mode: mode === "in-page" && !HAS_IN_PAGE ? null : mode,
     page: isInPage && tabId !== null ? await pageBeside(session, tabId) : "unknown",
     destination: publicDestination(line),
-    textBudget: consent === "given" && place ? await budgetFor(place, contextSizeOf) : null,
+    textBudget: consent === "given" && place ? await budgetFor(place, contextSizeOf, voice) : null,
+    // The panel must know what fits, but only the app page may have the text (NR-117).
+    sampleBytes: (voice?.samples ?? []).map(sentBytesOf),
     search: {
       ...search,
       needsNotice: search.service !== null && settings?.searchNoticeAcceptedFor !== search.service,
@@ -53,9 +58,9 @@ async function publicState(
   };
 }
 
-export const panelWorker: FeatureWorker = ({ state, session, events }) => ({
+export const panelWorker: FeatureWorker = ({ state, session, vault, events }) => ({
   "state.get": (call) =>
-    publicState({ state, session }, call.from === "panel" ? call.message.tabId : null, {
+    publicState({ state, session, vault }, call.from === "panel" ? call.message.tabId : null, {
       readModelFact: modelFactReader(),
       contextSizeOf: contextSizeReader(),
     }),

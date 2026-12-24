@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { GenerateRequest, ModelProvider } from "@/features/providers/domain/provider";
-import type { DraftChange, PostContext, Workspace } from "@/shared/messaging/contracts";
+import type {
+  DraftChange,
+  PostContext,
+  VoiceProfile,
+  Workspace,
+} from "@/shared/messaging/contracts";
 import { AppFailure } from "@/shared/messaging/errors";
 import type { JobContext, JobDestination } from "@/shared/messaging/jobs";
+import { LOCAL_CONTEXT_TOKENS } from "@/shared/config/limits";
 import { createSessionStore, type SessionStore } from "@/shared/storage/session-store";
 import { createFakeSessionArea } from "../../../../tests/setup/session-area";
 import { createDraftJobs } from "./draft-jobs";
@@ -30,12 +36,18 @@ const confirmed: JobDestination = {
   searchSource: "none",
 };
 
+const VOICE: VoiceProfile = {
+  ...{ tone: "warm", expertise: "Supply chains.", language: null },
+  ...{ avoidPhrases: ["synergy", "deep dive"], samples: ["My first text.", "My second text."] },
+};
+
 const generate = vi.fn<ModelProvider["generate"]>();
 const send = vi.fn();
 const store = vi.fn();
 const report = vi.fn();
 const lend = vi.fn();
 const contextTokensOf = vi.fn<(place: object) => Promise<number | null>>();
+const readVoice = vi.fn<() => Promise<VoiceProfile | null>>();
 const { signal } = new AbortController();
 const context = { signal, report, send, store } as unknown as JobContext;
 const adapter: ModelProvider = {
@@ -51,6 +63,7 @@ const jobs = () =>
     providers: new Map([["openai", adapter]]),
     withKeyOf: lend,
     contextTokensOf,
+    readVoice,
     session,
   });
 const draft = (
@@ -92,6 +105,7 @@ beforeEach(() => {
   session = createSessionStore(createFakeSessionArea().area);
   lend.mockReturnValue("the key lender");
   contextTokensOf.mockResolvedValue(null);
+  readVoice.mockResolvedValue(null);
   send.mockImplementation((request: (signal: AbortSignal, to: JobDestination) => unknown) =>
     request(signal, confirmed),
   );
@@ -161,7 +175,60 @@ describe("a draft job", () => {
     expect(generate).not.toHaveBeenCalled();
   });
 
-  it("keeps research about the same post, and drops it with the post", async () => {
+  it("sends the whole voice with a draft and with a change (AC-022a)", async () => {
+    readVoice.mockResolvedValue(VOICE);
+    const { drafts } = await draft();
+    for (const change of [null, { kind: "shorten" }] as const) {
+      if (change) {
+        answerWith({ text: "Shorter." });
+        await adjust(drafts[0]?.draftId ?? "", "A thought.", change);
+      }
+      const { instructions, input } = sentRequest();
+      expect(JSON.parse(input)).toHaveProperty("voice", {
+        expertise: "Supply chains.",
+        phrases_to_avoid: ["synergy", "deep dive"],
+        writing_samples: VOICE.samples,
+      });
+      expect(instructions).toContain("Sound warm.");
+    }
+    readVoice.mockResolvedValue(null);
+    answerWith(TEXTS);
+    await draft(post, { replaces: (await workspace()).draftSet?.setId ?? "" });
+    expect(sentRequest().input).not.toContain("voice");
+  });
+
+  it("writes in the language of the post, unless the user has set another one (AC-022b)", async () => {
+    const german = { ...post, text: "Ein erfundener Beitrag." };
+    await draft(german);
+    expect(sentRequest().instructions).toContain("Write in the language of the post.");
+    readVoice.mockResolvedValue({ ...VOICE, language: "fr" });
+    await draft(german);
+    expect(sentRequest().instructions).toContain("Write in French.");
+  });
+
+  it("leaves out samples first when there is little room, and sends the post whole (AC-031b)", async () => {
+    readVoice.mockResolvedValue({
+      ...VOICE,
+      samples: ["a", "b", "c"].map((one) => one.repeat(2_000)),
+    });
+    contextTokensOf.mockResolvedValue(LOCAL_CONTEXT_TOKENS);
+    const long = { ...post, text: "p".repeat(12_000) };
+    await draft(long);
+    const sent = JSON.parse(sentRequest().input) as { post: string; voice: object };
+    expect(sent.post).toBe(long.text);
+    expect(sent.voice).toMatchObject({
+      writing_samples: ["a".repeat(2_000)],
+      expertise: "Supply chains.",
+    });
+  });
+
+  it("a voice that cannot be read now stops the job before anything is sent", async () => {
+    readVoice.mockRejectedValue(new Error("storage"));
+    await expect(draft()).rejects.toThrow("storage");
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("keeps research, and with another post also the text that it is about (M3)", async () => {
     const research = {
       mode: "claims-only",
       researchId: "research-1",
@@ -183,8 +250,15 @@ describe("a draft job", () => {
     await draft();
     expect((await workspace()).research).toEqual(research);
 
-    await draft({ ...post, text: "Another made-up post." });
-    expect((await workspace()).research).toBeNull();
+    const other = { ...post, text: "Another made-up post." };
+    await draft(other);
+    expect(await workspace()).toMatchObject({ source: other, research, researchSource: post });
+    await draft({ ...other, text: "A third one." });
+    expect(await workspace()).toMatchObject({ research, researchSource: post });
+
+    await draft();
+    expect((await workspace()).research).toEqual(research);
+    expect(await workspace()).not.toHaveProperty("researchSource");
   });
 
   it("research about one comment never stands below drafts for another one", async () => {
@@ -208,7 +282,7 @@ describe("a draft job", () => {
     await draft(replyTo("Comment A."));
     expect((await workspace()).research).toEqual(research);
     await draft(replyTo("Comment B."));
-    expect((await workspace()).research).toBeNull();
+    expect(await workspace()).toMatchObject({ research, researchSource: source });
   });
 
   describe("with more text than the model can take", () => {

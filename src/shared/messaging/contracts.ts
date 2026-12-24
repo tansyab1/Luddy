@@ -362,6 +362,8 @@ const publicState = z.strictObject({
   page: z.enum([...pageReport.options, "messaging", "unknown"]),
   destination: destination.nullable(),
   textBudget: textBudget.nullable(),
+  /** The room that each writing sample takes in a request. Their text stays with the app page. */
+  sampleBytes: z.array(count).max(WRITING_SAMPLES_MAX_COUNT),
   search: z.strictObject({
     source: searchSource,
     /** Null: nobody. The notice is accepted for this one only (R-014). */
@@ -384,6 +386,8 @@ const workspace = z.strictObject({
     })
     .nullable(),
   research: researchResult.nullable(),
+  /** The text of the research, if the drafts have been made from another one since. */
+  researchSource: postContext.optional(),
 });
 
 export const USAGE_EVENTS = [
@@ -407,12 +411,27 @@ const usageCount = z.strictObject({
 
 const storedData = z.strictObject({
   secrets: z.array(secretInfo).max(secretId.options.length),
-  hasSettings: z.boolean(),
+  /** Null: nothing is stored. Not the answer of `settings.get`, which needs consent. */
+  settings: z
+    .strictObject({
+      mode: accessMode.nullable(),
+      activeProvider: providerType.nullable(),
+      searchSource,
+      providers: z
+        .array(z.strictObject({ provider: providerType, model: label, baseUrl: webAddress }))
+        .max(PROVIDER_TYPES.length),
+    })
+    .nullable(),
+  searchNoticeAcceptedFor: searchingService.nullable(),
   voice: z.enum(["ok", "damaged", "none"]),
   consent: z.strictObject({ version: count, agreedAt: moment }).nullable(),
   installedAt: moment.nullable(),
   activatedWithin24h: z.enum(["yes", "no", "unset"]),
+  /** The user has deleted the flag, so it stays unset. */
+  isFlagDeleted: z.boolean(),
   usage: z.array(usageCount).max(USAGE_ROWS_MAX_COUNT),
+  /** Records that are there and cannot be read. They can be deleted all the same. */
+  damaged: z.array(z.enum(["settings", "consent", "activation", "usage"])).max(4),
 });
 
 /** The setup pages that a page script may ask for. A closed list, so it cannot name an address. */

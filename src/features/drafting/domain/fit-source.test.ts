@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PostContext } from "@/shared/messaging/contracts";
+import type { PostContext, VoiceProfile } from "@/shared/messaging/contracts";
 import { draftBudget } from "./draft-budget";
 import { fitSource } from "./fit-source";
 import { adjustRequest, draftRequest } from "./prompt";
@@ -103,6 +103,28 @@ describe("the budget of a model on this device", () => {
       const request = adjustRequest({ source: fitted(text), voice: null, text, change });
       expect(sizeOf(request)).toBeLessThanOrEqual(room);
     }
+  });
+
+  it("counts the voice too, whatever is in it (AC-031b)", () => {
+    const voice: VoiceProfile = {
+      ...{ tone: "conversational", expertise: "ü".repeat(500), language: "zh-Hant" },
+      avoidPhrases: Array.from({ length: 20 }, () => '"é'.repeat(40)),
+      samples: ["a", "b", "c"].map((one) => one.repeat(1_000)),
+    };
+    const { samples } = voice;
+    const fit = fitSource({ source: LONG, budget: draftBudget(TOKENS, voice), samples });
+    if (fit.status !== "fits") throw new Error("it must fit");
+    expect(fit.samplesLeftOut).toBe(3);
+    const request = draftRequest({
+      ...{ task: "reply", source: fit.source },
+      voice: { ...voice, samples: [] },
+    });
+    expect(sizeOf(request)).toBeLessThanOrEqual((TOKENS - 2_048) * 3);
+
+    const short = fitSource({ source: source(), budget: draftBudget(TOKENS, voice), samples });
+    expect(short).toMatchObject({ samplesLeftOut: 0 });
+    const whole = draftRequest({ task: "comment", source: source(), voice });
+    expect(sizeOf(whole)).toBeLessThanOrEqual((TOKENS - 2_048) * 3);
   });
 
   it("is smaller for a model with a smaller context, and never below nothing", () => {

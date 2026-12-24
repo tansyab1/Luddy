@@ -3,16 +3,21 @@ import "fake-indexeddb/auto";
 import { IDBFactory } from "fake-indexeddb";
 import { vi } from "vitest";
 import { DATABASE_NAME, inStore, type StoreName } from "@/shared/storage/database";
+import { allowWrites } from "@/shared/storage/write-stop";
 
-export const useEmptyDatabase = () => vi.stubGlobal("indexedDB", new IDBFactory());
+/** Also undoes a deletion of everything, as a new installation would. */
+export const useEmptyDatabase = () => {
+  allowWrites();
+  vi.stubGlobal("indexedDB", new IDBFactory());
+};
 
 /** Every call to the database fails from now on, as with a full disk or a damaged profile. */
-export const breakDatabase = (reason = "UnknownError") =>
-  vi.stubGlobal("indexedDB", {
-    open: () => {
-      throw new DOMException("made up", reason);
-    },
-  });
+export const breakDatabase = (reason = "UnknownError") => {
+  const fail = () => {
+    throw new DOMException("made up", reason);
+  };
+  vi.stubGlobal("indexedDB", { open: fail, deleteDatabase: fail });
+};
 
 const settled = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {

@@ -53,10 +53,11 @@ export async function saveResearch(
 ): Promise<void> {
   const task = source.target ? "reply" : "comment";
   // Looked at again, because the drafts may have been edited while the job ran.
-  await session.saveWorkspace(tabId, (current) => ({
-    ...(workspaceFor(current, { source, replaces }) ?? { task, source, draftSet: null }),
-    research,
-  }));
+  await session.saveWorkspace(tabId, (current) => {
+    const kept = workspaceFor(current, { source, replaces }) ?? { task, source, draftSet: null };
+    // Without `researchSource`: the new result is about the text of the tab.
+    return { task: kept.task, source: kept.source, draftSet: kept.draftSet, research };
+  });
 }
 
 /** The claim or its result has gone, or it has been checked already. */

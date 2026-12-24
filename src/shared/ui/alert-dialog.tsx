@@ -40,7 +40,8 @@ function useReturnFocus() {
 }
 
 /**
- * The last question before something is deleted or consent is withdrawn, and for nothing else. It is
+ * The last question before something is deleted, also changes that are not saved, or before consent is
+ * withdrawn, and for nothing else. It is
  * a portal, so it is for extension pages only, never for LinkedIn's page.
  */
 export function AlertDialog(props: AlertDialogProps) {

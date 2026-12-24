@@ -19,14 +19,17 @@ const FAILED =
   "Luddy could not reach the comment box. Your draft is safe. Copy it and paste it yourself.";
 const INSERTED = "Inserted. Check it, then post it with LinkedIn's button.";
 
+const draftsWith = (text: string) => [
+  { draftId: "one", angle: "insight" as const, text },
+  { draftId: "two", angle: "question" as const, text: "A question?" },
+  { draftId: "three", angle: "counterpoint" as const, text: "Another view." },
+];
+const DRAFTS = draftsWith("A thought.");
+
 async function showDrafts(text = "A thought.") {
   const card = await showCard();
   await press("Draft comments");
-  const drafts = [
-    { draftId: "one", angle: "insight", text },
-    { draftId: "two", angle: "question", text: "A question?" },
-    { draftId: "three", angle: "counterpoint", text: "Another view." },
-  ];
+  const drafts = draftsWith(text);
   await answer({ type: "result", result: { kind: "draft", setId: "set-1", drafts } });
   return card;
 }
@@ -207,6 +210,31 @@ describe("which comment is answered (T-064)", () => {
       ...{ kind: "draft", task: "reply" },
       source: { origin: "selection", target: { role: null, text: "Is it so?" } },
     });
+  });
+
+  it("then offers Copy only, and says why: Luddy cannot tell whose reply box is open (H2)", async () => {
+    const COPY_ONLY =
+      "Luddy cannot tell which reply box belongs to the comment you selected. Copy the draft and paste it yourself.";
+    reads({}, "uncertain");
+    page.readSelection.mockReturnValue("Is it so?");
+    await showCard();
+    await press("Use selection");
+    expect(says(COPY_ONLY)).toBe(false);
+    await press("Draft replies");
+    await answer({ type: "result", result: { kind: "draft", setId: "set-1", drafts: DRAFTS } });
+    expect(screen.queryByRole("button", { name: "Insert" })).toBeNull();
+    expect(says(COPY_ONLY)).toBe(true);
+    expect(isPrimary("Copy")).toBe(true);
+    await press("Copy");
+    expect(writeText).toHaveBeenCalledWith("A thought.");
+  });
+
+  it("a reply box that Luddy knows keeps Insert", async () => {
+    reads({ target: { role: "Commenter 1", text: "The first one." } }, "known");
+    await showCard();
+    await press("Draft replies");
+    await answer({ type: "result", result: { kind: "draft", setId: "set-1", drafts: DRAFTS } });
+    expect(isPrimary("Insert")).toBe(true);
   });
 
   it("one endless sign is no text: it would be cut to nothing", async () => {

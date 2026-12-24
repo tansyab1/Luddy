@@ -7,6 +7,7 @@
 import type { z } from "zod";
 import type { Logger } from "@/shared/lib/logger";
 import { isMessagingPath, parseAddress } from "@/shared/lib/address";
+import type { GuardedArea } from "@/shared/storage/session-area";
 import type { SessionStore } from "@/shared/storage/session-store";
 import type { StateRepository } from "@/shared/storage/state-repository";
 import type { Vault } from "@/shared/storage/vault";
@@ -74,6 +75,8 @@ export type WorkerServices = Readonly<{
   state: StateRepository;
   vault: Vault;
   session: SessionStore;
+  /** What `session` and `vault` keep their data in. Only for deleting all of it at once. */
+  sessionArea: Pick<GuardedArea, "erase">;
   events: WorkerEvents;
   logger: Logger;
 }>;

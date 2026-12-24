@@ -35,6 +35,11 @@ export const common = {
     disclosure: "What Luddy does with your data",
     privacyPolicy: "Privacy policy",
     cannotRead: "Luddy could not read its settings.",
+    /** Before another page replaces one with work that is not saved. */
+    leave: {
+      title: "Discard your changes?",
+      text: "You have changes on this page that are not saved.",
+    },
   },
   copied: "Copied.",
   copyFailed: "Copying did not work. The text is selected: press Ctrl+C or Command+C.",
@@ -45,6 +50,7 @@ export const common = {
     close: "Close",
     continue: "Continue",
     copy: "Copy",
+    discardChanges: "Discard changes",
     dismiss: "Dismiss",
     editText: "Edit text",
     hide: "Hide",

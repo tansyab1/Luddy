@@ -51,7 +51,9 @@ export type FitResult =
 const encoder = new TextEncoder();
 const bytesOf = (text: string) => encoder.encode(text).length;
 /** Texts travel as JSON strings, where a quote or a line break takes two bytes. */
-const sentBytesOf = (text: string) => bytesOf(JSON.stringify(text));
+export const sentBytesOf = (text: string) => bytesOf(JSON.stringify(text));
+/** Takes the same room as a text of which only `sentBytesOf` is known. The quotes count. */
+export const standInFor = (sentBytes: number) => "x".repeat(Math.max(0, sentBytes - 2));
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 

@@ -7,7 +7,7 @@ import { needsTextNote } from "@/shared/ui/source-text";
 import { DraftError, isRepeated, type OpenRoute } from "./draft-error";
 import { DRAFT_ACTION, DraftButton, lineOf, StatusWords, useStart, Working } from "./draft-parts";
 import { KeptDrafts } from "./kept-drafts";
-import { PageNotice, SourceForm } from "./source-form";
+import { NewText, PageNotice, SourceForm } from "./source-form";
 import type { DraftWork } from "./use-draft-work";
 
 type DraftTabProps = Readonly<{
@@ -81,6 +81,7 @@ export function DraftTab({ work, destination, page, onOpenApp }: DraftTabProps) 
       <h2 className="text-xl font-semibold text-balance">{drafting.title}</h2>
       <PageNotice id={pageId} page={page} isSelectionDiscarded={work.isSelectionDiscarded} />
       <SourceForm text={text} fit={work.fit} noteId={noteId} />
+      <NewText text={text} onAnswered={() => ways.focusLater("textarea")} />
       <DestinationLine
         id={lineId}
         line={lineOf(destination)}

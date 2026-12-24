@@ -47,6 +47,8 @@ test("install, agree, side panel only, connect, paste, three drafts, copy", asyn
   await setup.getByLabel("API key").and(setup.locator("input")).fill(MADE_UP_KEY);
   await press(setup, "Test connection");
   await press(setup, "Continue");
+  await expect(h1(setup)).toHaveText("How should drafts sound?");
+  await press(setup, "Skip");
   await expect(h1(setup)).toHaveText("Luddy is ready.");
   await expect(h1(setup)).toBeFocused();
   await expect(setup.getByRole("listitem")).toHaveCount(3);
@@ -208,15 +210,21 @@ const finishWithoutAi: SetupStep = async (page) => {
   await connect(page);
   // Without an AI the last step says so.
   await page.evaluate(() => (window.location.hash = "#/finish"));
+  await press(page, "Skip");
   await expect(h1(page)).toHaveText("One step left: connect an AI.");
 };
-const finish: SetupStep = async (page) => {
+const voice: SetupStep = async (page) => {
   await finishWithoutAi(page);
   await press(page, "Connect an AI");
   await page.getByRole("radio", { name: "OpenAI", exact: true }).check();
   await page.getByLabel("API key").and(page.locator("input")).fill(MADE_UP_KEY);
   await press(page, "Test connection");
   await press(page, "Continue");
+  await expect(page.getByLabel("Expertise")).toBeVisible();
+};
+const finish: SetupStep = async (page) => {
+  await voice(page);
+  await press(page, "Skip");
   await expect(h1(page)).toHaveText("Luddy is ready.");
 };
 /** How each step of the setup is reached. One test each: all in one take too long on a busy machine. */
@@ -225,7 +233,8 @@ const SETUP_STEPS: Readonly<Record<string, SetupStep>> = {
   OB2: mode,
   OB3: connect,
   "OB4 without an AI": finishWithoutAi,
-  OB4: finish,
+  "OB4 with the voice": voice,
+  "OB4 at the end": finish,
 };
 for (const [name, reach] of Object.entries(SETUP_STEPS)) {
   test(`${name} fits and is accessible`, { tag: "@a11y" }, async ({ context, provider }) => {

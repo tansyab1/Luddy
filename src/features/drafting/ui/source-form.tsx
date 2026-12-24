@@ -2,6 +2,7 @@ import { drafting } from "@/shared/i18n/en/drafting";
 import type { PublicState } from "@/shared/messaging/contracts";
 import { Alert } from "@/shared/ui/alert";
 import { Field } from "@/shared/ui/field";
+import { InlineQuestion } from "@/shared/ui/inline-question";
 import { RadioGroup } from "@/shared/ui/radio-group";
 import { SourceText } from "@/shared/ui/source-text";
 import type { SourceFields, Task } from "./source-fields";
@@ -70,6 +71,26 @@ function fieldsFor({ fields, missing }: Text) {
   };
   return fields.task === "reply" ? ([post, target, others] as const) : ([post, others] as const);
 }
+
+type NewTextProps = Readonly<{ text: Pick<Text, "newText">; onAnswered: () => void }>;
+
+/** Text has come while the user was writing. Nothing is replaced before the answer. */
+export const NewText = ({ text: { newText }, onAnswered }: NewTextProps) => {
+  if (!newText) return null;
+  const answer = (choose: () => void) => () => {
+    choose();
+    onAnswered();
+  };
+  const keep = answer(newText.keep);
+  return (
+    <InlineQuestion
+      question={drafting.replaceText}
+      keep={{ label: drafting.buttons.keepText, onChoose: keep }}
+      proceed={{ label: drafting.buttons.useNewText, onChoose: answer(newText.use) }}
+      onEscape={keep}
+    />
+  );
+};
 
 type SourceFormProps = Readonly<{ text: Text; fit: DraftWork["fit"]; noteId: string }>;
 

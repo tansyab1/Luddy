@@ -2,15 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { HAS_IN_PAGE } from "@/shared/config/build-parts";
 import { LINKEDIN_ACCESS } from "@/shared/config/linkedin-access";
 import { firstRoute, hrefOf, STEP_ROUTES } from "@/shared/config/routes";
-import { common } from "@/shared/i18n/en/common";
 import { finish } from "@/shared/i18n/en/finish";
 import { inPage } from "@/shared/i18n/en/in-page";
+import { voice } from "@/shared/i18n/en/voice";
 import type { PublicState } from "@/shared/messaging/contracts";
 import { useWorkerData } from "@/shared/messaging/use-state";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
 import { StateLoading, StateUnreadable } from "@/shared/ui/state-notice";
 import { StepHeader } from "@/shared/ui/step-header";
+import { useLateHeading, VoiceStep } from "./voice-step";
 
 /** Tabs that were open before Luddy do not have its control yet. */
 const ReloadHint = () => {
@@ -60,21 +61,17 @@ const NoAi = () => (
   </div>
 );
 
-function Finished({ mode, destination }: Pick<PublicState, "mode" | "destination">) {
+type FinishedProps = Pick<PublicState, "mode" | "destination"> & Readonly<{ isSkipped: boolean }>;
+
+function Finished({ mode, destination, isSkipped }: FinishedProps) {
   const view = useRef<HTMLDivElement>(null);
   const title = destination ? finish.ready : finish.noAi;
-  useEffect(() => {
-    document.title = common.app.setupTitle({ title: title.replace(/\.$/, "") });
-  }, [title]);
-  useEffect(() => {
-    // The heading comes after the page has moved here, so the page could not give it the focus.
-    const isFree = document.activeElement === document.body;
-    if (isFree) view.current?.querySelector("h1")?.focus({ preventScroll: true });
-  }, []);
+  useLateHeading(view, title);
   const isInPage = HAS_IN_PAGE && mode === "in-page";
   return (
     <div ref={view}>
       <StepHeader step={STEP_ROUTES.length} total={STEP_ROUTES.length} title={title} />
+      {isSkipped && <p className="mb-6">{voice.setup.skipped}</p>}
       {destination ? (
         <div className="flex flex-col gap-6">
           <Steps steps={isInPage ? inPage.finish.steps : finish.steps} />
@@ -87,17 +84,25 @@ function Finished({ mode, destination }: Pick<PublicState, "mode" | "destination
   );
 }
 
-/** OB4. The voice form is added by its own task; until then this is the finish view only. */
+/** OB4: the voice, which can be skipped, and then how to start. */
 export function FinishSetup() {
   const state = useWorkerData("state.get", {});
-  const first = state.status === "ready" ? firstRoute(state.data) : null;
+  const [step, setStep] = useState<"voice" | "skipped" | "saved">("voice");
+  // The last good answer is enough: a failure must not close a form with the user's text.
+  const last = state.status === "error" ? state.last : null;
+  const known = state.status === "ready" ? state.data : last;
+  const first = known && firstRoute(known);
   const missing = first === "consent" || first === "mode" ? first : null;
   useEffect(() => {
     // Not a new entry: Back would lead here and forward again.
     if (missing) window.location.replace(hrefOf(missing));
   }, [missing]);
 
-  if (state.status === "error") return <StateUnreadable onTryAgain={state.askAgain} />;
-  if (state.status === "loading" || missing) return <StateLoading />;
-  return <Finished mode={state.data.mode} destination={state.data.destination} />;
+  if (state.status === "error" && !known) return <StateUnreadable onTryAgain={state.askAgain} />;
+  if (!known || missing) return <StateLoading />;
+  if (step === "voice") {
+    return <VoiceStep onSkip={() => setStep("skipped")} onSaved={() => setStep("saved")} />;
+  }
+  const { mode, destination } = known;
+  return <Finished {...{ mode, destination }} isSkipped={step === "skipped"} />;
 }

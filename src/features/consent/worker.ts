@@ -2,6 +2,7 @@ import { DISCLOSURE_VERSION } from "@/shared/config/disclosure";
 import { hrefOf } from "@/shared/config/routes";
 import { AppFailure } from "@/shared/messaging/errors";
 import type { FeatureWorker } from "@/shared/messaging/gate";
+import { allowWrites } from "@/shared/storage/write-stop";
 
 const now = () => new Date().toISOString();
 
@@ -18,7 +19,13 @@ export const consentWorker: FeatureWorker = ({ state, events }) => {
       if (disclosureVersion !== DISCLOSURE_VERSION) {
         throw new AppFailure({ code: "E9", reason: "disclosure_outdated" });
       }
+      allowWrites();
       await state.saveConsent({ version: disclosureVersion, agreedAt: now() });
+      return {};
+    },
+    /** The rest follows from the change: running jobs stop, and the trigger and the cards go. */
+    "consent.withdraw": async () => {
+      await state.deleteConsent();
       return {};
     },
   };

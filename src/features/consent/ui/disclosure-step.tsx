@@ -3,7 +3,9 @@ import { PRIVACY_POLICY_HREF } from "@/shared/config/privacy-policy";
 import { DISCLOSURE_VERSION } from "@/shared/config/disclosure";
 import { STEP_ROUTES } from "@/shared/config/routes";
 import { common } from "@/shared/i18n/en/common";
+import { data } from "@/shared/i18n/en/data";
 import { onboarding } from "@/shared/i18n/en/onboarding";
+import { forgetErased, wasErased } from "@/shared/lib/erased-notice";
 import { ask } from "@/shared/messaging/client";
 import { goToNextStep } from "@/shared/messaging/setup-navigation";
 import { useWorkerData } from "@/shared/messaging/use-state";
@@ -69,6 +71,13 @@ const Declined = ({ onReview }: { onReview: () => void }) => {
   );
 };
 
+/** True for as long as this step is shown, and only the first time. */
+function useErasedNotice(): boolean {
+  const [isErased] = useState(wasErased);
+  useEffect(forgetErased, []);
+  return isErased;
+}
+
 /** OB1. Nothing is read before the user agrees here (R-016). */
 export function DisclosureStep() {
   const state = useWorkerData("state.get", {});
@@ -78,6 +87,7 @@ export function DisclosureStep() {
   if (hadAgreed === null && state.status === "ready") {
     setHadAgreed(state.data.consent === "given");
   }
+  const isErased = useErasedNotice();
   const review = () => {
     setIsDeclined(false);
     document.querySelector("h1")?.focus();
@@ -90,6 +100,7 @@ export function DisclosureStep() {
         <Declined onReview={review} />
       ) : (
         <div className="flex flex-col gap-6">
+          {isErased && <Alert variant="success">{data.everything.done}</Alert>}
           <p className="text-lg text-muted-foreground">{text.intro}</p>
           <Disclosure />
           {hadAgreed ? (

@@ -198,7 +198,7 @@ describe("activation", () => {
     await repository.recordInstall("2027-01-01T00:00:00.000Z");
     expect(await repository.readActivation()).toEqual({
       status: "ok",
-      value: { installedAt: AT, activatedWithin24h: "unset" },
+      value: { installedAt: AT, activatedWithin24h: "unset", isFlagDeleted: false },
     });
 
     await repository.updateActivation({ installedAt: null });
@@ -213,12 +213,63 @@ describe("activation", () => {
 
     expect(await repository.readActivation()).toEqual({
       status: "ok",
-      value: { installedAt: AT, activatedWithin24h: "yes" },
+      value: { installedAt: AT, activatedWithin24h: "yes", isFlagDeleted: false },
     });
   });
 });
 
+describe("the flag, worked out from what is stored", () => {
+  const decide = vi.fn<Parameters<typeof repository.settleActivation>[0]>();
+  beforeEach(() => void decide.mockReset().mockReturnValue("yes"));
+
+  it("is written only if there is something to say and the user has agreed", async () => {
+    await repository.recordInstall(AT);
+    await repository.settleActivation(decide);
+    expect(decide).not.toHaveBeenCalled();
+
+    await repository.saveConsent(consent);
+    onWrite.mockClear();
+    decide.mockReturnValueOnce(null);
+    await repository.settleActivation(decide);
+    expect(onWrite).not.toHaveBeenCalled();
+    await repository.settleActivation(decide);
+    expect(onWrite).toHaveBeenCalledOnce();
+    expect(await repository.readActivation()).toMatchObject({
+      value: { installedAt: AT, activatedWithin24h: "yes" },
+    });
+  });
+
+  it("without a record nothing is written, so nothing comes back after a deletion", async () => {
+    await repository.saveConsent(consent);
+    await repository.settleActivation(decide);
+    expect(await stateKeys()).toEqual(["consent"]);
+  });
+
+  it("deleting it is remembered, and the install time can go alone", async () => {
+    await repository.recordInstall(AT);
+    await repository.deleteActivationFlag();
+    expect(await repository.readActivation()).toEqual({
+      status: "ok",
+      value: { installedAt: AT, activatedWithin24h: "unset", isFlagDeleted: true },
+    });
+    await repository.deleteInstallTime();
+    expect(await repository.readActivation()).toMatchObject({ value: { installedAt: null } });
+  });
+});
+
 describe("usage counts", () => {
+  it("with addUsageIfAgreed, none is kept without consent", async () => {
+    await repository.addUsageIfAgreed(usage);
+    expect(await stateKeys()).toEqual([]);
+    expect(onWrite).not.toHaveBeenCalled();
+    await repository.saveConsent({ ...consent, version: DISCLOSURE_VERSION + 1 });
+    await repository.addUsageIfAgreed(usage);
+    expect(await stateKeys()).toEqual(["consent"]);
+    await repository.saveConsent(consent);
+    await repository.addUsageIfAgreed(usage);
+    expect(await repository.readUsage()).toEqual({ status: "ok", value: [{ ...usage, count: 1 }] });
+  });
+
   it("adds up the same event of a day and keeps different ones apart", async () => {
     await Promise.all([repository.addUsage(usage), repository.addUsage(usage)]);
     await repository.addUsage({ ...usage, providerType: null });
@@ -356,6 +407,18 @@ describe("the change signal", () => {
       await write();
       expect(onWrite).toHaveBeenCalledTimes(index + 1);
     }
+  });
+
+  it("counts have a signal of their own, which runs after they can be read", async () => {
+    const onCount = vi.fn(async () => void (await repository.readUsage()));
+    const counting = createStateRepository({ onWrite, onCount });
+    await counting.saveConsent(consent);
+    await counting.recordInstall(AT);
+    await counting.addUsage(usage);
+    await counting.addUsageIfAgreed(usage);
+    await counting.settleActivation(() => "yes");
+    expect(onWrite).toHaveBeenCalledTimes(1);
+    expect(onCount).toHaveBeenCalledTimes(4);
   });
 
   it("is not sent for a write that failed", async () => {

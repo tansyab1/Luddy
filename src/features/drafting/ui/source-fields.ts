@@ -33,6 +33,18 @@ export const baseOf = (source: PostContext, chosen: Task): Base => ({
   task: source.target ? "reply" : source.origin === "page" ? "comment" : chosen,
 });
 
+/** Text without a word says nothing. It must not empty a field or hide stored work. */
+export const withWords = (incoming: Incoming | null): Incoming | null => {
+  const { text = "", target = null } = incoming?.source ?? {};
+  return incoming?.source && text.trim() === "" && target === null ? null : incoming;
+};
+
+/**
+ * Text of the card in the page, not of a right-click: only the card names a page or a comment. The
+ * user of the card may not know that something was typed in the panel.
+ */
+export const isOfCard = ({ origin, target }: PostContext) => origin === "page" || target !== null;
+
 export const firstBase = (workspace: Workspace | null, incoming: Incoming | null): Base =>
   incoming?.source
     ? baseOf(incoming.source, "comment")

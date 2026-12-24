@@ -30,12 +30,17 @@ const MODELS = {
 } as const;
 const SERVICE_ADDRESS = "https://api.tavily.com/search";
 const KEYS = { model: "made-up-words-for-a-test-wxyz", service: "other-made-up-words-abcd" };
-/** Stored, but no task sends it yet. When one does, these words may stand in `voice` only. */
+/** Sent with every draft, and with nothing else. These words may stand in `voice` only. */
 const VOICE: VoiceProfile = {
   ...{ tone: "warm", expertise: "Beekeeping near Example Town", language: null },
   ...{ avoidPhrases: ["synergy unicorn"], samples: ["My bees and I had a quiet spring."] },
 };
-const PRIVATE_WORDS = [...Object.values(KEYS), "Beekeeping", "synergy unicorn", "quiet spring"];
+const VOICE_WORDS = ["Beekeeping", "synergy unicorn", "quiet spring"];
+const VOICE_DATA = {
+  expertise: VOICE.expertise,
+  phrases_to_avoid: VOICE.avoidPhrases,
+  writing_samples: VOICE.samples,
+};
 const PANEL = {
   ...{ id: "luddy", origin: "chrome-extension://luddy" },
   url: "chrome-extension://luddy/sidepanel.html",
@@ -152,24 +157,32 @@ export type Sent = Readonly<{
   name: string;
   /** Everything of the request that Luddy writes itself. */
   fixed: string;
-  /** The one JSON value with the data of others, or the query for a search service. */
+  /**
+   * The one JSON value with the data of others, or the query for a search service. Without the voice
+   * of the user, which is checked for every request.
+   */
   data: Readonly<Record<string, unknown>>;
 }>;
 
 function sentRequests({ provider = "openai" }: Attack): readonly Sent[] {
   return network.mock.calls.map(([url, { body }]) => {
     const fields = JSON.parse(body as string) as Record<string, unknown>;
-    for (const words of PRIVATE_WORDS) expect(body).not.toContain(words);
+    for (const key of Object.values(KEYS)) expect(body).not.toContain(key);
     if (url === SERVICE_ADDRESS) {
       const { query, ...others } = fields;
+      for (const words of VOICE_WORDS) expect(body).not.toContain(words);
       return { name: "search", fixed: JSON.stringify(others), data: { query } };
     }
     expect(url).toBe(MODELS[provider].address);
     const { input, messages, ...others } = fields;
     const [message] = (messages ?? [{ content: input }]) as { content: string }[];
     const name = "tools" in fields ? "search" : requestName({ body: fields });
-    const data = JSON.parse(message?.content ?? "") as Sent["data"];
-    return { name, fixed: JSON.stringify(others), data };
+    const { voice, ...data } = JSON.parse(message?.content ?? "") as Sent["data"];
+    // Hostile text neither changes the voice nor gets it into any other request (NR-110).
+    expect(voice).toEqual(name === "drafts" ? VOICE_DATA : undefined);
+    const fixed = JSON.stringify(others);
+    for (const words of VOICE_WORDS) expect(`${fixed}${JSON.stringify(data)}`).not.toContain(words);
+    return { name, fixed, data };
   });
 }
 

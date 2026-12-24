@@ -2,11 +2,12 @@ import { budgetFor, type ReadContextSize } from "@/features/drafting/application
 import { activeDestination } from "@/features/providers/application/stored-destination";
 import { publicDestination } from "@/features/providers/domain/destination";
 import type { ReadModelFact } from "@/features/providers/infrastructure/ollama-model-facts";
+import { readVoiceIfPossible } from "@/features/voice/application/voice-for-drafts";
 import type { ResponseData } from "@/shared/messaging/contracts";
 import { AppFailure } from "@/shared/messaging/errors";
 import type { WorkerServices } from "@/shared/messaging/gate";
 
-type Options = Pick<WorkerServices, "state" | "session"> &
+type Options = Pick<WorkerServices, "state" | "session" | "vault"> &
   Readonly<{ readModelFact: ReadModelFact; contextSizeOf: ReadContextSize }>;
 
 /**
@@ -14,7 +15,7 @@ type Options = Pick<WorkerServices, "state" | "session"> &
  * text fits, and whether a draft from findings waits. The gate has checked consent and mode.
  */
 export async function viewState(
-  { state, session, readModelFact, contextSizeOf }: Options,
+  { state, session, vault, readModelFact, contextSizeOf }: Options,
   tabId: number,
 ): Promise<ResponseData<"page.view-state">> {
   const { status } = await state.readSettings();
@@ -22,7 +23,7 @@ export async function viewState(
   const { line, place } = await activeDestination({ state, readModelFact });
   return {
     destination: publicDestination(line),
-    textBudget: place && (await budgetFor(place, contextSizeOf)),
+    textBudget: place && (await budgetFor(place, contextSizeOf, await readVoiceIfPossible(vault))),
     pendingIntentId: await session.pendingIntentId(tabId),
   };
 }

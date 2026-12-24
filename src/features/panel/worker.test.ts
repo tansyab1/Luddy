@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { draftBudget } from "@/features/drafting/domain/draft-budget";
-import { MESSAGES } from "@/shared/messaging/contracts";
+import { MESSAGES, type VoiceProfile } from "@/shared/messaging/contracts";
 import type { WorkerServices } from "@/shared/messaging/gate";
 import type { ReadResult } from "@/shared/storage/records";
 import { panelWorker } from "./worker";
@@ -44,6 +44,27 @@ describe("worker.health", () => {
 });
 
 describe("state.get", () => {
+  const getVoice = vi.fn<() => Promise<ReadResult<VoiceProfile>>>();
+  beforeEach(() => void getVoice.mockReset().mockResolvedValue({ status: "missing" }));
+
+  it("tells how much room the writing samples need, and nothing that stands in them", async () => {
+    const samples = ["Marker sample", 'With "marks"\nand ü'];
+    const voice = { tone: "warm", expertise: "Marker", language: null, avoidPhrases: [], samples };
+    getVoice.mockResolvedValue({ status: "ok", value: voice as VoiceProfile });
+    const answer = await stateWith({ status: "ok", value: settings });
+    expect(answer?.sampleBytes).toEqual([15, 24]);
+    expect(JSON.stringify(answer)).not.toMatch(/marker|warm/i);
+    getVoice.mockRejectedValue(new Error("storage"));
+    expect(await stateWith({ status: "ok", value: settings })).toMatchObject({ sampleBytes: [] });
+  });
+
+  it("without consent the voice is not even opened", async () => {
+    expect(await stateWith({ status: "ok", value: settings }, "missing")).toMatchObject({
+      sampleBytes: [],
+    });
+    expect(getVoice).not.toHaveBeenCalled();
+  });
+
   const settings = {
     mode: "in-page",
     activeProvider: "openai",
@@ -57,7 +78,8 @@ describe("state.get", () => {
       readSettings: () => Promise.resolve(stored),
       readProvider: () => Promise.resolve({ status: "ok", value: provider }),
     };
-    const { "state.get": get } = panelWorker({ state } as unknown as WorkerServices);
+    const vault = { getVoice };
+    const { "state.get": get } = panelWorker({ state, vault } as unknown as WorkerServices);
     return get?.({ from: "app", message: { v: 1, type: "state.get" } });
   };
 
@@ -140,7 +162,7 @@ describe("state.get", () => {
       mode: null,
       page: "unknown",
       destination: null,
-      textBudget: null,
+      ...{ textBudget: null, sampleBytes: [] },
       search: { source: "none", service: null, label: null, needsNotice: false },
     });
   });

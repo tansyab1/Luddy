@@ -1,6 +1,11 @@
 import { COMMENTS_MAX_COUNT } from "@/shared/config/limits";
-import { type Budget, textBudget } from "@/shared/lib/text-budget";
-import { DRAFT_TONES, type DraftChange, type PostContext } from "@/shared/messaging/contracts";
+import { textBudget } from "@/shared/lib/text-budget";
+import {
+  DRAFT_TONES,
+  type DraftChange,
+  type PostContext,
+  type VoiceProfile,
+} from "@/shared/messaging/contracts";
 import { adjustRequest, draftRequest } from "./prompt";
 
 const CHANGES: readonly DraftChange[] = [
@@ -18,9 +23,12 @@ const FULL: PostContext = {
   hasMedia: true,
 };
 
-/** What a request holds beside the texts, for the longest one of drafting. */
-function longestFixedPart(): string {
-  const context = { source: FULL, voice: null };
+/** What a request holds beside the texts, for the longest one of drafting. Samples count as texts. */
+function longestFixedPart(voice: VoiceProfile | null): string {
+  const context = {
+    source: FULL,
+    voice: voice && { ...voice, samples: voice.samples.map(() => "-") },
+  };
   const requests = [
     ...(["comment", "reply"] as const).map((task) => draftRequest({ ...context, task })),
     ...CHANGES.map((change) => adjustRequest({ ...context, text: "-", change })),
@@ -35,5 +43,7 @@ function longestFixedPart(): string {
  * How much text a request of drafting may hold. The same for every kind of request, so that the
  * notice on the screen and the worker say the same. `contextTokens`: null for a cloud model.
  */
-export const draftBudget = (contextTokens: number | null): Budget =>
-  textBudget(contextTokens === null ? null : { contextTokens, fixedParts: [longestFixedPart()] });
+export const draftBudget = (contextTokens: number | null, voice: VoiceProfile | null = null) =>
+  textBudget(
+    contextTokens === null ? null : { contextTokens, fixedParts: [longestFixedPart(voice)] },
+  );

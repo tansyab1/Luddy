@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { DraftError, isRepeated } from "@/features/drafting/ui/draft-error";
-import { PageNotice } from "@/features/drafting/ui/source-form";
+import { NewText, PageNotice } from "@/features/drafting/ui/source-form";
 import { common } from "@/shared/i18n/en/common";
 import { drafting } from "@/shared/i18n/en/drafting";
 import { research as text } from "@/shared/i18n/en/research";
@@ -396,6 +396,7 @@ export function ResearchTab(props: ResearchTabProps) {
       <Announcement work={work} />
       <PageNotice id={pageId} page={page} isSelectionDiscarded={work.isSelectionDiscarded} />
       <Text {...{ work, mode, noteId }} />
+      <NewText text={work} onAnswered={() => focusLater("textarea")} />
       {isNotice && <FirstSearchNotice id={noticeId} search={search} />}
       <DestinationLine
         id={lineId}

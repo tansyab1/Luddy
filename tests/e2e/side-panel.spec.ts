@@ -1,4 +1,4 @@
-/** J1 to J3 beside a LinkedIn page, and what goes wrong on the way, in side-panel-only mode. */
+/** J1 to J3 and J5 beside a LinkedIn page, and what goes wrong on the way, in side-panel-only mode. */
 import type { Page } from "@playwright/test";
 import { ANALYSIS, DRAFTS, madeUpAnswer, requestName } from "../mock-provider/answers";
 import type { Scenario } from "../mock-provider/server";
@@ -69,6 +69,33 @@ for (const [name, walk] of Object.entries(JOURNEYS)) {
     expect(await feed.content()).toBe(before);
   });
 }
+
+test("J5, a voice: written once, and in the next drafts", async ({
+  context,
+  extensionId,
+  provider,
+  readyExtension,
+}) => {
+  await readyExtension(OPENAI);
+  const settings = await context.newPage();
+  await settings.goto(`chrome-extension://${extensionId}/app.html#/voice`);
+  await settings.getByLabel("Tone").click();
+  await settings.getByRole("option", { name: "Direct" }).click();
+  await settings.getByLabel("Expertise").fill("Supply chain planning");
+  await button(settings, "Add a sample").click();
+  await settings.getByLabel("Sample 1").fill("Plans fail in the handover.");
+  await button(settings, "Save voice").click();
+  await expect(settings.getByText("Tone, expertise and 1 sample set")).toBeVisible();
+
+  const panel = await openPanelPage(context, extensionId);
+  await draft(panel);
+  await expect(insight(panel)).toHaveValue(DRAFTS.insight);
+  expect(provider.requests().map(requestName)).toEqual(["drafts"]);
+  const request = JSON.stringify(provider.requests());
+  for (const words of ["direct", "Supply chain planning", "Plans fail in the handover."]) {
+    expect(request).toContain(words);
+  }
+});
 
 test("another provider while the panel is open: new line, new notice, new place", async ({
   context,

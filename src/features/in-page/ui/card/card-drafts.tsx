@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useMemo } from "react";
 import type { DraftWork } from "@/features/drafting/ui/use-draft-work";
 import { drafting } from "@/shared/i18n/en/drafting";
+import { inPage } from "@/shared/i18n/en/in-page";
 import type { FocusPlan } from "@/shared/lib/use-focus-plan";
 import type { Destination } from "@/shared/messaging/contracts";
 import type { AppError } from "@/shared/messaging/errors";
@@ -49,6 +50,25 @@ const AdjustError = ({ error, ...props }: CardDraftsProps & Readonly<{ error: Ap
   );
 };
 
+type NewDraftsProps = Pick<CardDraftsProps, "lineId" | "question" | "onNewDrafts"> &
+  Readonly<{ isBlocked: boolean }>;
+
+const NewDrafts = ({ lineId, question, onNewDrafts, isBlocked }: NewDraftsProps) => (
+  <>
+    <Button
+      variant="ghost"
+      data-action="new"
+      className="-ml-3 self-start"
+      disabled={isBlocked}
+      aria-describedby={lineId}
+      onClick={onNewDrafts}
+    >
+      {drafting.buttons.newDrafts}
+    </Button>
+    {question}
+  </>
+);
+
 /** Three drafts for this post, directly below the line that says where text goes. */
 export function CardDrafts(props: CardDraftsProps) {
   const { work, page, lineId, planRef } = props;
@@ -61,7 +81,9 @@ export function CardDrafts(props: CardDraftsProps) {
   const useInsertion = useMemo(() => insertionInto(page, onInserted), [page, onInserted]);
   if (!set) return null;
   const { last, isBusy, isCancelled, error, change, cancel } = adjusting;
-  return (
+  // The user has said which comment is answered, so no box on the page is known to belong to it.
+  const mayInsert = set.source.origin !== "selection";
+  const ledger = (
     <DraftLedger
       key={set.setId}
       surface="page"
@@ -78,22 +100,14 @@ export function CardDrafts(props: CardDraftsProps) {
       }}
       onEdit={drafts.edit}
       onCopied={() => drafts.reportUse("copy")}
-      useInsertion={useInsertion}
-      footer={
-        <>
-          <Button
-            variant="ghost"
-            data-action="new"
-            className="-ml-3 self-start"
-            disabled={isOff || isBusy}
-            aria-describedby={lineId}
-            onClick={props.onNewDrafts}
-          >
-            {drafting.buttons.newDrafts}
-          </Button>
-          {props.question}
-        </>
-      }
+      {...(mayInsert && { useInsertion })}
+      footer={<NewDrafts {...props} isBlocked={isOff || isBusy} />}
     />
+  );
+  return (
+    <>
+      {!mayInsert && <p className="text-sm">{inPage.card.target.copyOnly}</p>}
+      {ledger}
+    </>
   );
 }

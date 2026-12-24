@@ -177,6 +177,19 @@ describe("what the tab keeps", () => {
     });
   });
 
+  it("a new result is about the text of the tab, not about the one before (M3)", async () => {
+    await setup.session.saveWorkspace(TAB, {
+      ...{ task: "comment", source: post, draftSet: null, research: null },
+      researchSource: { ...post, text: "An older post." },
+    });
+    await research();
+    expect(await storedWorkspace()).toMatchObject({
+      source: post,
+      research: { mode: "claims-only" },
+    });
+    expect(await storedWorkspace()).not.toHaveProperty("researchSource");
+  });
+
   it("drafts for the same text stay", async () => {
     const draftSet = draftsWith("My own words.");
     await setup.session.saveWorkspace(TAB, {

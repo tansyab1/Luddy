@@ -63,6 +63,8 @@ export const drafting = {
     left: "This draft still has a gap.",
   },
   replaceEdits: "New drafts will replace your edits.",
+  /** Text has come from another place while the user was writing. */
+  replaceText: "The new text will replace yours.",
   discard: {
     question: "These drafts will be deleted. This cannot be undone.",
     done: "The drafts were deleted.",
@@ -79,6 +81,8 @@ export const drafting = {
     fillGap: "Fill it in",
     copyAnyway: "Copy anyway",
     keepEditing: "Keep editing",
+    keepText: "Keep my text",
+    useNewText: "Use new text",
     replaceEdits: "Replace edits",
     discard: "Discard",
     keepDrafts: "Keep drafts",

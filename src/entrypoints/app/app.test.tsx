@@ -1,9 +1,10 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NOTHING } from "../../../tests/setup/data-page";
 import { App } from "./app";
 
-const sendMessage = vi.fn<(message: object) => Promise<unknown>>();
+const sendMessage = vi.fn<(message: { type: string }) => Promise<unknown>>();
 const persist = vi.fn<() => Promise<boolean>>();
 const answer = (data: object) => ({ v: 1, ok: true, data });
 const nothingDone = { consent: "missing", mode: null, destination: null };
@@ -22,7 +23,11 @@ const renderAt = (hash: string) => {
 const h1 = () => screen.getByRole("heading", { level: 1 });
 
 beforeEach(() => {
-  sendMessage.mockReset().mockResolvedValue(answer(nothingDone));
+  sendMessage.mockReset().mockImplementation(({ type }) => {
+    if (type === "data.list") return Promise.resolve(answer(NOTHING));
+    const data = type === "voice.get" ? { status: "none", voice: null } : nothingDone;
+    return Promise.resolve(answer(data));
+  });
   persist.mockReset().mockResolvedValue(true);
   vi.spyOn(window, "scrollTo").mockReturnValue(undefined);
   const event = { addListener: vi.fn(), removeListener: vi.fn() };
@@ -64,14 +69,16 @@ describe("routes", () => {
   });
 
   // Its heading depends on what is set up, so it comes with the answer of the worker.
-  it("#/finish: the state of the setup, Step 4 of 4", async () => {
-    sendMessage.mockResolvedValue(answer(allDone));
+  it("#/finish: the voice, Step 4 of 4", async () => {
+    sendMessage.mockImplementation(({ type }) =>
+      Promise.resolve(answer(type === "voice.get" ? { status: "none", voice: null } : allDone)),
+    );
     renderAt("#/connect");
     goTo("#/finish");
 
-    await waitFor(() => expect(document.title).toBe("Luddy is ready – Luddy setup"));
-    expect(h1().textContent).toBe("Luddy is ready.");
-    expect(document.activeElement).toBe(h1());
+    await waitFor(() => expect(h1().textContent).toBe("How should drafts sound?"));
+    await waitFor(() => expect(document.activeElement).toBe(h1()));
+    expect(document.title).toBe("How should drafts sound? – Luddy setup");
     expect(screen.getByText("Step 4 of 4")).toBeDefined();
     expect(screen.queryByRole("navigation")).toBeNull();
   });
@@ -191,5 +198,52 @@ describe("the frame of every page", () => {
 
     expect(persist).toHaveBeenCalledOnce();
     expect(h1().textContent).toBe("Privacy and data");
+  });
+});
+
+describe("leaving a page with changes that are not saved (ST3)", () => {
+  const VOICE = { status: "none", voice: null };
+  const change = async () => {
+    sendMessage.mockResolvedValue(answer(VOICE));
+    renderAt("#/voice");
+    await userEvent.type(await screen.findByLabelText("Expertise (optional)"), "Trade.");
+  };
+  const question = () => screen.queryByRole("alertdialog", { name: "Discard your changes?" });
+
+  it("asks, and Cancel keeps the page, its text and its address", async () => {
+    await change();
+    goTo("#/data");
+    expect(question()).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1, hidden: true }).textContent).toBe("Your voice");
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    act(() => void window.dispatchEvent(new HashChangeEvent("hashchange")));
+    expect(question()).toBeNull();
+    expect(window.location.hash).toBe("#/voice");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Expertise (optional)").value).toBe("Trade.");
+  });
+
+  it("goes on when the user says so, with the focus on the new page", async () => {
+    await change();
+    goTo("#/appearance");
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(h1().textContent).toBe("Where Luddy appears");
+    expect(question()).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(h1()));
+    goTo("#/voice");
+    expect(question()).toBeNull();
+  });
+
+  it("does not ask if nothing has changed, and closing the tab asks only for changes", async () => {
+    const isStopped = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    sendMessage.mockResolvedValue(answer(VOICE));
+    renderAt("#/voice");
+    const text = await screen.findByLabelText("Expertise (optional)");
+    expect(isStopped()).toBe(false);
+    await userEvent.type(text, "T");
+    expect(isStopped()).toBe(true);
+    await userEvent.clear(text);
+    expect(isStopped()).toBe(false);
+    goTo("#/data");
+    expect(question()).toBeNull();
   });
 });

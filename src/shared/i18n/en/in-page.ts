@@ -52,6 +52,8 @@ export const inPage = {
         "Which comment are you answering? Select its text on the page, then choose Use selection.",
       empty: "No text is selected. Select the comment first.",
       note: "Selected text is sent as it is, including any names.",
+      copyOnly:
+        "Luddy cannot tell which reply box belongs to the comment you selected. Copy the draft and paste it yourself.",
     },
     /** R-007 */
     insert: {

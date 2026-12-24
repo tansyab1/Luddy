@@ -217,7 +217,9 @@ describe("after a test that works", () => {
 
       expect(await activeSetup()).toEqual({ model: "model-b", key: NEW_KEY });
       const records = { ...(await rawRecords("vault")), ...(await rawRecords("state")) };
-      expect(Object.keys(records).toSorted()).toEqual([
+      // The counts hold no setup, and they may be written a moment later.
+      const kept = Object.keys(records).filter((key) => !key.startsWith("usage:"));
+      expect(kept.toSorted()).toEqual([
         "consent",
         "provider:openai",
         "secret:provider:openai",

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { removeAccess } from "./host-access";
+import { removeAccess, removeAllAccess } from "./host-access";
 
 const ORIGIN = "https://a.invalid:8443";
 const PATTERN = `${ORIGIN}/*`;
@@ -39,5 +39,34 @@ describe("taking the access to a host back", () => {
     await expect(removeAccess(ORIGIN)).rejects.toMatchObject({
       error: { code: "E9", reason: "access_kept" },
     });
+  });
+});
+
+describe("taking every access back", () => {
+  const stub = (origins: string[] | undefined, required: string[], isRemoved = true) => {
+    const remove = vi.fn(() => Promise.resolve(isRemoved));
+    vi.stubGlobal("chrome", {
+      permissions: { getAll: () => Promise.resolve({ origins }), remove },
+      runtime: { getManifest: () => ({ host_permissions: required }) },
+    });
+    return remove;
+  };
+
+  it("gives up each one that the user has given, and none that the extension needs", async () => {
+    const given = ["https://www.linkedin.com/*", "http://localhost:11434/*"];
+    const remove = stub([...given, "https://needed.invalid/*"], ["https://needed.invalid/*"]);
+    await removeAllAccess();
+    expect(remove.mock.calls).toEqual(given.map((origin) => [{ origins: [origin] }]));
+  });
+
+  it("does nothing without any", async () => {
+    const remove = stub(undefined, []);
+    await removeAllAccess();
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("fails if Chrome keeps one", async () => {
+    stub(["https://a.invalid/*"], [], false);
+    await expect(removeAllAccess()).rejects.toMatchObject({ error: { reason: "access_kept" } });
   });
 });

@@ -126,6 +126,14 @@ describe("a selection on a public page", () => {
     expect((await use({ selectionText: "a".repeat(length) }))?.source?.text).toHaveLength(kept);
   });
 
+  it("is cleaned before it is measured: hidden signs use up no room, and are no words (L2)", async () => {
+    const hidden = "\u200B".repeat(PASTED_TEXT_MAX_CHARS);
+    const { use } = setUp();
+    expect(await use({ selectionText: hidden })).toBeNull();
+    const selectionText = `${hidden}Remote\u180B\u180B work pays.`;
+    expect((await use({ selectionText }))?.source?.text).toBe("Remote work pays.");
+  });
+
   it("is never cut inside a visible sign", async () => {
     const { use } = setUp();
     const start = "a".repeat(PASTED_TEXT_MAX_CHARS - 1);

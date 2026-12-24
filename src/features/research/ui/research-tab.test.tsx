@@ -104,6 +104,17 @@ describe("before a text was researched", () => {
     expect(screen.queryByLabelText("Post text")).toBeNull();
   });
 
+  it("asks before other text replaces what was typed, and then goes on with the choice (M1)", async () => {
+    const { change } = show();
+    await user.type(field("Post text"), "My words.");
+    const ofCard = source({ origin: "page", text: "The post of the card." });
+    await change({ incoming: { incomingId: "in-2", tab: "research", source: ofCard } });
+    expect(field("Post text").value).toBe("My words.");
+    await press("Use new text");
+    expect(field("Post text").value).toBe("The post of the card.");
+    expect(document.activeElement).toBe(field("Post text"));
+  });
+
   it("asks for a text, and sends nothing without one", async () => {
     show();
     await press("Research this text");
@@ -121,6 +132,18 @@ describe("before a text was researched", () => {
 });
 
 describe("the results of a search", () => {
+  it("about an earlier text name that text, and stay beside the new one (M3)", () => {
+    const [source, researchSource] = [
+      { ...workspaceOf(null).source, text: "The post of the drafts." },
+      { ...workspaceOf(null).source, text: "The post that was checked." },
+    ];
+    show({ workspace: workspaceOf(searchResult(), { source, researchSource }) });
+
+    expect(field("Post text").value).toBe("The post of the drafts.");
+    expect(screen.getByText("Results for “The post that was checked.”")).toBeDefined();
+    expect(button("Research this text")).toBeDefined();
+  });
+
   it("have the headings of the accessibility plan, and count the claims in words", () => {
     show({ workspace: workspaceOf(searchResult()) });
 

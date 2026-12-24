@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { DisclosureStep } from "@/features/consent/ui/disclosure-step";
 import { ModeSettings } from "@/features/mode/ui/mode-settings";
 import { ModeStep } from "@/features/mode/ui/mode-step";
@@ -18,6 +18,8 @@ import {
   SETTINGS_ROUTES,
 } from "@/shared/config/routes";
 import { common } from "@/shared/i18n/en/common";
+import { hasUnsavedWork } from "@/shared/lib/leave-guard";
+import { AlertDialog } from "@/shared/ui/alert-dialog";
 import { PageLayout } from "@/shared/ui/page-layout";
 import { SettingsNav } from "@/shared/ui/settings-nav";
 import { Start } from "./start";
@@ -36,11 +38,33 @@ const SCREENS: Readonly<Record<RouteName, (route: Route) => ReactNode>> = {
   data: () => <DataSettings />,
 };
 
-const onHashChange = (listener: () => void) => {
-  window.addEventListener("hashchange", listener);
-  return () => window.removeEventListener("hashchange", listener);
-};
-const useHash = () => useSyncExternalStore(onHashChange, () => window.location.hash);
+/**
+ * The page to show. The address changes before anybody can ask, also with Back, so a page with
+ * changes that are not saved stays until the user has answered.
+ */
+function useAddress() {
+  const [shown, setShown] = useState(() => window.location.hash);
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => {
+    const follow = () => {
+      const { hash } = window.location;
+      const mustAsk = hash !== shown && hasUnsavedWork();
+      setNext(mustAsk ? hash : null);
+      if (!mustAsk) setShown(hash);
+    };
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [shown]);
+  const leave = () => {
+    if (next !== null) setShown(next);
+    setNext(null);
+  };
+  const stay = () => {
+    setNext(null);
+    window.location.replace(shown);
+  };
+  return { hash: shown, isAsking: next !== null, leave, stay };
+}
 
 function titleOf(route: Route | null): string {
   if (!route) return common.productName;
@@ -74,7 +98,8 @@ const useKeptData = () =>
   }, []);
 
 export function App() {
-  const route = readRoute(useHash());
+  const { hash, isAsking, leave, stay } = useAddress();
+  const route = readRoute(hash);
   useAnnouncedRoute(route);
   useKeptData();
 
@@ -91,6 +116,15 @@ export function App() {
       privacyHref={PRIVACY_POLICY_HREF}
     >
       {route ? SCREENS[route.name](route) : <Start />}
+      <AlertDialog
+        open={isAsking}
+        title={text.leave.title}
+        confirmLabel={common.buttons.discardChanges}
+        onConfirm={leave}
+        onCancel={stay}
+      >
+        {text.leave.text}
+      </AlertDialog>
     </PageLayout>
   );
 }

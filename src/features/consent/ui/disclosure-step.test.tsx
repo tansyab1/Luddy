@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DISCLOSURE_VERSION } from "@/shared/config/disclosure";
+import { noteErased } from "@/shared/lib/erased-notice";
 import { DisclosureStep } from "./disclosure-step";
 
 const sendMessage = vi.fn<(message: { type: string }) => Promise<unknown>>();
@@ -161,5 +162,18 @@ describe("coming back", () => {
     await show();
 
     expect(button(AGREE)).toBeDefined();
+  });
+});
+
+describe("after everything was deleted (ST5)", () => {
+  const WORDS = "Everything was deleted. Luddy is back to its first-run state.";
+
+  it("says so above the five points, once", async () => {
+    noteErased();
+    const { unmount } = render(<DisclosureStep />);
+    expect((await screen.findByText(WORDS)).closest("[role=status]")).not.toBeNull();
+    unmount();
+    render(<DisclosureStep />);
+    expect(screen.queryByText(WORDS)).toBeNull();
   });
 });

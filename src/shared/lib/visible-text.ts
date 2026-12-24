@@ -1,27 +1,42 @@
 /**
  * Text from a page or the clipboard without the signs that nobody sees. A model reads them all the
- * same: words in tag characters, or a turned direction, would be sent although the user cannot see
- * them. Kept are the joiners of emoji and scripts, and the three flags that are written with tags.
+ * same: words in tag characters, or in a row of variants, would be sent although the user cannot see
+ * them.
+ *
+ * The rule: whatever Unicode tells a browser to draw nothing for goes, with the control characters. A
+ * sign that changes how the letter or emoji before it looks stays, but only there and only once, so a
+ * row of them cannot hide a text.
  */
-const TAG_FLAGS = ["gbeng", "gbsct", "gbwls"]
-  .map((name) =>
-    [...name].map((one) => `\\u{${(0xe0000 + one.charCodeAt(0)).toString(16)}}`).join(""),
-  )
-  .join("|");
+const CONTROL = "\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ufff9-\\ufffb";
+const INVISIBLE = `\\p{Default_Ignorable_Code_Point}${CONTROL}`;
+/** Each row with the one visible sign before it, if there is one. */
+const ROW = new RegExp(`([^${INVISIBLE}]?)([${INVISIBLE}]+)`, "gu");
 
-const INVISIBLE = [
-  // Control characters except tab and the ends of a line.
-  "[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f]",
-  // Without width, or for the direction of the text.
-  "[\\u00ad\\u034f\\u061c\\u180e\\u200b\\u200e\\u200f\\u202a-\\u202e\\u2060-\\u206f\\ufeff]",
-  // Blank letters, and notes about other text.
-  "[\\u115f\\u1160\\u3164\\uffa0\\ufff0-\\ufffb\\u{1d173}-\\u{1d17a}\\u{e0000}-\\u{e0fff}]",
-  // One of these after a letter or an emoji means something. A row of them can hide a text.
-  "(?<=[\\u200c\\u200d])[\\u200c\\u200d]",
-  "[\\ufe00-\\ufe0d]|(?<!\\p{Emoji})[\\ufe0e\\ufe0f]",
-].join("|");
+/** The three flags that are written with tags. */
+const FLAGS = ["gbeng", "gbsct", "gbwls"].map(
+  (name) =>
+    [...name].map((one) => String.fromCodePoint(0xe0000 + one.charCodeAt(0))).join("") +
+    "\u{e007f}",
+);
+const BLACK_FLAG = "\u{1f3f4}";
 
-const PATTERN = new RegExp(`(?<=\\u{1f3f4})((?:${TAG_FLAGS})\\u{e007f})|${INVISIBLE}`, "gu");
+const EMOJI = /^\p{Emoji}$/u;
+const MONGOLIAN = /^(?=\p{L})\p{Script=Mongolian}$/u;
+/** Joiners shape Arabic, Persian and Indic words, and make one emoji of several. */
+const JOINABLE = /^[\p{L}\p{M}\p{N}\p{Emoji}]$/u;
+
+/** What may stay of a row: a flag, or at most a form and then a joiner. */
+function keptOf(before: string, row: string): string {
+  const flag = before === BLACK_FLAG && FLAGS.find((one) => row.startsWith(one));
+  if (flag) return flag;
+  const isMongolian = MONGOLIAN.test(before);
+  const form = isMongolian
+    ? /[\u180b-\u180d\u180f]/.exec(row)
+    : EMOJI.test(before) && /[\ufe0e\ufe0f]/.exec(row);
+  const joiners = isMongolian ? /[\u180e\u200c\u200d]/ : /[\u200c\u200d]/;
+  const joiner = JOINABLE.test(before) && joiners.exec(row);
+  return `${form ? form[0] : ""}${joiner ? joiner[0] : ""}`;
+}
 
 export const visibleText = (text: string): string =>
-  text.replace(PATTERN, (_, flag: string | undefined) => flag ?? "");
+  text.replace(ROW, (_, before: string, row: string) => before + keptOf(before, row));

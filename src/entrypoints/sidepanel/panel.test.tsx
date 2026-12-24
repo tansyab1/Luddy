@@ -21,6 +21,7 @@ const allDone = {
   destination,
   page: "unknown",
   textBudget: { maxChars: 12_000, maxBytes: null },
+  sampleBytes: [],
   search: { source: "native", service: "openai", label: "OpenAI", needsNotice: false },
 };
 const noConsent = { ...allDone, consent: "missing" };

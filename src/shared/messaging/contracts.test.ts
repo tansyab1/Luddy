@@ -210,6 +210,7 @@ const ONE_SHOT: Record<
       page: "unknown",
       destination,
       textBudget,
+      sampleBytes: [2_002, 40],
       search: { source: "native", service: "openai", label: "OpenAI", needsNotice: true },
     },
   },
@@ -336,11 +337,19 @@ const ONE_SHOT: Record<
     requests: { app: {} },
     response: {
       secrets: [secretInfo],
-      hasSettings: true,
+      settings: {
+        ...{ mode: "side-panel", activeProvider: "openai", searchSource: "native" },
+        providers: [
+          { provider: "openai", model: "a-model", baseUrl: "https://api.example.invalid" },
+        ],
+      },
+      searchNoticeAcceptedFor: "openai",
+      damaged: ["usage"],
       voice: "ok",
       consent: { version: 1, agreedAt: "2026-12-23T10:00:00.000Z" },
       installedAt: "2026-12-23T10:00:00.000Z",
       activatedWithin24h: "yes",
+      isFlagDeleted: false,
       usage: [
         {
           date: "2026-12-23",

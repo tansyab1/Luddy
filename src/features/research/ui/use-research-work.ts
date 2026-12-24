@@ -270,6 +270,8 @@ export function useResearchWork(options: Options) {
     isPartial: fitResearchWithin(text.source, options.budget)?.isPartial ?? false,
     /** The last selection came from a page with private messages, and was not kept. */
     isSelectionDiscarded: draftWork.isSelectionDiscarded,
+    /** Text that came while the user was writing. */
+    newText: draftWork.text.newText,
     isRunning: jobs.isRunning,
     cancel: whole.cancel,
     /** The check of one claim. */

@@ -7,16 +7,28 @@ export const hasAccess = (origin: string): Promise<boolean> =>
   chrome.permissions.contains({ origins: [patternOf(origin)] });
 
 /** Chrome refuses to take back what the extension itself requires, as the build for tests does. */
-function isRequired(origin: string): boolean {
+function isRequired(address: string): boolean {
   const manifest = chrome.runtime.getManifest() as { host_permissions?: string[] };
-  const { protocol, hostname } = new URL(origin);
+  // A pattern can be read as an address too: its path is `*`.
+  const { protocol, hostname, origin } = new URL(address);
   const covering = [patternOf(origin), `${protocol}//${hostname}/*`, `${protocol}//*/*`];
   return (manifest.host_permissions ?? []).some((pattern) => covering.includes(pattern));
 }
 
+async function giveBack(pattern: string): Promise<void> {
+  const isRemoved = await chrome.permissions.remove({ origins: [pattern] });
+  if (!isRemoved) throw new AppFailure({ code: "E9", reason: "access_kept" });
+}
+
+/** Gives back every site access that the user has given, whatever it was for (architecture §6). */
+export async function removeAllAccess(): Promise<void> {
+  const { origins = [] } = await chrome.permissions.getAll();
+  for (const pattern of origins) {
+    if (!isRequired(pattern)) await giveBack(pattern);
+  }
+}
+
 /** Gives back what the user has allowed for one origin. Access that is not there is no error. */
 export async function removeAccess(origin: string): Promise<void> {
-  if (isRequired(origin) || !(await hasAccess(origin))) return;
-  const isRemoved = await chrome.permissions.remove({ origins: [patternOf(origin)] });
-  if (!isRemoved) throw new AppFailure({ code: "E9", reason: "access_kept" });
+  if (!isRequired(origin) && (await hasAccess(origin))) await giveBack(patternOf(origin));
 }

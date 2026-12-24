@@ -1,4 +1,5 @@
 import { providerAccess } from "@/features/providers/worker";
+import { createReadVoice } from "@/features/voice/application/voice-for-drafts";
 import type { Sender } from "@/shared/messaging/contracts";
 import type { FeatureWorker, WorkerServices } from "@/shared/messaging/gate";
 import type { FeatureJobs, JobContext } from "@/shared/messaging/jobs";
@@ -45,6 +46,7 @@ const thenTell =
 export const draftingJobs: FeatureJobs = (services) => {
   const { draft, adjust } = createDraftJobs({
     ...providerAccess(services),
+    readVoice: createReadVoice(services.vault),
     session: services.session,
   });
   return { draft: thenTell(services, draft), adjust: thenTell(services, adjust) };

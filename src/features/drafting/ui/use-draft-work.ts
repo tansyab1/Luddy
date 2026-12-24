@@ -27,7 +27,7 @@ type Options = Readonly<{
   destination: Destination;
   /** What the model can take. */
   budget: Budget;
-  /** The user's writing samples, once drafts use them. */
+  /** Texts of the size of the user's writing samples. This screen does not get the samples. */
   samples?: readonly string[];
   /** The page beside the panel shows private messages: nothing may be sent. */
   isOff: boolean;

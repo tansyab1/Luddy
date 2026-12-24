@@ -17,6 +17,7 @@ import {
   user,
   workspaceWith,
 } from "../../../../tests/setup/draft-tab";
+import type { PostContext } from "@/shared/messaging/contracts";
 
 const PARTIAL = /^Only part of the text will be used\./;
 const NOTE = /^Public posts and comments only\./;
@@ -166,6 +167,105 @@ describe("text that waits for the panel", () => {
     expect(field("Post text").value).toBe("");
     change({ incoming: selected("Public text.", "incoming-2") });
     expect(screen.queryByText(/The selected text was not used/)).toBeNull();
+  });
+});
+
+describe("text of the card in the page (M1)", () => {
+  const QUESTION = "The new text will replace yours.";
+  const ofCard = (change: Partial<PostContext> = {}, incomingId = "incoming-9") => ({
+    ...{ incomingId, tab: "draft" as const },
+    source: source({ origin: "page", text: "The post of the card.", ...change }),
+  });
+  const target = { role: null, text: "A selected comment." };
+
+  it("does not replace what the user has typed without a question", async () => {
+    const { change } = show();
+    await paste("Post text", "My words.");
+    change({ incoming: ofCard() });
+    expect(field("Post text").value).toBe("My words.");
+    const question = screen.getByRole("group", { name: QUESTION });
+    expect(
+      within(question)
+        .getAllByRole("button")
+        .map((one) => one.textContent),
+    ).toEqual(["Keep my text", "Use new text"]);
+    await press("Keep my text");
+    expect(field("Post text").value).toBe("My words.");
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    expect(document.activeElement).toBe(field("Post text"));
+    // The same text does not ask twice.
+    change({ workspace: null, incoming: ofCard() });
+    expect(screen.queryByText(QUESTION)).toBeNull();
+  });
+
+  it("comes when the user says so", async () => {
+    const { change } = show();
+    await paste("Post text", "My words.");
+    change({ incoming: ofCard({ text: "", target, origin: "selection" }) });
+    expect(field("Post text").value).toBe("My words.");
+    await press("Use new text");
+    expect(field(COMMENT_FIELD).value).toBe("A selected comment.");
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    expect(document.activeElement).toBe(field("Post text"));
+  });
+
+  it("asks also after a request that ran when it came", async () => {
+    const { change } = show();
+    await paste("Post text", "My words.");
+    await press("Draft comments");
+    change({ incoming: ofCard() });
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    await press("Cancel");
+    expect(screen.getByRole("group", { name: QUESTION })).toBeDefined();
+    expect(field("Post text").value).toBe("My words.");
+  });
+
+  it.each([
+    ["nothing was typed", null],
+    ["the typed text is stored with its drafts", "Typed before."],
+  ])("needs no question if %s", async (_, typed) => {
+    const { change } = show();
+    if (typed) await paste("Post text", typed);
+    const workspace = typed ? workspaceWith({}, { source: source({ text: typed }) }) : null;
+    change({ workspace, incoming: ofCard() });
+    expect(field("Post text").value).toBe("The post of the card.");
+    expect(screen.queryByText(QUESTION)).toBeNull();
+  });
+
+  it("empty text changes nothing, neither typed nor stored text", async () => {
+    const { change } = show();
+    await paste("Post text", "My words.");
+    change({ incoming: ofCard({ text: "" }) });
+    expect(field("Post text").value).toBe("My words.");
+    expect(screen.queryByText(QUESTION)).toBeNull();
+  });
+
+  it("empty text does not hide the work that is stored when the panel opens", () => {
+    show({ workspace: workspaceWith(), incoming: ofCard({ text: " " }) });
+    expect(screen.getByRole("heading", { name: "Drafts for “A stored post.”" })).toBeDefined();
+    expect(screen.queryByLabelText("Post text")).toBeNull();
+  });
+
+  it("a right-click still brings its text at once: that question is open for the owner", async () => {
+    const { change } = show();
+    await paste("Post text", "My words.");
+    change({ incoming: selected("Selected text.") });
+    expect(field("Post text").value).toBe("Selected text.");
+  });
+});
+
+describe("work that another place has stored", () => {
+  it("fills a form that nobody has touched", () => {
+    const { change } = show();
+    change({ workspace: workspaceWith({}, { draftSet: null }) });
+    expect(field("Post text").value).toBe("A stored post.");
+  });
+
+  it("does not replace what the user has typed (L2)", async () => {
+    const { change } = show();
+    await paste("Post text", "My words.");
+    change({ workspace: workspaceWith() });
+    expect(field("Post text").value).toBe("My words.");
   });
 });
 

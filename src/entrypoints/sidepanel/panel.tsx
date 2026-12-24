@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DraftTab } from "@/features/drafting/ui/draft-tab";
 import { useDraftWork } from "@/features/drafting/ui/use-draft-work";
 import { openApp } from "@/features/panel/ui/open-app";
@@ -17,7 +17,7 @@ import { useResearchJobs, useResearchWork } from "@/features/research/ui/use-res
 import { WORKSPACES_MAX_COUNT } from "@/shared/config/limits";
 import { common } from "@/shared/i18n/en/common";
 import { panel } from "@/shared/i18n/en/panel";
-import { textBudget } from "@/shared/lib/text-budget";
+import { standInFor, textBudget } from "@/shared/lib/text-budget";
 import type { Destination, PublicState, ResponseData } from "@/shared/messaging/contracts";
 import type { AppError } from "@/shared/messaging/errors";
 import { useWorkerData } from "@/shared/messaging/use-state";
@@ -45,7 +45,7 @@ function useAnnouncement(view: View): string {
 
 type WorkProps = Readonly<{
   tabId: number;
-  state: Pick<PublicState, "page" | "mode" | "textBudget" | "search"> &
+  state: Pick<PublicState, "page" | "mode" | "textBudget" | "sampleBytes" | "search"> &
     Readonly<{ destination: Destination }>;
   /** The user looks at this browser tab now. */
   isActive: boolean;
@@ -56,6 +56,12 @@ type WorkProps = Readonly<{
 type LoadedWorkProps = WorkProps &
   Readonly<{ data: ResponseData<"workspace.get">; onStored: () => void }>;
 const CLOUD_BUDGET = textBudget(null);
+
+/** In place of the writing samples, for the notice about what is left out. The same until it changes. */
+function useSampleRoom(sampleBytes: readonly number[]): readonly string[] {
+  const key = JSON.stringify(sampleBytes);
+  return useMemo(() => (JSON.parse(key) as number[]).map(standInFor), [key]);
+}
 
 /** Text that comes for a tab is shown in the view that it was sent to. */
 function useIncomingView({ data: { incoming }, isActive, onName }: LoadedWorkProps) {
@@ -79,7 +85,8 @@ function LoadedWork(props: LoadedWorkProps) {
     budget: state.textBudget ?? CLOUD_BUDGET,
     isOff: page === "messaging",
   };
-  const draftWork = useDraftWork({ ...both, incoming, isTextInUse: jobs.isRunning });
+  const samples = useSampleRoom(state.sampleBytes);
+  const draftWork = useDraftWork({ ...both, samples, incoming, isTextInUse: jobs.isRunning });
   const researchWork = useResearchWork({ ...both, jobs, draftWork, search });
   if (!isActive) return null;
   const items = [

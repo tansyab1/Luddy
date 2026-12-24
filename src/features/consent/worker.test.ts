@@ -5,8 +5,10 @@ import { DISCLOSURE_VERSION } from "@/shared/config/disclosure";
 import type { Call, Handlers, WorkerServices } from "@/shared/messaging/gate";
 import { createWorkerEvents } from "@/shared/messaging/worker-events";
 import { StorageError } from "@/shared/storage/database";
+import { guardedArea } from "@/shared/storage/session-area";
 import { createSessionStore } from "@/shared/storage/session-store";
 import { createStateRepository } from "@/shared/storage/state-repository";
+import { stopWrites } from "@/shared/storage/write-stop";
 import { createVault } from "@/shared/storage/vault";
 import { consentWorker } from "./worker";
 
@@ -37,11 +39,11 @@ beforeEach(() => {
     tabs: { create: createTab },
   });
   const onWrite = () => Promise.resolve();
-  const { area } = createFakeSessionArea();
+  const sessionArea = guardedArea(createFakeSessionArea().area);
   services = {
     state: createStateRepository({ onWrite }),
-    vault: createVault({ session: area, onWrite }),
-    session: createSessionStore(area),
+    vault: createVault({ session: sessionArea, onWrite }),
+    ...{ session: createSessionStore(sessionArea), sessionArea },
     events: createWorkerEvents(onFailure),
     logger: { log: () => Promise.resolve() },
   };
@@ -113,5 +115,28 @@ describe("installing", () => {
     await agree(DISCLOSURE_VERSION);
 
     expect(await installedAt()).toBe("missing");
+  });
+});
+
+describe("withdrawing (AC-016d)", () => {
+  const withdraw = () =>
+    handlers["consent.withdraw"]?.({ from: "app", message: { v: 1, type: "consent.withdraw" } });
+
+  it("removes the consent and the accepted search notice, and keeps the other settings", async () => {
+    await agree(DISCLOSURE_VERSION);
+    await services.state.updateSettings({ mode: "side-panel", searchNoticeAcceptedFor: "openai" });
+    expect(await withdraw()).toEqual({});
+    expect(await services.state.readConsent()).toEqual({ status: "missing" });
+    expect(await services.state.readSettings()).toMatchObject({
+      value: { mode: "side-panel", searchNoticeAcceptedFor: null },
+    });
+  });
+
+  it("after everything was deleted, only agreeing makes Luddy store again (NR-118)", async () => {
+    stopWrites();
+    await expect(services.state.updateSettings({ mode: "side-panel" })).rejects.toThrow();
+    await agree(DISCLOSURE_VERSION);
+    expect(await services.state.consentStatus()).toBe("given");
+    await services.state.updateSettings({ mode: "side-panel" });
   });
 });

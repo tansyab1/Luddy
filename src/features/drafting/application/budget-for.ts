@@ -1,3 +1,4 @@
+import type { VoiceProfile } from "@/shared/messaging/contracts";
 import type { ProviderType } from "@/shared/messaging/errors";
 import { LOCAL_CONTEXT_TOKENS } from "@/shared/config/limits";
 import { timeLimit } from "@/shared/config/time-limits";
@@ -13,7 +14,12 @@ export type ReadContextSize = (
  * For the notice before sending. If Ollama does not answer, Luddy assumes its own limit. The job asks
  * again, and refuses if it would have to leave out more than the notice said.
  */
-export async function budgetFor(place: Place, contextSizeOf: ReadContextSize) {
+export async function budgetFor(
+  place: Place,
+  contextSizeOf: ReadContextSize,
+  voice: VoiceProfile | null,
+) {
   const signal = AbortSignal.timeout(timeLimit("LOCAL_CHECK_TIMEOUT_MS"));
-  return draftBudget(await contextSizeOf({ ...place, signal }).catch(() => LOCAL_CONTEXT_TOKENS));
+  const tokens = await contextSizeOf({ ...place, signal }).catch(() => LOCAL_CONTEXT_TOKENS);
+  return draftBudget(tokens, voice);
 }

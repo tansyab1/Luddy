@@ -2,6 +2,8 @@
  * Luddy's one database. It belongs to the extension's origin, so a page process cannot open it
  * (ADR-0003). Only worker code may import this folder.
  */
+import { areWritesStopped } from "./write-stop";
+
 export const DATABASE_NAME = "luddy";
 
 /** Every store with every kind of record in it. Deleting everything relies on this list. */
@@ -94,6 +96,8 @@ export async function inStores<T>(
   let database: IDBDatabase | undefined;
   try {
     database = await openDatabase();
+    // After opening, because a deletion may have begun in the meantime.
+    if (mode === "readwrite" && areWritesStopped()) throw new StorageError("WritesStopped");
     // Strict: a withdrawn consent must not come back after a power cut.
     const transaction = database.transaction(names, mode, { durability: "strict" });
     const undo = (error: unknown) => {
@@ -118,3 +122,15 @@ export const inStore = <T>(
   mode: "readonly" | "readwrite",
   work: (store: Store) => Promise<T>,
 ): Promise<T> => inStores([name], mode, (storeOf) => work(storeOf(name)));
+
+/**
+ * Deletes the whole database. Chrome waits until the transactions that run have ended. Stop the
+ * writes first. A later look at it makes an empty one.
+ */
+export async function eraseDatabase(): Promise<void> {
+  try {
+    await settled(indexedDB.deleteDatabase(DATABASE_NAME));
+  } catch (error) {
+    throw withoutData(error);
+  }
+}

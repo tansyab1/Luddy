@@ -7,10 +7,11 @@ import {
   type ModelProvider,
   readAnswer,
 } from "@/features/providers/domain/provider";
-import type { Draft, PostContext, Workspace } from "@/shared/messaging/contracts";
+import type { ReadVoice } from "@/features/voice/application/voice-for-drafts";
+import type { Draft, PostContext, VoiceProfile, Workspace } from "@/shared/messaging/contracts";
 import { AppFailure, type ProviderType } from "@/shared/messaging/errors";
 import type { JobContext, JobHandlers } from "@/shared/messaging/jobs";
-import { isSameText } from "@/shared/messaging/same-text";
+import { isSameText, textOfResearch } from "@/shared/messaging/same-text";
 import type { SessionStore } from "@/shared/storage/session-store";
 import { adjustedAnswer, draftsAnswer } from "../domain/answers";
 import { draftBudget } from "../domain/draft-budget";
@@ -26,14 +27,12 @@ type Options = Readonly<{
     place: Pick<CallContext, "model" | "baseUrl" | "signal"> &
       Readonly<{ providerType: ProviderType }>,
   ) => Promise<number | null>;
+  readVoice: ReadVoice;
   session: Pick<
     SessionStore,
     "readWorkspace" | "saveWorkspace" | "updateWorkspace" | "readIncoming" | "dropIncoming"
   >;
 }>;
-
-/** The voice task fills it in. */
-const NO_VOICE = null;
 
 const notAvailable = () => new AppFailure({ code: "E9", reason: "not_available" });
 
@@ -47,37 +46,47 @@ type Asked = Readonly<{
   draft?: string;
 }>;
 
+type Texts = Readonly<{ source: PostContext; voice: VoiceProfile | null }>;
+
 /**
  * Cuts the text to what the model can take. The screen has done the same before and has said so. If
  * it has not, nothing is sent, because Luddy never leaves out text without saying it (R-031).
  */
-function fitted({ source, isPartKnown = false, draft }: Asked, contextTokens: number | null) {
-  const budget = draftBudget(contextTokens);
-  const fit = fitSource({ source, budget, ...(draft !== undefined && { draft }) });
+function fitted(
+  { source, isPartKnown = false, draft }: Asked,
+  contextTokens: number | null,
+  voice: VoiceProfile | null,
+): Texts {
+  const budget = draftBudget(contextTokens, voice);
+  const samples = voice?.samples ?? [];
+  const fit = fitSource({ source, budget, samples, ...(draft !== undefined && { draft }) });
   if (fit.status === "too-long" || (fit.isPartial && !isPartKnown)) {
     throw new AppFailure({ code: "E14", reason: "text_too_long" });
   }
-  return fit.source;
+  const kept = samples.slice(0, samples.length - fit.samplesLeftOut);
+  return { source: fit.source, voice: voice && { ...voice, samples: kept } };
 }
 
 type Question<T> = Readonly<{
   asked: Asked;
   /** The request, made of the text that fits. */
-  request: (source: PostContext) => GenerateRequest;
+  request: (texts: Texts) => GenerateRequest;
   answer: z.ZodType<T>;
 }>;
 
 /** The only place that sends. The runner has checked `to` right before. */
 const createAsk =
-  ({ providers, withKeyOf, contextTokensOf }: Options) =>
+  ({ providers, withKeyOf, contextTokensOf, readVoice }: Options) =>
   <T>({ send }: JobContext, { asked, request, answer }: Question<T>): Promise<T> =>
     send(async (signal, to) => {
       const { providerType, model, baseUrl } = to;
       const provider = providerType && providers.get(providerType);
       if (!provider) throw notAvailable();
-      const source = fitted(asked, await contextTokensOf({ providerType, model, baseUrl, signal }));
+      const place = { providerType, model, baseUrl, signal };
+      const [tokens, voice] = await Promise.all([contextTokensOf(place), readVoice()]);
+      const texts = fitted(asked, tokens, voice);
       const context = contextFor(to, signal, withKeyOf(providerType));
-      const { text } = await provider.generate(request(source), context);
+      const { text } = await provider.generate(request(texts), context);
       return readAnswer(providerType, text, answer);
     });
 
@@ -95,6 +104,14 @@ function withDraft(workspace: Workspace, changed: Draft): Workspace | null {
     draft.draftId === changed.draftId ? { ...draft, editedText: changed.text } : draft,
   );
   return { ...workspace, draftSet: { ...draftSet, drafts } };
+}
+
+/** The user has paid for it, so it stays, and with it the text that it is about. */
+function keptResearch(earlier: Workspace | null, source: PostContext) {
+  if (!earlier?.research) return { research: null };
+  const { research } = earlier;
+  const about = textOfResearch(earlier);
+  return isSameText(about, source) ? { research } : { research, researchSource: about };
 }
 
 type Tools = Pick<Options, "session"> & Readonly<{ ask: ReturnType<typeof createAsk> }>;
@@ -123,7 +140,7 @@ const createDraft =
     context.report({ type: "progress", step: "drafting" });
     const texts = await ask(context, {
       asked: { source, isPartKnown },
-      request: (part) => draftRequest({ task, source: part, voice: NO_VOICE }),
+      request: (texts) => draftRequest({ task, ...texts }),
       answer: draftsAnswer,
     });
     const drafts = texts.map((one) => ({ draftId: crypto.randomUUID(), ...one }));
@@ -140,8 +157,7 @@ const createDraft =
             isUsed: false,
             drafts: drafts.map((one) => ({ ...one, editedText: null })),
           },
-          // Research about another post would stand below the wrong text.
-          research: earlier && isSameText(earlier.source, source) ? earlier.research : null,
+          ...keptResearch(earlier, source),
         };
       });
       if (incoming) await session.dropIncoming(tabId, incoming.incomingId);
@@ -160,7 +176,7 @@ const createAdjust =
     context.report({ type: "progress", step: "adjusting" });
     const newText = await ask(context, {
       asked: { source, isPartKnown, draft: text },
-      request: (part) => adjustRequest({ source: part, voice: NO_VOICE, text, change }),
+      request: (texts) => adjustRequest({ ...texts, text, change }),
       answer: adjustedAnswer(text),
     });
     const changed: Draft = { draftId, angle: found.angle, text: newText };

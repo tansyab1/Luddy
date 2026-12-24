@@ -40,6 +40,8 @@ async function showLuddy(context: BrowserContext): Promise<void> {
   await page.waitForLoadState();
   await setUp(page, { mode: "side-panel", provider: "openai" });
   await page.goto(page.url().replace("#/consent", "#/finish"));
+  // The step before the end offers a voice. This setup has none.
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
   const feed = first && first !== page ? first : await context.newPage();
   await feed.goto(`${LINKEDIN_ORIGIN}/feed/`);
   await feed.bringToFront();

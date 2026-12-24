@@ -6,6 +6,7 @@ import type {
   ResearchResult,
   Workspace,
 } from "@/shared/messaging/contracts";
+import { textOfResearch } from "@/shared/messaging/same-text";
 import type { JobFindings, JobState } from "@/shared/messaging/use-job";
 
 export type ShownResult = Readonly<{ source: PostContext; research: ResearchResult }>;
@@ -16,7 +17,7 @@ export const researchedText = ({ text, target }: PostContext): string =>
   text || (target?.text ?? "");
 
 const storedResult = (workspace: Workspace | null): ShownResult | null =>
-  workspace?.research ? { source: workspace.source, research: workspace.research } : null;
+  workspace?.research ? { source: textOfResearch(workspace), research: workspace.research } : null;
 
 export const newResult = (job: JobState, source: PostContext | null): ShownResult | null =>
   source && job.status === "done" && job.result.kind === "research"

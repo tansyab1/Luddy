@@ -220,7 +220,7 @@ describe("a running job", () => {
     );
   });
 
-  it("is looked at again when Chrome's access changes (M3 of the review)", async () => {
+  it("is looked at again when access to LinkedIn is taken back in Chrome (M3 of the review)", async () => {
     await startJob();
     vi.spyOn(services().state, "consentStatus").mockResolvedValue("missing");
     listeners.accessRemoved.mock.lastCall?.[0]();

@@ -34,7 +34,11 @@ const NOTHING_CHOSEN: Settings = {
   searchSource: "none",
   searchNoticeAcceptedFor: null,
 };
-const NOTHING_RECORDED: Activation = { installedAt: null, activatedWithin24h: "unset" };
+const NOTHING_RECORDED: Activation = {
+  installedAt: null,
+  activatedWithin24h: "unset",
+  isFlagDeleted: false,
+};
 
 const SETTINGS = recordKey("settings");
 const CONSENT = recordKey("consent");
@@ -45,6 +49,11 @@ const usageKey = ({ date, event, providerType, outcome }: Omit<UsageRecord, "cou
 type Options = Readonly<{
   /** Runs after every write, when the new data can be read. It sends `state.changed`. */
   onWrite: () => Promise<void>;
+  /**
+   * The same for counts and the flag, which are written after every request. No job and no page of
+   * LinkedIn depends on them, so they need not hear of it. Without it, `onWrite` runs.
+   */
+  onCount?: () => Promise<void>;
 }>;
 
 const unreadable = { status: "unreadable" } as const;
@@ -87,6 +96,17 @@ async function readUsage(): Promise<ReadResult<UsageRecord[]>> {
 }
 
 type Write = (work: (store: Store) => Promise<void>) => Promise<void>;
+/** For work that may find nothing to do: false means that it has written nothing. */
+type WriteIf = (work: (store: Store) => Promise<boolean>) => Promise<void>;
+
+const statusOf = (consent: ReadResult<Consent>) => {
+  if (consent.status !== "ok") return "missing";
+  return consent.value.version === DISCLOSURE_VERSION ? "given" : "outdated";
+};
+
+/** In the same transaction as the write, so nothing is kept after consent was taken back. */
+const hasAgreed = async (store: Store) =>
+  statusOf(parseRecord(consentRecord, await store.get(CONSENT))) === "given";
 
 type SettingsChange = (now: Settings) => Settings;
 
@@ -160,59 +180,102 @@ const providerPart = (write: Write) => ({
 const consentPart = (write: Write) => ({
   readConsent: () => read(CONSENT, consentRecord),
   /** What the gate asks. A damaged record, or none, means that the user has not agreed. */
-  consentStatus: async (): Promise<"given" | "missing" | "outdated"> => {
-    const consent = await read(CONSENT, consentRecord);
-    if (consent.status !== "ok") return "missing";
-    return consent.value.version === DISCLOSURE_VERSION ? "given" : "outdated";
-  },
+  consentStatus: async (): Promise<"given" | "missing" | "outdated"> =>
+    statusOf(await read(CONSENT, consentRecord)),
   saveConsent: (consent: Consent) =>
     write((store) => store.put(toRecord(consentRecord, consent), CONSENT)),
-  deleteConsent: () => write((store) => store.delete(CONSENT)),
+  /** Also the accepted search notice, so the next search explains itself again (architecture §6). */
+  deleteConsent: () =>
+    write(async (store) => {
+      const settings = parseRecord(settingsRecord, await store.get(SETTINGS));
+      if (settings.status === "ok" && settings.value.searchNoticeAcceptedFor !== null) {
+        const rest = { ...settings.value, searchNoticeAcceptedFor: null };
+        await store.put(toRecord(settingsRecord, rest), SETTINGS);
+      }
+      await store.delete(CONSENT);
+    }),
 });
 
-const activationPart = (write: Write, onWrite: Options["onWrite"]) => ({
+const activationChange = (change: Partial<Activation>) => async (store: Store) => {
+  const activation = await current(store, ACTIVATION, activationRecord, NOTHING_RECORDED);
+  await store.put(toRecord(activationRecord, { ...activation, ...change }), ACTIVATION);
+};
+
+/** Whoever deletes a part of a damaged record gets rid of all of it: nothing else can be done with it. */
+const activationDeletion = (change: Partial<Activation>) => async (store: Store) => {
+  const stored = parseRecord(activationRecord, await store.get(ACTIVATION));
+  const rest = stored.status === "ok" ? stored.value : { ...NOTHING_RECORDED, isFlagDeleted: true };
+  await store.put(toRecord(activationRecord, { ...rest, ...change }), ACTIVATION);
+};
+
+const activationPart = (write: Write, countIf: WriteIf) => ({
   readActivation: () => read(ACTIVATION, activationRecord),
   /** Does nothing if there is a record, so a deleted install time is not written again. */
-  recordInstall: async (at: string): Promise<void> => {
-    const isNew = await inStore("state", "readwrite", async (store) => {
+  recordInstall: (at: string): Promise<void> =>
+    countIf(async (store) => {
       if ((await store.get(ACTIVATION)) !== undefined) return false;
       const activation = { ...NOTHING_RECORDED, installedAt: at };
       await store.put(toRecord(activationRecord, activation), ACTIVATION);
       return true;
-    });
-    if (isNew) await onWrite();
-  },
-  updateActivation: (change: Partial<Activation>) =>
-    write(async (store) => {
-      const activation = await current(store, ACTIVATION, activationRecord, NOTHING_RECORDED);
-      await store.put(toRecord(activationRecord, { ...activation, ...change }), ACTIVATION);
     }),
+  /** `decide` says what the flag becomes, or null to leave it. Without a record nothing is written. */
+  settleActivation: (decide: (now: Activation) => "yes" | "no" | null): Promise<void> =>
+    countIf(async (store) => {
+      const isPossible = (await hasAgreed(store)) && (await store.get(ACTIVATION)) !== undefined;
+      if (!isPossible) return false;
+      const now = await current(store, ACTIVATION, activationRecord, NOTHING_RECORDED);
+      const activatedWithin24h = decide(now);
+      if (activatedWithin24h === null) return false;
+      await store.put(toRecord(activationRecord, { ...now, activatedWithin24h }), ACTIVATION);
+      return true;
+    }),
+  updateActivation: (change: Partial<Activation>) => write(activationChange(change)),
+  deleteInstallTime: () => write(activationDeletion({ installedAt: null })),
+  /** It is never worked out again (architecture §6). */
+  deleteActivationFlag: () =>
+    write(activationDeletion({ activatedWithin24h: "unset", isFlagDeleted: true })),
 });
 
-const usagePart = (write: Write) => ({
+type NewUsage = Omit<UsageRecord, "count">;
+
+const addOne = async (store: Store, event: NewUsage) => {
+  const key = usageKey(event);
+  const stored = await current(store, key, usageRecord, { ...event, count: 0 });
+  await store.delete(expiredUsage(event.date));
+  await store.put(toRecord(usageRecord, { ...stored, count: stored.count + 1 }), key);
+};
+
+const usagePart = (write: Write, countIf: WriteIf) => ({
   readUsage: () => orUnreadable(readUsage()),
   /** Adds one to the count of this day, event, provider and outcome. */
-  addUsage: (event: Omit<UsageRecord, "count">) =>
-    write(async (store) => {
-      const key = usageKey(event);
-      const stored = await current(store, key, usageRecord, { ...event, count: 0 });
-      await store.delete(expiredUsage(event.date));
-      await store.put(toRecord(usageRecord, { ...stored, count: stored.count + 1 }), key);
+  addUsage: (event: NewUsage) =>
+    countIf(async (store) => {
+      await addOne(store, event);
+      return true;
+    }),
+  addUsageIfAgreed: (event: NewUsage) =>
+    countIf(async (store) => {
+      if (!(await hasAgreed(store))) return false;
+      await addOne(store, event);
+      return true;
     }),
   deleteUsage: () => write((store) => store.delete(allOfKind("usage"))),
 });
 
-export function createStateRepository({ onWrite }: Options) {
+export function createStateRepository({ onWrite, onCount = onWrite }: Options) {
   const write: Write = async (work) => {
     await inStore("state", "readwrite", work);
     await onWrite();
+  };
+  const countIf: WriteIf = async (work) => {
+    if (await inStore("state", "readwrite", work)) await onCount();
   };
   return {
     ...settingsPart(write),
     ...providerPart(write),
     ...consentPart(write),
-    ...activationPart(write, onWrite),
-    ...usagePart(write),
+    ...activationPart(write, countIf),
+    ...usagePart(write, countIf),
   };
 }
 

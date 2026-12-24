@@ -36,6 +36,7 @@ const message =
       ) => boolean,
     ) => void
   >();
+const installed = vi.fn<(listener: (details: { reason: string }) => void) => void>();
 const signal = vi.fn(() => Promise.resolve());
 const network = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 const state = createStateRepository({ onWrite: () => Promise.resolve() });
@@ -122,13 +123,20 @@ beforeEach(async () => {
       sendMessage: signal,
       onConnect: { addListener: connect },
       onMessage: { addListener: message },
-      onInstalled: { addListener: vi.fn() },
+      onInstalled: { addListener: installed },
     },
     permissions: { contains: () => Promise.resolve(true), ...accessEvents },
     scripting: noScripts,
     storage: { session: area },
-    tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
-    contextMenus: { onClicked: { addListener: vi.fn() } },
+    tabs: {
+      ...{ query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
+      create: () => Promise.resolve({}),
+    },
+    contextMenus: {
+      onClicked: { addListener: vi.fn() },
+      create: vi.fn(),
+      removeAll: (done: () => void) => done(),
+    },
     sidePanel: { open: vi.fn(), setPanelBehavior: () => Promise.resolve() },
   });
   await connectProvider();
@@ -170,11 +178,14 @@ describe("drafting in the worker", () => {
   it("tells an open panel of drafts that were made in the page (R-033)", async () => {
     await agree();
     await state.updateSettings({ mode: "in-page" });
+    // Each set counts as a request and as a set shown, and the page with the counts hears of both.
+    const COUNTS = 2;
     await draft();
-    expect(signal).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(signal).toHaveBeenCalledTimes(COUNTS));
 
     expect(await draft(page)).toMatchObject({ type: "result" });
-    expect(signal).toHaveBeenCalledExactlyOnceWith({ v: 1, type: "state.changed" });
+    await vi.waitFor(() => expect(signal).toHaveBeenCalledTimes(COUNTS + 1 + COUNTS));
+    expect(signal).toHaveBeenLastCalledWith({ v: 1, type: "state.changed" });
   });
 
   it("without consent nothing is sent", async () => {
@@ -183,6 +194,43 @@ describe("drafting in the worker", () => {
       error: { code: "policy", reason: "consent_missing" },
     });
     expect(network).not.toHaveBeenCalled();
+  });
+});
+
+describe("what is counted (AC-025e)", () => {
+  const install = (reason: string) => installed.mock.lastCall?.[0]({ reason });
+  const counted = async () => {
+    const usage = await state.readUsage();
+    if (usage.status !== "ok") throw new Error(`the counts are ${usage.status}`);
+    return Object.fromEntries(usage.value.map(({ event, count }) => [event, count]));
+  };
+
+  it("one set within 24 hours, one use of it as inserted, and an update changes nothing", async () => {
+    install("install");
+    await vi.waitFor(async () => expect(await counted()).toEqual({ installed: 1 }), WAIT);
+    await agree();
+    await state.updateSettings({ mode: "in-page" });
+    const event = await draft();
+    const setId = event.type === "result" && event.result.kind === "draft" && event.result.setId;
+    await ask({ type: "draft.used", setId, how: "insert" }, page);
+    await ask({ type: "draft.used", tabId: TAB, setId, how: "copy" });
+
+    const expected = {
+      ...{ installed: 1, suggestions_shown: 1, request_completed: 1, draft_inserted: 1 },
+    };
+    await vi.waitFor(async () => expect(await counted()).toEqual(expected), WAIT);
+    await vi.waitFor(
+      async () =>
+        expect(await state.readActivation()).toMatchObject({
+          value: { activatedWithin24h: "yes", installedAt: expect.any(String) as string },
+        }),
+      WAIT,
+    );
+    const before = await state.readActivation();
+    install("update");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await state.readActivation()).toEqual(before);
+    expect(await counted()).toEqual(expected);
   });
 });
 

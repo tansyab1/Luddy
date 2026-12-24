@@ -40,7 +40,12 @@ export const providerRecord = z.object({
 });
 
 export const consentRecord = z.object(consent.unwrap().shape);
-export const activationRecord = z.object({ installedAt, activatedWithin24h });
+export const activationRecord = z.object({
+  installedAt,
+  activatedWithin24h,
+  /** A flag that the user has deleted stays unset, also while the install time is still there. */
+  isFlagDeleted: z.boolean().default(false),
+});
 export const usageRecord = z.object(usage.element.shape);
 
 export type Settings = z.infer<typeof settingsRecord>;
