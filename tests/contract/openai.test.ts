@@ -43,6 +43,8 @@ describe("openai: events of the stream", () => {
       baseUrl: "https://elsewhere.invalid",
       signal,
       withKey: (_origin, work) => work(KEY),
+      modelFact: "unknown",
+      jsonMode: null,
     };
     return adapter.generate(REQUEST, context);
   };

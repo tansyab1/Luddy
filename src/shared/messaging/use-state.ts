@@ -7,7 +7,13 @@ import type { AppError } from "./errors";
 type WorkerData<Type extends MessageType> =
   | Readonly<{ status: "loading" }>
   | Readonly<{ status: "ready"; data: ResponseData<Type> }>
-  | Readonly<{ status: "error"; error: AppError }>;
+  /** `last`: the last good answer, so that a screen can keep the user's work. Null: there was none. */
+  | Readonly<{ status: "error"; error: AppError; last: ResponseData<Type> | null }>;
+
+const lastOf = <Type extends MessageType>(state: WorkerData<Type>): ResponseData<Type> | null => {
+  if (state.status === "ready") return state.data;
+  return state.status === "error" ? state.last : null;
+};
 
 /**
  * Asks now, and again after every change that the worker reports. The last answer stays until the
@@ -26,10 +32,10 @@ export function useWorkerData<Type extends MessageType>(
     const use = (answer: Answer<Type>) => {
       // A slow answer must not replace a newer one.
       if (request !== lastRequest.current) return;
-      setState(
+      setState((before) =>
         answer.ok
           ? { status: "ready", data: answer.data }
-          : { status: "error", error: answer.error },
+          : { status: "error", error: answer.error, last: lastOf(before) },
       );
     };
     void ask(type, JSON.parse(key) as typeof fields).then(use);

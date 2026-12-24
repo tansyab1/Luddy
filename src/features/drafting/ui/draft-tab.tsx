@@ -80,6 +80,7 @@ const Drafts = ({ work, planRef }: { work: DraftWork; planRef: FocusPlan }) => {
         key={setId}
         surface="panel"
         drafts={drafts}
+        unsaved={work.unsaved}
         onEdit={work.edit}
         onCopied={work.reportCopy}
       />

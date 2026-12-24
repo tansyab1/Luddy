@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AdmittedJob } from "@/shared/messaging/gate";
+import type { ReadModelFact } from "../infrastructure/ollama-model-facts";
 import { jobDestination, storedDestination } from "./stored-destination";
 
 // As if every adapter were written, but for one.
@@ -7,24 +8,39 @@ vi.mock("../infrastructure/registry", () => ({ PROVIDERS_IN_BUILD: ["openai", "o
 
 const readSettings = vi.fn();
 const readProvider = vi.fn();
+const readTrial = vi.fn();
 const describeSecret = vi.fn();
-const state = { readSettings, readProvider };
-const services = { state, vault: { describeSecret } };
+const describeTrial = vi.fn();
+const state = { readSettings, readProvider, readTrial };
+const readModelFact = vi.fn<ReadModelFact>();
+const services = {
+  state,
+  readModelFact,
+  vault: { describeSecret, trial: { describeSecret: describeTrial } },
+};
 const savedKey = { id: "provider:openai", status: "ok", keyMode: "stored", last4: "wxyz" };
 const settings = { mode: "side-panel", activeProvider: "openai", searchSource: "none" };
-const config = { type: "openai", model: "model-a", baseUrl: "https://api.openai.com" };
+const config = {
+  type: "openai",
+  model: "model-a",
+  baseUrl: "https://api.openai.com",
+  jsonMode: "object",
+};
 const jobOf = (request: object) => ({ from: "app", request }) as unknown as AdmittedJob;
 const draft = jobOf({ kind: "draft" });
 
 beforeEach(() => {
   readSettings.mockReset().mockResolvedValue({ status: "ok", value: settings });
   readProvider.mockReset().mockResolvedValue({ status: "ok", value: config });
+  readTrial.mockReset().mockResolvedValue({ status: "missing" });
   describeSecret.mockReset().mockResolvedValue(savedKey);
+  describeTrial.mockReset().mockResolvedValue(null);
+  readModelFact.mockReset().mockResolvedValue("unknown");
 });
 
 describe("storedDestination", () => {
   it("describes the active provider", async () => {
-    const line = await storedDestination(state);
+    const line = await storedDestination({ state, readModelFact });
 
     expect(line).toMatchObject({ key: "DL3", isReady: true, model: "model-a" });
     expect(readProvider).toHaveBeenCalledExactlyOnceWith("openai");
@@ -37,45 +53,58 @@ describe("storedDestination", () => {
   ])("nothing can be sent if %s", async (_name, stored) => {
     readSettings.mockResolvedValue(stored);
 
-    expect(await storedDestination(state)).toMatchObject({ isReady: false });
+    expect(await storedDestination({ state, readModelFact })).toMatchObject({ isReady: false });
     expect(readProvider).not.toHaveBeenCalled();
   });
 
   it.each(["missing", "unreadable"])("nor if the provider's settings are %s", async (status) => {
     readProvider.mockResolvedValue({ status });
 
-    expect(await storedDestination(state)).toMatchObject({ isReady: false });
+    expect(await storedDestination({ state, readModelFact })).toMatchObject({ isReady: false });
   });
 
   it.each([
-    ["a cloud tag", "model-a:120b-cloud", "DL9"],
-    ["no cloud tag, which proves nothing", "model-a:8b", "DL12"],
-  ])("a model of Ollama with %s", async (_name, model, key) => {
-    const value = { type: "ollama", model, baseUrl: "http://localhost:11434" };
+    ["is local", "local", "DL4", "device"],
+    ["is a cloud model", "cloud", "DL9", "cloud"],
+    ["is not known", "unknown", "DL12", "cloud"],
+  ] as const)("a model of Ollama that %s", async (_name, fact, key, icon) => {
+    const value = { type: "ollama", model: "model-a:8b", baseUrl: "http://localhost:11434" };
     readProvider.mockResolvedValue({ status: "ok", value });
-    const line = await storedDestination(state, "ollama");
+    readModelFact.mockResolvedValue(fact);
+    const line = await storedDestination({ state, readModelFact }, "ollama");
 
-    expect(line).toMatchObject({ key, isReady: true });
-    expect(line.draft.icons).not.toContain("device");
+    expect(line).toMatchObject({ key, isReady: true, draft: { icons: [icon] } });
+    expect(readModelFact).toHaveBeenCalledExactlyOnceWith({
+      model: "model-a:8b",
+      baseUrl: "http://localhost:11434",
+    });
+  });
+
+  it("asks nobody about the models of other providers", async () => {
+    await storedDestination({ state, readModelFact });
+
+    expect(readModelFact).not.toHaveBeenCalled();
   });
 
   it("describes another provider than the active one if asked", async () => {
     readSettings.mockResolvedValue({ status: "missing" });
 
-    expect(await storedDestination(state, "openai")).toMatchObject({ isReady: true });
+    expect(await storedDestination({ state, readModelFact }, "openai")).toMatchObject({
+      isReady: true,
+    });
   });
 
   it("nor with a provider that has no adapter in this build", async () => {
     const value = { ...settings, activeProvider: "anthropic" };
     readSettings.mockResolvedValue({ status: "ok", value });
 
-    expect(await storedDestination(state)).toMatchObject({ isReady: false });
+    expect(await storedDestination({ state, readModelFact })).toMatchObject({ isReady: false });
   });
 });
 
 describe("jobDestination", () => {
   it("gives the runner what the screens show", async () => {
-    const line = await storedDestination(state);
+    const line = await storedDestination({ state, readModelFact });
 
     expect(await jobDestination(services)(draft)).toEqual({
       destinationId: line.isReady && line.destinationId,
@@ -84,6 +113,8 @@ describe("jobDestination", () => {
       baseUrl: "https://api.openai.com",
       isLoopback: false,
       hasKey: true,
+      modelFact: "unknown",
+      jsonMode: "object",
     });
     expect(describeSecret).toHaveBeenCalledExactlyOnceWith("provider:openai");
   });
@@ -98,11 +129,60 @@ describe("jobDestination", () => {
     expect(await jobDestination(services)(draft)).toMatchObject({ hasKey: false });
   });
 
+  it("asks Ollama again each time, so a model that moved is another destination", async () => {
+    const value = { ...config, type: "ollama", baseUrl: "http://localhost:11434" };
+    readProvider.mockResolvedValue({ status: "ok", value });
+    readSettings.mockResolvedValue({
+      status: "ok",
+      value: { ...settings, activeProvider: "ollama" },
+    });
+    readModelFact.mockResolvedValueOnce("local").mockResolvedValueOnce("cloud");
+    const before = await jobDestination(services)(draft);
+    const after = await jobDestination(services)(draft);
+
+    expect(before).toMatchObject({ modelFact: "local", isLoopback: true });
+    expect(after).toMatchObject({ modelFact: "cloud" });
+    expect(after?.destinationId).not.toBe(before?.destinationId);
+  });
+
   it("a connection test goes to the provider that is tested, active or not", async () => {
     readSettings.mockResolvedValue({ status: "missing" });
     const test = jobOf({ kind: "test", target: "openai" });
 
     expect(await jobDestination(services)(test)).toMatchObject({ providerType: "openai" });
+  });
+
+  describe("while a changed provider is only being tried", () => {
+    const test = jobOf({ kind: "test", target: "openai" });
+    beforeEach(() => {
+      readTrial.mockResolvedValue({ status: "ok", value: { ...config, model: "model-b" } });
+      describeTrial.mockResolvedValue(savedKey);
+      describeSecret.mockResolvedValue(null);
+    });
+
+    it("a test uses what is tried, with its key", async () => {
+      expect(await jobDestination(services)(test)).toMatchObject({
+        model: "model-b",
+        hasKey: true,
+      });
+    });
+
+    it("a draft does not", async () => {
+      expect(await jobDestination(services)(draft)).toMatchObject({
+        model: "model-a",
+        hasKey: false,
+      });
+    });
+
+    it.each([null, { ...savedKey, status: "gone" }, { ...savedKey, status: "damaged" }])(
+      "a test uses the saved key if there is no new one that can be used",
+      async (info) => {
+        describeTrial.mockResolvedValue(info);
+        describeSecret.mockResolvedValue(savedKey);
+
+        expect(await jobDestination(services)(test)).toMatchObject({ hasKey: true });
+      },
+    );
   });
 
   it("is null for a search service, which no build can test yet, and if nothing is set up", async () => {

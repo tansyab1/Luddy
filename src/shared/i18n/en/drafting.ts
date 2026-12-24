@@ -25,6 +25,7 @@ export const drafting = {
     panel: "Copied. Paste it into LinkedIn's comment box.",
   },
   copyFailed: "Copying did not work. The text is selected: press Ctrl+C or Command+C.",
+  notSaved: "This change was not saved. Copy the text to keep it.",
   /** Stands in a draft for an address that the user did not choose (AC-005d). */
   linkGap: "[add your own link]",
   buttons: { draftComments: "Draft comments" },

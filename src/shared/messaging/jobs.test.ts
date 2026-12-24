@@ -22,6 +22,8 @@ const cloud: JobDestination = {
   baseUrl: "https://api.openai.com",
   isLoopback: false,
   hasKey: true,
+  modelFact: "unknown",
+  jsonMode: "schema",
 };
 
 const test = {

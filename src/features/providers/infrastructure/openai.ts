@@ -5,16 +5,15 @@
 import { z } from "zod";
 import type { GuardedResponse } from "@/shared/net/guarded-fetch";
 import { NetworkFailure } from "@/shared/net/network-failure";
-import { readSse } from "@/shared/net/streams";
 import { type Problem, providerFailure, wordProblem } from "../domain/errors";
-import {
-  answerFormat,
-  type CallContext,
-  type GenerateRequest,
-  type GenerateResult,
-  type ModelProvider,
-  readAnswer,
+import type {
+  CallContext,
+  GenerateRequest,
+  GenerateResult,
+  ModelProvider,
 } from "../domain/provider";
+import { testWith } from "./connection-request";
+import { readEvents } from "./events";
 import { createProviderCall, type ProviderFactory } from "./provider-call";
 
 const PROVIDER = "openai";
@@ -49,19 +48,9 @@ const anyEvent = z.object({ type: z.string() });
 
 const fail = (problem: Problem) => providerFailure(PROVIDER, problem);
 
-function parseEvent(data: string): unknown {
-  try {
-    return JSON.parse(data);
-  } catch {
-    // The error quotes the text.
-    throw new NetworkFailure("malformed");
-  }
-}
-
 /** Reads up to the event that ends the answer. Parts of the text on the way are not used. */
 async function readLastEvent(response: GuardedResponse): Promise<LastEvent> {
-  for await (const { data } of readSse(response.chunks(), () => false)) {
-    const event = parseEvent(data);
+  for await (const event of readEvents(response)) {
     if (LAST_TYPES.has(anyEvent.parse(event).type)) return lastEvent.parse(event);
   }
   throw new NetworkFailure("incomplete");
@@ -87,13 +76,6 @@ function textOf(event: LastEvent): string {
   if (text === "") throw fail({ code: "E9", reason: "empty_answer" });
   return text;
 }
-
-const testAnswer = z.strictObject({ ok: z.boolean() });
-const TEST_REQUEST: GenerateRequest = {
-  instructions: "This is a connection test. Answer with ok set to true.",
-  input: "Test",
-  answer: answerFormat("connection_test", testAnswer),
-};
 
 export const openai: ProviderFactory = (deps): ModelProvider => {
   const call = createProviderCall(PROVIDER, deps);
@@ -129,10 +111,6 @@ export const openai: ProviderFactory = (deps): ModelProvider => {
   return {
     capabilities: { nativeSearch: true, jsonMode: "schema" },
     generate,
-    test: async (context) => {
-      const { text } = await generate(TEST_REQUEST, context);
-      readAnswer(PROVIDER, text, testAnswer);
-      return {};
-    },
+    test: testWith(PROVIDER, generate),
   };
 };

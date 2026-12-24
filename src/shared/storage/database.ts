@@ -6,8 +6,9 @@ export const DATABASE_NAME = "luddy";
 
 /** Every store with every kind of record in it. Deleting everything relies on this list. */
 export const STORES = {
-  state: ["settings", "provider", "consent", "activation", "usage"],
-  vault: ["vault-key", "secret", "voice"],
+  // "-trial": what a connection test tries. It replaces the record without "-trial" if it works.
+  state: ["settings", "provider", "provider-trial", "consent", "activation", "usage"],
+  vault: ["vault-key", "secret", "secret-trial", "voice"],
 } as const;
 
 export type StoreName = keyof typeof STORES;
@@ -77,27 +78,27 @@ const withoutData = (error: unknown) =>
   error instanceof DOMException ? new StorageError(error.name) : error;
 
 /**
- * Runs `work` in one transaction: all of its changes are written, or none. `work` may wait only for
+ * Runs `work` in one transaction, also over both stores: all of its changes are written, or none. `work` may wait only for
  * the store, because Chrome ends a transaction that waits for anything else. A connection lives as
  * long as its transaction, so nothing here can be out of date or stand in the way of a deletion.
  */
-export async function inStore<T>(
-  name: StoreName,
+export async function inStores<T>(
+  names: readonly StoreName[],
   mode: "readonly" | "readwrite",
-  work: (store: Store) => Promise<T>,
+  work: (storeOf: (name: StoreName) => Store) => Promise<T>,
 ): Promise<T> {
   let database: IDBDatabase | undefined;
   try {
     database = await openDatabase();
     // Strict: a withdrawn consent must not come back after a power cut.
-    const transaction = database.transaction(name, mode, { durability: "strict" });
+    const transaction = database.transaction(names, mode, { durability: "strict" });
     const undo = (error: unknown) => {
       // Chrome has already ended a transaction whose own request failed.
       if (!transaction.error) transaction.abort();
       throw error;
     };
     const [result] = await Promise.all([
-      work(promised(transaction.objectStore(name))).catch(undo),
+      work((name) => promised(transaction.objectStore(name))).catch(undo),
       finished(transaction),
     ]);
     return result;
@@ -107,3 +108,9 @@ export async function inStore<T>(
     database?.close();
   }
 }
+
+export const inStore = <T>(
+  name: StoreName,
+  mode: "readonly" | "readwrite",
+  work: (store: Store) => Promise<T>,
+): Promise<T> => inStores([name], mode, (storeOf) => work(storeOf(name)));

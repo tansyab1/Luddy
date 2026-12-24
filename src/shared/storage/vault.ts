@@ -17,7 +17,7 @@ import {
 import { AppFailure } from "@/shared/messaging/errors";
 import { NetworkFailure } from "@/shared/net/network-failure";
 import { parseAddress } from "@/shared/lib/address";
-import { inStore, recordKey, StorageError } from "./database";
+import { inStore, inStores, recordKey, StorageError, type Store } from "./database";
 import { parseRecord, type ReadResult, SCHEMA_VERSION } from "./records";
 import { inSession, type SessionArea } from "./session-area";
 
@@ -32,6 +32,8 @@ const VOICE = recordKey("voice");
 
 type Bytes = Uint8Array<ArrayBuffer>;
 type KeyMode = SecretInfo["keyMode"];
+/** A key that a connection test tries is kept apart from the saved one until it has worked. */
+type Slot = "secret" | "secret-trial";
 type Secret = Readonly<{ value: string; origin: string; keyMode: KeyMode }>;
 
 export type VaultFailure = "missing" | "gone" | "damaged" | "wrong_origin" | "work_failed";
@@ -169,12 +171,13 @@ async function openStored(
 }
 
 async function openFromSession(
+  slot: Slot,
   id: SecretId,
   origin: string,
   session: SessionArea,
 ): Promise<Opened> {
   const keyMode = "session";
-  const key = recordKey("secret", id);
+  const key = recordKey(slot, id);
   const { [key]: stored } = await inSession(session.get(key));
   if (stored === undefined) {
     return { info: { id, status: "gone", keyMode, last4: "" }, origin, value: null };
@@ -185,15 +188,15 @@ async function openFromSession(
   return { info, origin, value: data.value };
 }
 
-async function open(id: SecretId, session: SessionArea): Promise<Opened | null> {
-  const record = parseRecord(secretRecord, await readRaw(recordKey("secret", id)));
+async function open(slot: Slot, id: SecretId, session: SessionArea): Promise<Opened | null> {
+  const record = parseRecord(secretRecord, await readRaw(recordKey(slot, id)));
   if (record.status === "missing") return null;
   if (record.status === "unreadable") {
     return { info: isDamaged(id, "stored"), origin: null, value: null };
   }
   return record.value.keyMode === "stored"
     ? openStored(id, record.value)
-    : openFromSession(id, record.value.origin, session);
+    : openFromSession(slot, id, record.value.origin, session);
 }
 
 /** Luddy's own errors. They hold code words only, unless somebody adds something to one. */
@@ -244,9 +247,12 @@ type Options = Readonly<{
 }>;
 type Parts = Options & Readonly<{ queue: Queue }>;
 
-async function save(id: SecretId, secret: Secret, session: SessionArea): Promise<void> {
-  const { value, origin, keyMode } = secret;
-  const key = recordKey("secret", id);
+async function save(
+  key: string,
+  id: SecretId,
+  { value, origin, keyMode }: Secret,
+  session: SessionArea,
+): Promise<void> {
   if (keyMode === "session") {
     // First the note, which also removes a stored key from disk.
     await write(key, { id, origin, keyMode });
@@ -259,11 +265,11 @@ async function save(id: SecretId, secret: Secret, session: SessionArea): Promise
   return inSession(session.remove(key));
 }
 
-const secretsPart = ({ session, onWrite, queue }: Parts) => ({
+const slotPart = ({ session, onWrite, queue }: Parts, slot: Slot) => ({
   /** Replaces the key of this provider or service. `origin` is the only place it may ever go to. */
   putSecret: async (id: SecretId, secret: Secret): Promise<void> => {
     if (!isOrigin(secret.origin)) throw new VaultError("wrong_origin");
-    await queue(() => save(id, secret, session));
+    await queue(() => save(recordKey(slot, id), id, secret, session));
     await onWrite();
   },
 
@@ -277,7 +283,7 @@ const secretsPart = ({ session, onWrite, queue }: Parts) => ({
     origin: string,
     work: (secret: string) => Promise<T>,
   ): Promise<T> => {
-    const opened = await open(id, session);
+    const opened = await open(slot, id, session);
     if (!opened) throw new VaultError("missing");
     if (opened.origin !== null && opened.origin !== origin) throw new VaultError("wrong_origin");
     const { info, value } = opened;
@@ -291,14 +297,49 @@ const secretsPart = ({ session, onWrite, queue }: Parts) => ({
 
   /** What a screen may show. Null: there is no key. It decrypts, so a damaged key is found here. */
   describeSecret: async (id: SecretId): Promise<SecretInfo | null> =>
-    (await open(id, session))?.info ?? null,
+    (await open(slot, id, session))?.info ?? null,
+});
+
+const secretsPart = (parts: Parts) => ({
+  ...slotPart(parts, "secret"),
+  /** Keys that are being tried. Nothing but a connection test may use one. */
+  trial: slotPart(parts, "secret-trial"),
+
+  /**
+   * After a test that worked: the key that was tried replaces the saved one, if there is one that can
+   * be used. `changeState` runs in the same transaction, so a key never meets the wrong provider.
+   */
+  keepTrial: async (id: SecretId, changeState: (state: Store) => Promise<void>): Promise<void> => {
+    const { session, queue, onWrite } = parts;
+    const [saved, tried] = [recordKey("secret", id), recordKey("secret-trial", id)];
+    await queue(async () => {
+      const opened = await open("secret-trial", id, session);
+      const isUsable = opened !== null && opened.value !== null;
+      const isForSession = isUsable && opened.info.keyMode === "session";
+      if (isForSession) {
+        const { origin, value } = opened;
+        await inSession(session.set({ [saved]: { origin, value } }));
+      }
+      await inStores(["vault", "state"], "readwrite", async (storeOf) => {
+        // The record can move as it is: what is authenticated with a key does not name the slot.
+        if (isUsable) await storeOf("vault").put(await storeOf("vault").get(tried), saved);
+        await storeOf("vault").delete(tried);
+        await changeState(storeOf("state"));
+      });
+      await inSession(session.remove(isUsable && !isForSession ? [saved, tried] : tried));
+    });
+    await onWrite();
+  },
 
   deleteSecret: async (id: SecretId): Promise<void> => {
-    const key = recordKey("secret", id);
+    const { session, queue, onWrite } = parts;
+    const keys = [recordKey("secret", id), recordKey("secret-trial", id)];
     await queue(async () => {
       // The live key first. If a step fails, the record still shows the key, and the user can retry.
-      await inSession(session.remove(key));
-      await erase(key);
+      await inSession(session.remove(keys));
+      await inStore("vault", "readwrite", async (store) => {
+        for (const key of keys) await store.delete(key);
+      });
     });
     await onWrite();
   },

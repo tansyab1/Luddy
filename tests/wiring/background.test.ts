@@ -10,6 +10,8 @@ import { createFakePort } from "../setup/fake-port";
 import { useEmptyDatabase } from "../setup/indexed-db";
 import { createFakeSessionArea } from "../setup/session-area";
 
+const readModelFact = () => Promise.resolve("unknown" as const);
+
 const worker = vi.hoisted(() => ({
   services: null as WorkerServices | null,
   /** Gets the signal of the request that waits. */
@@ -67,7 +69,7 @@ async function startJob() {
     origin: ORIGIN,
     keyMode: "stored",
   });
-  const line = await storedDestination(state, "openai");
+  const line = await storedDestination({ state, readModelFact }, "openai");
   const { worker: port, screen } = createFakePort(sender);
   const received: JobEvent[] = [];
   screen.onMessage.addListener((event: JobEvent) => void received.push(event));

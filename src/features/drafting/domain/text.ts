@@ -1,5 +1,6 @@
 /** Cleaning of model text (SR-11), and the gaps that the user must fill in (RS-19). */
 import { drafting } from "@/shared/i18n/en/drafting";
+import { findAddresses } from "./web-addresses";
 
 const LINE_BREAK = /\r\n?|\u2028|\u2029/g;
 /**
@@ -19,26 +20,8 @@ export const withoutHidden = (text: string): string =>
     .replace(NEEDED_OR_HIDDEN, (_hidden, needed: string | undefined) => needed ?? "");
 
 // Web addresses
-/**
- * Bare names count only with one of these endings in small or in capital letters, or with a path.
- * "Node.js" is no address, and neither is a full stop without a space after it: "sold it.In 2020".
- */
-const ENDINGS =
-  "com|org|net|edu|gov|info|biz|io|ai|app|dev|co|me|xyz|site|online|shop|link|blog|eu|uk|us|ca|de|fr|es|it|nl|be|ch|at|se|no|dk|fi|pl|ru|ua|cn|jp|kr|in|br|au|tr|vn|id|th";
-const NOT_IN_ADDRESS = "\\s<>\"'“”‘’«»\\[\\]()（）。，、；！？」』】";
-const WITH_SCHEME = `[a-zA-Z][a-zA-Z\\d+.-]{1,20}://[^${NOT_IN_ADDRESS}]+`;
-const WITH_WWW = `[wW]{3}\\.[^${NOT_IN_ADDRESS}]+`;
-const LABEL = "[a-zA-Z\\d](?:[a-zA-Z\\d-]{0,62})";
-const PATH = "[/?#][\\x21-\\x7e]*";
-const BARE = `(?<![a-zA-Z\\d.@-])(?:[\\w.+-]{1,64}@)?(?:${LABEL}\\.){1,8}(?:(?:${ENDINGS}|${ENDINGS.toUpperCase()})(?![a-zA-Z\\d-])(?::\\d+)?(?:${PATH})?|[a-zA-Z]{2,24}(?::\\d+)?${PATH})`;
-const ADDRESS = new RegExp(`${WITH_SCHEME}|${WITH_WWW}|${BARE}`, "g");
-/** Ends the sentence and not the address. */
-const LAST_MARKS = /[.,;:!?)\]]+$/;
-
-const withoutLastMarks = (address: string) => address.replace(LAST_MARKS, "");
-
 export const addressesIn = (text: string): readonly string[] =>
-  (text.match(ADDRESS) ?? []).map(withoutLastMarks);
+  findAddresses(text).map(({ start, end }) => text.slice(start, end));
 
 const MARKDOWN_LINK = /\[([^[\]\n]{1,200})\]\(([^()\s]{1,2000})\)/g;
 
@@ -48,16 +31,18 @@ const MARKDOWN_LINK = /\[([^[\]\n]{1,200})\]\(([^()\s]{1,2000})\)/g;
  */
 export function cleanDraft(text: string, ownAddresses: readonly string[] = []): string {
   const gap = drafting.linkGap;
-  return withoutHidden(text)
+  const plain = withoutHidden(text)
     .replaceAll("［", "[")
     .replaceAll("］", "]")
-    .replace(MARKDOWN_LINK, "$1 $2")
-    .replace(ADDRESS, (found) => {
-      const address = withoutLastMarks(found);
-      return ownAddresses.includes(address) ? found : gap + found.slice(address.length);
-    })
-    .replaceAll(`[${gap}]`, gap)
-    .trim();
+    .replace(MARKDOWN_LINK, "$1 $2");
+  let shown = "";
+  let place = 0;
+  for (const { start, end } of findAddresses(plain)) {
+    const address = plain.slice(start, end);
+    shown += plain.slice(place, start) + (ownAddresses.includes(address) ? address : gap);
+    place = end;
+  }
+  return (shown + plain.slice(place)).replaceAll(`[${gap}]`, gap).trim();
 }
 
 // Gaps

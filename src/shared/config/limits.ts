@@ -49,3 +49,9 @@ export const PAGE_JOBS_PER_MINUTE_MAX_COUNT = 10;
 export const WORKSPACES_MAX_COUNT = 20;
 export const DIAGNOSTICS_MAX_COUNT = 50;
 export const USAGE_RETENTION_DAYS = 90;
+
+/**
+ * For each question to a server on this computer about itself: is it Ollama (RS-01), and where does
+ * a model run (FR-20).
+ */
+export const LOCAL_CHECK_TIMEOUT_MS = 2_000;

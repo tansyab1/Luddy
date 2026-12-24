@@ -19,16 +19,21 @@ const confirmed: JobDestination = {
   baseUrl: "https://api.openai.com",
   isLoopback: false,
   hasKey: true,
+  modelFact: "unknown",
+  jsonMode: "schema",
 };
+let changes: Partial<ModelProvider> = {};
 const { signal } = new AbortController();
 const report = vi.fn();
 const send = vi.fn();
 const store = vi.fn();
 const context = { signal, report, send, store } as unknown as JobContext;
 
+const refused = (reason: string) => new AppFailure({ code: "E9", reason });
+
 const run = (target: "openai" | "anthropic" | "tavily" = "openai") =>
   createConnectionTest({
-    providers: new Map([["openai", adapter]]),
+    providers: new Map([["openai", { ...adapter, ...changes }]]),
     withKeyOf: lend,
     recordTest,
   })(
@@ -42,6 +47,7 @@ const run = (target: "openai" | "anthropic" | "tavily" = "openai") =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  changes = {};
   test.mockResolvedValue({});
   lend.mockReturnValue("the key lender");
   send.mockImplementation((request: (signal: AbortSignal, to: JobDestination) => unknown) =>
@@ -59,10 +65,19 @@ describe("the connection test", () => {
       baseUrl: "https://api.openai.com",
       signal,
       withKey: "the key lender",
+      modelFact: "unknown",
+      jsonMode: "schema",
     });
     expect(lend).toHaveBeenCalledExactlyOnceWith("openai");
     expect(report).toHaveBeenCalledExactlyOnceWith({ type: "progress", step: "testing" });
     expect(recordTest).toHaveBeenCalledExactlyOnceWith("openai", "schema");
+  });
+
+  it("passes on the models that the test found", async () => {
+    const models = [{ name: "model-a", runs: "local" }];
+    test.mockResolvedValue({ models });
+
+    expect(await run()).toEqual({ kind: "test", target: "openai", models });
   });
 
   it("sends and stores only through the runner", async () => {
@@ -71,6 +86,48 @@ describe("the connection test", () => {
     await expect(run()).rejects.toBeInstanceOf(AppFailure);
     expect(test).not.toHaveBeenCalled();
     expect(store).not.toHaveBeenCalled();
+  });
+
+  describe("with several ways to ask for JSON", () => {
+    const modes = () => test.mock.calls.map(([{ jsonMode }]) => jsonMode);
+    beforeEach(() => {
+      changes = { jsonModesToTry: ["schema", "object", "prompt"] };
+    });
+
+    it.each(["unexpected_status", "not_json", "wrong_shape", "empty_answer"])(
+      "goes on after %s, and records the first way that works",
+      async (reason) => {
+        test.mockRejectedValueOnce(refused(reason));
+
+        await run();
+        expect(modes()).toEqual(["schema", "object"]);
+        // Consent and destination are checked again before each request.
+        expect(send).toHaveBeenCalledTimes(2);
+        expect(recordTest).toHaveBeenCalledExactlyOnceWith("openai", "object");
+      },
+    );
+
+    it("fails after the last one", async () => {
+      test.mockRejectedValue(refused("not_json"));
+
+      await expect(run()).rejects.toMatchObject({ error: { reason: "not_json" } });
+      expect(modes()).toEqual(["schema", "object", "prompt"]);
+      expect(recordTest).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      new AppFailure({ code: "E1", reason: "invalid_key" }),
+      new AppFailure({ code: "E6", reason: "server_error" }),
+      new AppFailure({ code: "policy", reason: "consent_missing" }),
+      refused("is_ollama"),
+      refused("cut_off"),
+      new Error("made up"),
+    ])("does not go on after %s", async (error) => {
+      test.mockRejectedValue(error);
+
+      await expect(run()).rejects.toBe(error);
+      expect(modes()).toEqual(["schema"]);
+    });
   });
 
   it("that fails is not recorded", async () => {

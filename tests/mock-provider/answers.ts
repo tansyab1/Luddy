@@ -10,16 +10,46 @@ export const DRAFTS = {
     "Releasing twice as often is not always better. A larger team may ship fewer, bigger changes and still help its users just as much. [your own example]",
 };
 
-const ANSWERS: Readonly<Record<string, unknown>> = {
+const ANSWERS: Readonly<Record<string, object>> = {
   connection_test: { ok: true },
   drafts: DRAFTS,
   draft: { text: "Fewer handovers explain it: whoever hears the problem also fixes it." },
 };
 
-/** The name of the answer format, which tells Luddy's requests to OpenAI apart. */
+type Schema = Readonly<{ required?: readonly string[] }>;
+/** The places where the providers are told the shape of an answer. */
+type Body = Readonly<{
+  text?: { format?: { schema?: Schema } };
+  output_config?: { format?: { schema?: Schema } };
+  response_format?: { schema?: Schema; json_schema?: { schema?: Schema } };
+  format?: Schema;
+  messages?: readonly { content?: string }[];
+}>;
+
+/** A model without a field for it finds the shape in the last line of its instructions. */
+function shapeInText({ messages }: Body): Schema | undefined {
+  try {
+    return JSON.parse(messages?.[0]?.content?.split("\n").at(-1) ?? "") as Schema;
+  } catch {
+    return undefined;
+  }
+}
+
+const shapeOf = (body: Body): Schema | undefined =>
+  body.text?.format?.schema ??
+  body.output_config?.format?.schema ??
+  body.response_format?.schema ??
+  body.response_format?.json_schema?.schema ??
+  body.format ??
+  shapeInText(body);
+
+/** Which of Luddy's requests this is. Not every provider gets its name, but each gets its shape. */
 export function requestName({ body }: Readonly<{ body: unknown }>): string {
-  const { text } = body as { text?: { format?: { name?: string } } };
-  return text?.format?.name ?? "unknown";
+  const fields = shapeOf(body ?? {})?.required ?? [];
+  const found = Object.entries(ANSWERS).find(
+    ([, answer]) => Object.keys(answer).sort().join() === [...fields].sort().join(),
+  );
+  return found?.[0] ?? "unknown";
 }
 
 /** For the `content` of a scenario: the right answer to the connection test, to drafts and so on. */

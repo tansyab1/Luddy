@@ -100,6 +100,7 @@ const settingsPart = (write: Write) => ({
     write(async (store) => {
       await store.delete(SETTINGS);
       await store.delete(allOfKind("provider"));
+      await store.delete(allOfKind("provider-trial"));
     }),
   readProvider: (type: ProviderType) => read(recordKey("provider", type), providerRecord),
   saveProvider: (config: ProviderConfig) =>
@@ -107,7 +108,23 @@ const settingsPart = (write: Write) => ({
       store.put(toRecord(providerRecord, config), recordKey("provider", config.type)),
     ),
   deleteProvider: (type: ProviderType) =>
-    write((store) => store.delete(recordKey("provider", type))),
+    write(async (store) => {
+      await store.delete(recordKey("provider", type));
+      await store.delete(recordKey("provider-trial", type));
+    }),
+  /** For `keepTrial` of the vault, which changes the key in the same transaction. */
+  replaceProvider:
+    (config: ProviderConfig) =>
+    async (store: Store): Promise<void> => {
+      await store.put(toRecord(providerRecord, config), recordKey("provider", config.type));
+      await store.delete(recordKey("provider-trial", config.type));
+    },
+  /** What a connection test tries. No draft is ever made with it. */
+  readTrial: (type: ProviderType) => read(recordKey("provider-trial", type), providerRecord),
+  saveTrial: (config: ProviderConfig) =>
+    write((store) =>
+      store.put(toRecord(providerRecord, config), recordKey("provider-trial", config.type)),
+    ),
 });
 
 const consentPart = (write: Write) => ({

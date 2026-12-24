@@ -10,7 +10,7 @@ export type ProviderForm = Readonly<{
   keyPage: string;
 }>;
 
-/** Null: this version has no adapter for it, so it cannot be chosen. */
+/** Null: this version has no adapter or no form for it, so it cannot be chosen. */
 export const PROVIDER_FORMS: Readonly<Record<ProviderType, ProviderForm | null>> = {
   openai: {
     baseUrl: FIXED_ORIGINS.openai,

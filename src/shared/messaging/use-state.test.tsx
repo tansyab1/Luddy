@@ -58,11 +58,26 @@ describe("useWorkerData", () => {
   it("gives the error, and asks again when told to", async () => {
     sendMessage.mockResolvedValue({ v: 1, ok: false, error });
     const { result } = renderState();
-    await waitFor(() => expect(result.current).toMatchObject({ status: "error", error }));
+    await waitFor(() =>
+      expect(result.current).toMatchObject({ status: "error", error, last: null }),
+    );
     sendMessage.mockResolvedValue(answer("given"));
     act(() => result.current.askAgain());
 
     await waitFor(() => expect(result.current.status).toBe("ready"));
+  });
+
+  it("keeps the last good answer beside an error, as long as the errors last", async () => {
+    const { result } = renderState();
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    sendMessage.mockResolvedValue({ v: 1, ok: false, error });
+    say(changed);
+    const last = { consent: "missing" };
+    await waitFor(() => expect(result.current).toMatchObject({ status: "error", last }));
+    say(changed);
+    await act(() => Promise.resolve());
+
+    expect(result.current).toMatchObject({ status: "error", error, last });
   });
 
   it("an answer that is overtaken by a later one is not used", async () => {

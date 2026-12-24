@@ -89,6 +89,16 @@ describe("round trip", () => {
     expect(await repository.readProvider("compatible")).toEqual({ status: "missing" });
   });
 
+  it("a provider that is being tried, apart from the saved one", async () => {
+    await repository.saveProvider(provider);
+    await repository.saveTrial({ ...provider, model: "b-model" });
+
+    expect(await repository.readProvider("compatible")).toEqual({ status: "ok", value: provider });
+    expect(await repository.readTrial("compatible")).toMatchObject({ value: { model: "b-model" } });
+    await repository.deleteProvider("compatible");
+    expect(await stateKeys()).toEqual([]);
+  });
+
   it("consent", async () => {
     await repository.saveConsent(consent);
 
@@ -101,6 +111,7 @@ describe("round trip", () => {
     await repository.saveConsent(consent);
     await repository.updateSettings(settings);
     await repository.saveProvider(provider);
+    await repository.saveTrial(provider);
 
     await repository.deleteSettings();
 
@@ -301,6 +312,7 @@ describe("the change signal", () => {
       () => repository.updateSettings(settings),
       () => repository.deleteSettings(),
       () => repository.saveProvider(provider),
+      () => repository.saveTrial(provider),
       () => repository.deleteProvider("compatible"),
       () => repository.saveConsent(consent),
       () => repository.deleteConsent(),
@@ -334,6 +346,7 @@ describe("the database", () => {
   it("holds only kinds of records that are in the list", async () => {
     await repository.updateSettings(settings);
     await repository.saveProvider(provider);
+    await repository.saveTrial(provider);
     await repository.saveConsent(consent);
     await repository.recordInstall(AT);
     await repository.addUsage(usage);

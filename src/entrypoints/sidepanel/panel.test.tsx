@@ -200,6 +200,84 @@ describe("loading and errors", () => {
   });
 });
 
+describe("a later error", () => {
+  const closed = vi.fn();
+  const typeAndStart = async () => {
+    const { worker, screen: port } = createFakePort();
+    closed.mockClear();
+    worker.onDisconnect.addListener(closed);
+    vi.stubGlobal("chrome", { ...chrome, runtime: { ...chrome.runtime, connect: () => port } });
+    await show();
+    await userEvent.type(await screen.findByLabelText("Post text"), "Typed text");
+    await press("Draft comments");
+    expect(screen.getByText(/^Writing three drafts/)).toBeDefined();
+  };
+
+  it.each([
+    [
+      "the work of the tab",
+      () => {
+        workspaces = { 1: failed("workspace_unreadable") };
+        return change(state);
+      },
+      "Luddy could not read the work of this tab.",
+    ],
+    [
+      "the settings",
+      () => change(failed("settings_unreadable")),
+      "Luddy could not read its settings.",
+    ],
+  ])("about %s stands above the work, which goes on", async (_name, breakIt, title) => {
+    await typeAndStart();
+    await breakIt();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain(title);
+    const work = screen.getByRole("tablist");
+    expect(alert.compareDocumentPosition(work)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByText(/^Writing three drafts/)).toBeDefined();
+    expect(closed).not.toHaveBeenCalled();
+    workspaces = {};
+    state = ok(allDone);
+    await press("Try again");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByText(/^Writing three drafts/)).toBeDefined();
+  });
+
+  it.each(["worker_unavailable", "settings_and_consent_unreadable"])(
+    "that leaves open whether the user still agrees hides the work but does not lose it (%s)",
+    async (reason) => {
+      await show();
+      await userEvent.type(await screen.findByLabelText("Post text"), "Typed text");
+      await change(failed(reason));
+
+      expect(screen.getByRole("alert")).toBeDefined();
+      expect(screen.queryByRole("tab")).toBeNull();
+      expect(screen.queryByDisplayValue("Typed text")).toBeNull();
+      await change(ok(allDone));
+      expect(await screen.findByDisplayValue("Typed text")).toBeDefined();
+    },
+  );
+
+  it("after consent was withdrawn brings no work back", async () => {
+    await show();
+    await change(ok(noConsent));
+    await change(failed("settings_unreadable"));
+
+    expect(screen.getByRole("alert")).toBeDefined();
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("consent that is withdrawn while an error is shown takes the work away", async () => {
+    await show();
+    await change(failed("settings_unreadable"));
+    await change(ok(noConsent));
+
+    expect(h2()).toBe("Luddy is off.");
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+});
+
 describe("the tabs", () => {
   it("are Draft and Research, inside main, with the draft first", async () => {
     await show();

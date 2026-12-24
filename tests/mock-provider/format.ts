@@ -26,6 +26,11 @@ export type MockFormat = Readonly<{
   name: string;
   /** Paths tell the formats apart, because custom endpoints have no fixed host. */
   matches: (request: MockRequest) => boolean;
+  /**
+   * What the server says about itself, for example its models. Scenarios do not change it, and it
+   * does not use one up. Null: the request is a question to the model.
+   */
+  facts?: (request: MockRequest) => MockReply | null;
   answer: (request: MockRequest, answer: MockAnswer) => MockReply;
   /** The errors that this provider has, by the code that Luddy must show. */
   errors: Partial<Record<ErrorCode, Readonly<{ status: number; body: unknown }>>>;

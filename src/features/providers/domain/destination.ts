@@ -6,12 +6,13 @@ import { destination as text } from "@/shared/i18n/en/destination";
 import { providers } from "@/shared/i18n/en/providers";
 import type { Destination, PublicState } from "@/shared/messaging/contracts";
 import type { ProviderType, SearchServiceId } from "@/shared/messaging/errors";
+import type { JobDestination } from "@/shared/messaging/jobs";
 import { allowedAddress, isLoopback } from "@/shared/net/address-rules";
 
 type SearchSource = PublicState["search"]["source"];
 
 /** What Ollama's list says about a model. `unknown`: it is not in the list, or there is none. */
-export type ModelFact = "local" | "cloud" | "unknown";
+export type ModelFact = JobDestination["modelFact"];
 
 export type DestinationInput = Readonly<{
   provider: ProviderType | null;
@@ -187,12 +188,15 @@ export function publicDestination(line: DestinationLine): Destination | null {
 /** The fields of `GET /api/tags` that matter here. */
 export type ListedModel = Readonly<{ name: string; remoteHost?: string; remoteModel?: string }>;
 
-const hasCloudTag = (name: string) => /:(?:.*-)?cloud$/.test(name);
+/** Ollama reads the tag without looking at capital letters. */
+const hasCloudTag = (name: string) => /:(?:.*-)?cloud$/i.test(name);
 
 /** `list` is null if Ollama did not answer. Only a model that is listed without any sign is local. */
 export function ollamaModelFact(model: string, list: readonly ListedModel[] | null): ModelFact {
   if (hasCloudTag(model)) return "cloud";
-  const listed = list?.find(({ name }) => name === model);
-  if (!listed) return "unknown";
-  return listed.remoteHost || listed.remoteModel ? "cloud" : "local";
+  const listed = list?.filter(({ name }) => name === model) ?? [];
+  if (listed.length === 0) return "unknown";
+  return listed.some(({ remoteHost, remoteModel }) => remoteHost || remoteModel)
+    ? "cloud"
+    : "local";
 }

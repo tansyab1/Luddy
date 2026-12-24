@@ -29,6 +29,10 @@ export type JobDestination = Readonly<{
   isLoopback: boolean;
   /** Whether a usable key is saved for it. Some providers need none. */
   hasKey: boolean;
+  /** What the shown line says about a model of Ollama. `unknown` for every other provider. */
+  modelFact: "local" | "cloud" | "unknown";
+  /** How the last test got an answer in the asked shape. Null: not tested. */
+  jsonMode: "schema" | "object" | "prompt" | null;
 }>;
 export type DestinationOf = (job: AdmittedJob) => Promise<JobDestination | null>;
 

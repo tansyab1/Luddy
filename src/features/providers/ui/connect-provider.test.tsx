@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakePort } from "../../../../tests/setup/fake-port";
+import { providers } from "@/shared/i18n/en/providers";
 import type { AppError } from "@/shared/messaging/errors";
 import { PROVIDERS_IN_BUILD } from "../infrastructure/registry";
 import { ConnectProvider } from "./connect-provider";
@@ -129,11 +130,23 @@ describe("the choices", () => {
     expect(ollama.getAttribute("aria-checked")).toBe("false");
   });
 
-  it("there is a form for each provider that has an adapter, and for no other", async () => {
+  it("no form is there for a provider without an adapter", async () => {
     const { actual } = await vi.importMock<{ actual: object }>("./provider-forms");
     const withForm = Object.entries(actual).flatMap(([type, form]) => (form ? [type] : []));
 
-    expect(withForm).toEqual(PROVIDERS_IN_BUILD);
+    expect(withForm).not.toEqual([]);
+    expect(withForm.filter((type) => !PROVIDERS_IN_BUILD.some((one) => one === type))).toEqual([]);
+  });
+
+  // The adapters are written before their fields (T-040). Until then nobody can reach half a setup.
+  it("a provider with an adapter but without a form cannot be chosen", () => {
+    const withoutForm = PROVIDERS_IN_BUILD.filter((type) => PROVIDER_FORMS[type] === null);
+    render(<ConnectProvider />);
+
+    for (const type of withoutForm) {
+      const choice = screen.getByRole("radio", { name: providers.names[type] });
+      expect(choice.getAttribute("aria-disabled")).toBe("true");
+    }
   });
 });
 

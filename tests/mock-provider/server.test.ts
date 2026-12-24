@@ -283,13 +283,7 @@ describe("mock provider", () => {
     });
   });
 
-  it.each([
-    ["anthropic", "/v1/messages"],
-    ["gemini", "/v1beta/interactions"],
-    ["compatible", "/v1/chat/completions"],
-    ["ollama", "/api/chat"],
-    ["tavily", "/search"],
-  ])(
+  it.each([["tavily", "/search"]])(
     "%s is prepared: it is recognised, and says that it is not written yet",
     async (name, path) => {
       const response = await fetch(provider.httpOrigin + path, { method: "POST", body: "{}" });

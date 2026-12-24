@@ -44,15 +44,32 @@ describe("state.get", () => {
     searchNoticeAcceptedFor: null,
   };
   const config = { type: "openai", model: "model-a", baseUrl: "https://api.openai.com" };
-  const stateWith = (stored: object, consent = "given") => {
+  const stateWith = (stored: object, consent = "given", provider: object = config) => {
     const state = {
       consentStatus: () => Promise.resolve(consent),
       readSettings: () => Promise.resolve(stored),
-      readProvider: () => Promise.resolve({ status: "ok", value: config }),
+      readProvider: () => Promise.resolve({ status: "ok", value: provider }),
     };
     const { "state.get": get } = panelWorker({ state } as unknown as WorkerServices);
     return get?.({ from: "app", message: { v: 1, type: "state.get" } });
   };
+
+  it.each([
+    ["given", "device", 1],
+    ["missing", "unknown", 0],
+  ])("with consent %s, a model of Ollama is '%s'", async (consent, icon, requests) => {
+    const fetch = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ models: [{ name: "model-a" }] }))),
+    );
+    vi.stubGlobal("fetch", fetch);
+    vi.stubGlobal("chrome", { permissions: { contains: () => Promise.resolve(true) } });
+    const ollama = { type: "ollama", model: "model-a", baseUrl: "http://localhost:11434" };
+    const stored = { status: "ok", value: { ...settings, activeProvider: "ollama" } };
+
+    expect(await stateWith(stored, consent, ollama)).toMatchObject({ destination: { icon } });
+    expect(fetch).toHaveBeenCalledTimes(requests);
+    vi.unstubAllGlobals();
+  });
 
   it("says what is set up, in the words of the destination line", async () => {
     const answer = await stateWith({ status: "ok", value: settings });
@@ -101,6 +118,12 @@ describe("state.get", () => {
   it("damaged settings are an error, not a new installation", async () => {
     await expect(stateWith({ status: "unreadable" })).rejects.toMatchObject({
       error: { code: "E9", reason: "settings_unreadable" },
+    });
+  });
+
+  it("says apart if the user has not agreed either, or if nobody can tell", async () => {
+    await expect(stateWith({ status: "unreadable" }, "missing")).rejects.toMatchObject({
+      error: { code: "E9", reason: "settings_and_consent_unreadable" },
     });
   });
 });

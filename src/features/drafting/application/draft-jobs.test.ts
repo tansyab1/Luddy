@@ -21,9 +21,12 @@ const confirmed: JobDestination = {
   destinationId: "shown",
   providerType: "openai",
   model: "model-a",
-  baseUrl: "https://api.openai.com",
+  // Not the address of any provider, so that no constant can take its place.
+  baseUrl: "https://confirmed.invalid/v1",
   isLoopback: false,
   hasKey: true,
+  modelFact: "unknown",
+  jsonMode: "schema",
 };
 
 const generate = vi.fn<ModelProvider["generate"]>();
@@ -109,9 +112,11 @@ describe("a draft job", () => {
 
     expect(generate).toHaveBeenCalledExactlyOnceWith(expect.anything(), {
       model: "model-a",
-      baseUrl: "https://api.openai.com",
+      baseUrl: "https://confirmed.invalid/v1",
       signal,
       withKey: "the key lender",
+      modelFact: "unknown",
+      jsonMode: "schema",
     });
     expect(lend).toHaveBeenCalledExactlyOnceWith("openai");
     expect(sentRequest().input).toContain("A made-up post.");

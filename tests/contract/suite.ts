@@ -10,7 +10,7 @@ import type { ProviderFactory } from "@/features/providers/infrastructure/provid
 import { AppFailure, appError, type ErrorCode, type ProviderType } from "@/shared/messaging/errors";
 import { createGuardedFetch, type Transport } from "@/shared/net/guarded-fetch";
 import type { LoggedRequest, MockProvider } from "../mock-provider/server";
-import { startMockProvider } from "../mock-provider/server";
+import { MOCK_FACT_PATHS, startMockProvider } from "../mock-provider/server";
 
 export const KEY = "made-up-words-for-a-test-wxyz";
 export const PRIVATE_TEXT = "made-up private text";
@@ -30,14 +30,29 @@ type Subject = Readonly<{
   errors: readonly ErrorCode[];
   /** What a body must and must not hold. */
   checkBody: (body: Record<string, unknown>) => void;
+  /** What it means if nothing answers, with and without a network. The internet by default. */
+  unreachable?: Readonly<{ online: ErrorCode; offline: ErrorCode }>;
+  /** `never`: a program on this computer that gets no key. */
+  key?: "needed" | "never";
+  /** The questions about the server itself that come before each request, for example its models. */
+  facts?: readonly string[];
+  context?: Partial<CallContext>;
+  /** Whether the provider has a sign for a declined answer. Without one there is only its text. */
+  canRefuse?: boolean;
 }>;
+
+const INTERNET = { online: "E6", offline: "E5" } as const;
+const nameOf = ({ method, path }: LoggedRequest) => `${method} ${path}`;
+const isFact = ({ path }: LoggedRequest) => MOCK_FACT_PATHS.has(path);
 
 const hasAccess = vi.fn<(origin: string) => Promise<boolean>>();
 const isOnline = vi.fn<() => boolean>();
 /** Gets each origin that a key was asked for, and gives the key. */
 const keyFor = vi.fn<(origin: string) => string>();
 
-export function describeProvider({ provider, create, origin, errors, checkBody }: Subject): void {
+export function describeProvider(subject: Subject): void {
+  const { provider, create, origin, errors, checkBody, facts = [] } = subject;
+  const { unreachable = INTERNET, key = "needed", canRefuse = true } = subject;
   let mock: MockProvider;
   const toMock: Transport = (url, init) => {
     expect(new URL(url).origin).toBe(origin);
@@ -50,14 +65,21 @@ export function describeProvider({ provider, create, origin, errors, checkBody }
     baseUrl: origin,
     signal,
     withKey: (forOrigin, work) => work(keyFor(forOrigin)),
+    modelFact: "unknown",
+    jsonMode: "schema",
+    ...subject.context,
   });
   const generate = (signal?: AbortSignal, transport?: Transport) =>
     adapterWith(transport).generate(REQUEST, contextWith(signal));
-  /** The one request that was sent. */
+  /** The requests that hold an instruction for a model. */
+  const questions = () => mock.requests().filter((request) => !isFact(request));
+  /** The one request that was sent. What was asked about the server holds nothing of it. */
   const onlyRequest = (): LoggedRequest => {
-    const requests = mock.requests();
-    expect(requests).toHaveLength(1);
-    return requests[0]!;
+    const asked = mock.requests().filter(isFact);
+    expect(asked.map(nameOf)).toEqual(facts);
+    expect(JSON.stringify(asked)).not.toMatch(/made-up private|made-up instructions|\(hidden\)/i);
+    expect(questions()).toHaveLength(1);
+    return questions()[0]!;
   };
   const failureOf = async (work: Promise<unknown>) => {
     const error: unknown = await work.then(
@@ -115,7 +137,6 @@ export function describeProvider({ provider, create, origin, errors, checkBody }
 
     it.each([
       ["was cut off", "cut-off", "E9"],
-      ["is a refusal", "refusal", "E10"],
       ["breaks in the middle", "broken-stream", "E9"],
       ["is too large", "too-large", "E9"],
     ] as const)("that %s is no answer: %s, %s", async (_name, kind, code) => {
@@ -124,6 +145,21 @@ export function describeProvider({ provider, create, origin, errors, checkBody }
       expect((await failureOf(generate())).code).toBe(code);
       onlyRequest();
     });
+  });
+
+  it.runIf(canRefuse)(`${provider}: an answer that is a refusal is E10`, async () => {
+    mock.use({ kind: "refusal" });
+
+    expect((await failureOf(generate())).code).toBe("E10");
+    onlyRequest();
+  });
+
+  it.runIf(!canRefuse)(`${provider}: a refusal in words is no answer either: E9`, async () => {
+    mock.use({ kind: "refusal" });
+    const { text } = await generate();
+
+    expect(() => readAnswer(provider, text, answerSchema)).toThrow("E9: not_json");
+    onlyRequest();
   });
 
   describe(`${provider}: errors`, () => {
@@ -137,13 +173,13 @@ export function describeProvider({ provider, create, origin, errors, checkBody }
     it("a redirect is not followed", async () => {
       mock.use({ kind: "redirect" });
 
-      expect((await failureOf(generate())).code).toBe("E6");
+      expect((await failureOf(generate())).code).toBe(unreachable.online);
       onlyRequest();
     });
 
     it.each([
-      [true, "E6"],
-      [false, "E5"],
+      [true, unreachable.online],
+      [false, unreachable.offline],
     ])("no connection, with a network: %s, is %s", async (hasNetwork, code) => {
       isOnline.mockReturnValue(hasNetwork);
       const transport = vi.fn<Transport>().mockRejectedValue(new TypeError(PRIVATE_TEXT));
@@ -162,7 +198,14 @@ export function describeProvider({ provider, create, origin, errors, checkBody }
     });
   });
 
-  describe(`${provider}: the key`, () => {
+  it.runIf(key === "never")(`${provider}: gets no key, and none is asked for`, async () => {
+    await generate();
+
+    expect(keyFor).not.toHaveBeenCalled();
+    expect(JSON.stringify(mock.requests())).not.toContain("(hidden)");
+  });
+
+  describe.runIf(key === "needed")(`${provider}: the key`, () => {
     it("is asked for with the origin that the request goes to", async () => {
       await generate();
 
@@ -183,7 +226,7 @@ export function describeProvider({ provider, create, origin, errors, checkBody }
       mock.use({ kind });
       const controller = new AbortController();
       const work = generate(controller.signal);
-      await vi.waitFor(() => expect(mock.requests()).toHaveLength(1));
+      await vi.waitFor(() => expect(questions()).toHaveLength(1));
       controller.abort();
 
       await expect(work).rejects.toMatchObject({ name: "NetworkFailure", reason: "aborted" });
@@ -194,7 +237,7 @@ export function describeProvider({ provider, create, origin, errors, checkBody }
       mock.use({ kind });
       const controller = new AbortController();
       const work = generate(controller.signal);
-      await vi.waitFor(() => expect(mock.requests()).toHaveLength(1));
+      await vi.waitFor(() => expect(questions()).toHaveLength(1));
       controller.abort(new AppFailure({ code: "E4", reason: "time_limit" }));
 
       expect(await failureOf(work)).toEqual({ code: "E4", reason: "time_limit", provider });
@@ -207,8 +250,11 @@ export function describeProvider({ provider, create, origin, errors, checkBody }
       mock.use({ kind: "success", content: { ok: true } });
       await adapterWith().test(contextWith());
 
-      const { body } = onlyRequest();
-      expect(JSON.stringify(body)).not.toContain(PRIVATE_TEXT);
+      // A list of models can be asked for once more, for the answer.
+      expect(new Set(mock.requests().filter(isFact).map(nameOf))).toEqual(new Set(facts));
+      expect(questions()).toHaveLength(1);
+      const { body } = questions()[0]!;
+      expect(JSON.stringify(mock.requests())).not.toContain(PRIVATE_TEXT);
       checkBody(body as Record<string, unknown>);
     });
 

@@ -11,6 +11,8 @@ import { createFakePort } from "../setup/fake-port";
 import { useEmptyDatabase } from "../setup/indexed-db";
 import { createFakeSessionArea } from "../setup/session-area";
 
+const readModelFact = () => Promise.resolve("unknown" as const);
+
 const ORIGIN = "https://api.openai.com";
 const TAB = 7;
 const DRAFTS = { insight: "A thought.", question: "A question?", counterpoint: "Another view." };
@@ -68,7 +70,7 @@ async function connectProvider() {
 
 /** Runs one job from the side panel and gives its last event. */
 async function draft(): Promise<JobEvent> {
-  const line = await storedDestination(state);
+  const line = await storedDestination({ state, readModelFact });
   const { worker, screen } = createFakePort(sender);
   const events: JobEvent[] = [];
   screen.onMessage.addListener((event: JobEvent) => void events.push(event));

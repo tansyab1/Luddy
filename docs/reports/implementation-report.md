@@ -6,7 +6,7 @@
 | Commit range | Not known yet: the conductor commits. Filled in with T-087 |
 | CI run | Not run. CI needs a push to GitHub by the project owner |
 
-This report grows with each task. So far it covers T-001 to T-034.
+This report grows with each task. So far it covers T-001 to T-039 and the review of T-026 to T-034.
 
 ## 1. Task status
 No pull requests exist, so the PR column says "none". Every test file named here was run and seen to fail before the code was written.
@@ -50,6 +50,27 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-032 | R-004, R-006, R-009, R-018, R-020, R-023 | done | none | `draft-tab.test`: "./use-draft-work" could not be resolved. `panel.test`: `1 failed \| 19 passed` | `npx vitest run --project dom src/features/drafting src/entrypoints src/shared`: 9 files, `194 passed` |
 | T-033 | R-016, R-017, R-034 | done | none | `finish-setup.test`, `app.test`: `8 failed \| 20 passed` | `npx vitest run --project dom src/features src/entrypoints`, three times: `129 passed` each |
 | T-034 | R-004, R-009, R-016, R-017, R-018, R-034, NR-013 | done | none | `slice.spec.ts` against a build of dcc1cba, Chromium: `6 failed \| 1 passed`; the refusal after "Not now" already worked. `dev.test`: "Cannot find module './dev.mjs'"; later `2 failed \| 9 passed` for the two faults found by running it | `playwright test --project=chromium --project=chrome-116 slice --repeat-each=10`: `140 passed`. `vitest run scripts/dev.test.ts`: `11 passed` |
+| T-035 | R-019, NR-110, NR-121 | done | none | Contract, mock and format tests: `58 failed \| 77 passed (135)` | Same files green; the full unit run below includes them. `providers.spec.ts` in Chromium passes for Anthropic |
+| T-036 | R-019, R-030, NR-120, NR-121 | done | none | `gemini.test.ts`: `58 failed (58)` | `299 passed` in 8 files. `gemini-build.test.ts`: `2 passed`. A real build with `LUDDY_GEMINI=off`: no built file holds `generativelanguage`, `googleapis`, `x-goog-api-key`, `v1beta/interactions`, `system_instruction`, `interaction.completed` or `step.delta`, while `api.anthropic.com` is found |
+| T-037 | R-019, R-020, R-021, R-031, NR-127, NR-128 | done | none | Contract: `56 failed \| 164 passed \| 9 skipped`. Application tests: `15 failed \| 24 passed` | `2300 passed, 9 skipped`, and one count in `time-limits.test.ts` that was then corrected. `providers.spec.ts`: "Stays on this device" is shown for a local model |
+| T-038 | R-019, R-020, NR-116, NR-127 | done | none | `68 failed \| 399 passed \| 11 skipped (478)` | `2375 passed \| 11 skipped`. The skipped cases belong to the other kind of provider (with or without a key) |
+| T-039 | R-018, R-031, NR-128 | done | none | `text-budget.test.ts`: "Cannot find module './text-budget'" | `41 passed` |
+| Review of T-026 to T-034 | AC-005d, R-006, R-019, R-033, NR-013 | done | none | See the table "Review of T-026 to T-034" below | See the same table |
+
+### Review of T-026 to T-034
+Findings on commit e5b4843. Each fix was written after a test that failed, unless the row says otherwise.
+
+| Finding | What was done | RED | GREEN |
+|---|---|---|---|
+| H1: addresses pass the cleaner | New `web-addresses.ts` finds addresses in any case, with every ending of the IANA list, other scripts, `xn--`, full-width and ideographic dots, look-alike letters, `[.]`, IP addresses, mail and other schemes. The list is committed as data (`top-level-domains.ts`, version 2026122300, fetched once on 2026-12-24) | `42 failed \| 77 passed (119)` | `147 passed` in the folder |
+| M1: a test overwrites a setup that works | What is entered is kept apart (`provider-trial`, `secret-trial`) and replaces the saved provider and key in one database transaction after a successful test. Only a connection test can use it | `tests/wiring/provider-trial.test.ts`: `4 failed \| 3 passed (7)` for a failed test, a cancelled test and a stopped worker | `7 passed` |
+| M3: a failed save is silent | The draft says "This change was not saved. Copy the text to keep it." until a later save works | 2 failed | pass |
+| M4: no test for typing before `workspace.get` answers | Test added. The code was right already, so the fault was put in on purpose: without the condition the new test fails | `1 failed \| 36 passed` with the condition removed | pass |
+| L1: the focus is lost after "Allow access" | The text stays open after a solved error, so the button that takes the focus stays too | 1 failed | pass |
+| L2: the last edit is lost when the panel closes | It is sent as soon as the field or the window loses the focus, and at `beforeunload`, `visibilitychange` and `pagehide`. At `pagehide` alone the message did not arrive from the real side panel | `tests/e2e/edits.spec.ts` in Chromium: 2 failed | Chromium: 3 passed, five times in a row. **Chrome 116: only partly fixed.** It drops messages of a page that closes at that moment, so two tests are skipped there; the one with lost focus passes |
+| L3: a failed refresh discards the work | `useWorkerData` keeps the last good answer. The error stands above the work, which goes on. If it is not certain that the user still agrees, the work is hidden but not lost. Withdrawn consent still removes it | 4 failed in `panel.test.tsx`, 2 in `use-state.test.tsx` | pass |
+| Confirmed `baseUrl` | The fixture in `draft-jobs.test.ts` now has an address of no provider | With the constant OpenAI address put in on purpose the test fails | pass |
+| M2: new drafts replace edited ones without asking (R-006) | Not in this batch. **Mandatory in T-043/T-044** | not run | not run |
 | Unstable test, "Service worker restarted" | NR-005 | fixed | none | `playwright test --project=chrome-116 smoke -g "worker's requests" --repeat-each=30 --workers=12`: `11 failed`, 199 passed | The same command: `210 passed`. Cause: §6 |
 
 **Fixes after the security review of T-021 to T-025**
@@ -127,6 +148,12 @@ What Chrome fills in `sender`, read with a small test extension. Messages and po
 | T-032 | `src/features/drafting/ui/{draft-tab,draft-ledger,draft-error}.tsx`, `use-{draft-work,edit-saver,focus-plan}.ts`, `draft-tab.test.tsx`, `src/shared/i18n/en/drafting.ts`, `src/shared/ui/accordion.tsx`, `src/entrypoints/sidepanel/panel.tsx`, `panel.test.tsx` |
 | T-033 | `src/features/voice/ui/finish-setup.tsx`, `finish-setup.test.tsx`, `src/shared/i18n/en/{finish,in-page}.ts`, `src/shared/ui/state-notice.tsx`, `src/entrypoints/app/{start,app.test}.tsx` |
 | T-034 | `tests/e2e/slice.spec.ts`, `tests/e2e/support/{setup,set-up,screens,demo,hosts,fixtures}.ts`, `tests/e2e/{onboarding,app-page}.spec.ts`, `tests/mock-provider/answers.ts`, `scripts/dev.mjs`, `dev.test.ts`, `docs/reports/demo-m1/` |
+| T-035 | `src/features/providers/infrastructure/{anthropic,events,connection-request,prompt-format,provider-call,openai}.ts`, `domain/{errors,addresses,provider}.ts`, `tests/contract/{suite,anthropic.test,openai.test}.ts`, `tests/mock-provider/{format,text,answers,server}.ts`, `formats/anthropic.ts`, `tests/e2e/providers.spec.ts`, `tests/e2e/support/set-up.ts` |
+| T-036 | `src/features/providers/infrastructure/gemini.ts`, `gemini-build.test.ts`, `tests/contract/gemini.test.ts`, `tests/mock-provider/formats/gemini.ts` |
+| T-037 | `src/features/providers/infrastructure/{ollama,ollama-model-facts}.ts`, `ollama-model-facts.test.ts`, `application/{stored-destination,connection-test,manage}.ts`, `domain/destination.ts`, `src/features/panel/worker.ts`, `src/shared/messaging/jobs.ts`, `tests/contract/ollama.test.ts`, `tests/mock-provider/formats/ollama.ts` |
+| T-038 | `src/features/providers/infrastructure/{compatible,ollama-probe}.ts`, `src/features/providers/worker.ts`, `src/shared/config/{limits,time-limits}.ts`, `tests/contract/compatible.test.ts`, `tests/mock-provider/formats/compatible.ts` |
+| T-039 | `src/shared/lib/text-budget.ts`, `text-budget.test.ts` |
+| Review | `src/features/drafting/domain/{text,web-addresses,top-level-domains}.ts`, `src/shared/storage/{database,vault,state-repository}.ts`, `src/features/providers/application/{manage,stored-destination}.ts`, `src/features/drafting/ui/{use-edit-saver,use-draft-work,draft-tab,draft-ledger}`, `src/entrypoints/sidepanel/panel.tsx`, `src/shared/messaging/use-state.ts`, `src/features/panel/worker.ts`, `tests/wiring/provider-trial.test.ts`, `tests/e2e/edits.spec.ts`, `tests/e2e/support/{setup,set-up}.ts` |
 
 ## 2. Checks actually run
 State after T-020, on the development machine, 2026-12-23. After the review fixes only these ran again: format, lint, typecheck, tokens, coverage (which runs all unit tests), `pnpm build:all`, and `playwright test security-core smoke` in both browsers. The other rows are from before the fixes.
@@ -192,6 +219,19 @@ The last wording change of that comment in `jobs.ts` came after the build, size,
 In the first full run the coverage step failed: a new test read the message about a failed copy before the browser's answer had arrived. The fault was in the test. It failed every time when that answer was made late, and passes since it waits for it.
 
 `node scripts/dev.mjs` was started and stopped in each of these ways: Ctrl+C, Ctrl+C twice, SIGTERM, Ctrl+C during the start, the browser ended from outside, and once with a window on a virtual screen. Each time the exit code was 0, no process was left and the temporary profile was gone. In a separate run its panel wrote three drafts, a source change reached the open page, and `example.com` could not be reached.
+
+**State after T-035 to T-039 and the review fixes, 2026-12-24**
+
+| Check | Command | Result | Output / log |
+|---|---|---|---|
+| Build | `pnpm build:all` | pass | Exit 0 |
+| Format, lint, typecheck, tokens | `format:check`, `lint`, `tsc --noEmit`, `tokens:check` | pass | Exit 0 each |
+| Unit + integration | `pnpm test` | pass, but not stable | 75 files, 2523 passed, 11 skipped. In the final run one test of T-033 failed (`finish-setup.test.tsx`, "in LinkedIn's page"): it checks a call without waiting for it. It was not changed, because it belongs to another task. In three more runs the new test for review L1 failed once for a similar reason; that one was corrected. After it, six full runs passed |
+| Coverage | `pnpm test:coverage` | pass | Lines 97.99%, branches 96.05%. Required files: 100% lines and branches |
+| Size, manifest | `size-limit`, `check-manifest.mjs` | pass | Worker 62.1 kB of 120 kB, side panel 103.31 kB and app page 118.92 kB of 300 kB |
+| Dependency audit, secret scan | `audit:deps`, `secrets:scan` | pass | Exit 0 each |
+| E2E | `playwright test`, projects chromium, production-build and chrome-116 | pass | 151 passed, 9 skipped, 0 failed. Two of the skipped ones are the closing panel in Chrome 116 (review L2) |
+| Real providers, real Ollama, nightly, performance, visual, Lighthouse, CI | | not run | No real service may be called. The others are not part of this task group |
 
 ## 3. Acceptance criteria status
 | Requirement | Criteria met? | Evidence |
@@ -288,6 +328,23 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-034 | The setup lies in `support/set-up.ts`, used by the fixture in `support/setup.ts` | `scripts/dev.mjs` needs it outside Playwright's test runner | not approved |
 | T-034 | `scripts/dev.mjs` calls WXT's `createServer` with `mode: "dev"` instead of the command `wxt --mode dev` | Same build, but one program to stop | not approved |
 | T-034 | For its own run only, `scripts/dev.mjs` gives the build access to `api.openai.com`, which leads to the mock, and opens `font-src` and `connect-src` for WXT's server | Otherwise the first draft waits for Chrome's prompt, and the font and live reload are blocked. Manifests of other builds are unchanged | not approved |
+| T-035 | `x-api-key` is sent | The architecture names it. The current documentation prefers `Authorization: Bearer` and calls this one legacy, but accepted | not approved |
+| T-035 | A 400 with the documented words of a spend limit is E3, and "prompt is too long" is E14 | The documentation gives no code of its own for either | not approved |
+| T-036 | A bad key is E1 for 401 and for a 400 that names the API key. `quota_exceeded` is E7 as in the architecture, though the documentation means a daily quota | Documentation and architecture differ | not approved |
+| T-036 | The words for a text that is too long are a guess | The documentation gives none | not approved |
+| T-037 | Every model that is not known to be a cloud model gives E12 on a 403. For a cloud model it is E9 | Ollama also answers 403 when its cloud is switched off | not approved |
+| T-037 | The list of models is read again right before each send, and a changed fact stops the job | A cloud model must never be shown as local. A moment remains between that read and the request | not approved |
+| T-037 | "context size" is matched beside "context length" | Both are in the source of Ollama that was read. RS-02 names one | not approved |
+| T-038 | `max_tokens` is sent, with 2,048 | The architecture names it. OpenAI itself calls it deprecated, but other servers know only this one | not approved |
+| T-038 | A server that is Ollama is refused with E9 and the reason `is_ollama` | The contract has no code for it. T-040 must show the text of RS-01 | not approved |
+| T-035 to T-038 | The setup screen shows providers without a form as "Not in this version yet." and disabled | Their forms come with T-040. `PROVIDER_FORMS` holds null for them until then | not approved |
+| T-039 | The function is not used yet. The refusal of more than 12,000 characters stays | T-043 builds the notice. Text must not be shortened without telling the user | not approved |
+| T-039 | The target comment is counted before the post, and comments are taken as "nearest first" | It must never be cut. The documents define no order for the list | not approved |
+| Review H1 | Not covered on purpose: addresses in words or with spaces, encoded dots, phone numbers, names without an ending, and a dot before a short capitalised word ("sold it.In 2020") | No program makes a link of them, or they are ordinary sentences | not approved |
+| Review H1 | Some ordinary text becomes a gap: "readme.md", "e.g.now", version "1.2.3.4". Only ASP.NET, ADO.NET, ML.NET, VB.NET and Socket.IO are excepted | Removing an injected link matters more | not approved |
+| Review M1 | `settings.use-provider` now refuses a provider that has not passed a test. End-to-end tests therefore run the connection test in their setup | An untested provider must not become active | not approved |
+| Review M1 | An entered key that failed its test stays in the vault, encrypted, until it is replaced, kept or deleted | The user can correct the model and test again without typing the key | not approved |
+| Review L3 | If settings and consent are both unreadable, `state.get` gives the reason `settings_and_consent_unreadable` | The panel must know whether the user has agreed | not approved |
 
 ## 6. Known issues & risks
 - **Dependency audit: settled by an override.** `htmlparser2@10>domutils` is set to 4.1.2 in `pnpm-workspace.yaml`, with the six advisory IDs. htmlparser2 10 asked for domutils 3, so this pair is not tested by its makers. It runs only at build time, through `wxt > linkedom`. Remove it when linkedom uses a fixed version.
@@ -313,7 +370,14 @@ Nobody has approved these. They are listed for the conductor and the project own
 - Tests drive `sidepanel.html` in a tab. One test writes drafts in Chrome's real side panel, on both browsers, by reaching into it from another page of the extension. Keyboard, focus, axe, widths and pictures are checked in the tab only.
 - When `sidepanel.html` runs in a tab, the active tab is that tab. Work that belongs to a LinkedIn tab is proven by unit test only.
 - The panel does not read a tab's work again when the user returns to the tab. This matters once the page can change it (T-042).
-- A failed save of an edited draft is silent; the text stays on the screen.
+- Fixed after the review (M3): a failed save of an edited draft was silent.
 - E11, E12 and E13 cannot name the address of a custom endpoint, because the public destination does not carry it (T-040).
 - `scripts/dev.mjs` cannot clean up after `kill -9`: its browser and the folder `luddy-dev-*` in the temporary folder may stay.
 - Playwright cannot press the buttons of Chrome's permission prompt. The request in the click, before any wait, is proven by unit test only.
+- In Chrome 116 up to half a second of typing in a draft can be lost if the panel closes while it has the focus, for example with a shortcut. In current Chromium it is stored.
+- All five adapters are proven against the mock only. No real provider and no real Ollama was called.
+- **Mandatory for T-043/T-044 (review M2):** new drafts replace edited ones without asking. R-006 (AC-006c) forbids that.
+- T-040: a key that failed its test is used again for the next test if no new key is entered. A settings page that offers "use the saved key" must take this into account, and must send `settings.save-provider` before each test.
+- Two setup pages at once: a key that one page saves while the test of the other page is ending can be kept with that test. The moment is a few milliseconds long.
+- A key "only until Chrome closes" lies outside the database. If the worker ends between the two writes after a successful test, that key must be entered again.
+- If Chrome cannot name the active tab, the panel shows an error and drops its unsent text. The review did not name this case.

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { PROVIDER_TYPES } from "@/shared/messaging/errors";
 import { createProviders, PROVIDERS_IN_BUILD } from "./registry";
 
 const deps = { fetch: vi.fn(), hasAccess: vi.fn(), isOnline: vi.fn() };
@@ -9,9 +10,9 @@ const provider = {
 } as const;
 
 describe("createProviders", () => {
-  it("has the adapters that are written", () => {
-    expect([...createProviders(deps).keys()]).toEqual(["openai"]);
-    expect(PROVIDERS_IN_BUILD).toEqual(["openai"]);
+  it("has an adapter for every provider", () => {
+    expect([...createProviders(deps).keys()]).toEqual(PROVIDERS_IN_BUILD);
+    expect(PROVIDERS_IN_BUILD).toEqual(PROVIDER_TYPES);
   });
 
   it("skips a stub, and a part that this build leaves out", () => {

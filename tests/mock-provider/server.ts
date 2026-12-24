@@ -16,6 +16,13 @@ import { openai } from "./formats/openai";
 import { tavily } from "./formats/tavily";
 
 const FORMATS: readonly MockFormat[] = [openai, anthropic, gemini, compatible, ollama, tavily];
+/** Questions about a server on this computer, not to a model. */
+export const MOCK_FACT_PATHS: ReadonlySet<string> = new Set([
+  "/",
+  "/api/tags",
+  "/api/show",
+  "/api/version",
+]);
 const ENDLESS_INTERVAL_MS = 10;
 const SECRET_HEADER = /auth|key|token|cookie|secret/i;
 
@@ -186,6 +193,7 @@ type Options = Readonly<{
 export async function startMockProvider({ tls }: Options = {}) {
   const log = createLog();
   let scenarios: readonly Scenario[] = [{ kind: "success" }];
+  let imitated: MockFormat["facts"];
 
   const handle = async (scheme: string, incoming: IncomingMessage, response: ServerResponse) => {
     const { method = "", url: path = "" } = incoming;
@@ -197,14 +205,17 @@ export async function startMockProvider({ tls }: Options = {}) {
       headers: withoutSecrets(incoming.headers),
       format: format?.name ?? null,
     });
-    const [scenario = { kind: "success" } as const, ...rest] = scenarios;
-    // An unknown path must not use up a scenario that was meant for a provider.
-    if (format && rest.length > 0) scenarios = rest;
+    const fact = imitated?.(request) ?? format?.facts?.(request);
+    const [next = { kind: "success" } as const, ...rest] = scenarios;
+    // An unknown path or a fact must not use up a scenario that was meant for a provider.
+    if (format && !fact && rest.length > 0) scenarios = rest;
+    const scenario: Scenario = fact ? { kind: "success" } : next;
     response.on("close", () => {
       if (response.writableFinished) return finish("answered");
       finish(scenario.kind === "broken-stream" ? "broken" : "closed-by-client");
     });
-    respond(response, scenario, request, format);
+    if (fact) send(response, scenario, fact);
+    else respond(response, scenario, request, format);
   };
   const listener = (scheme: string) => (incoming: IncomingMessage, response: ServerResponse) => {
     handle(scheme, incoming, response).catch((error: unknown) => response.destroy(error as Error));
@@ -218,6 +229,18 @@ export async function startMockProvider({ tls }: Options = {}) {
     /** Sets the answers from now on, in this order. The last one is used for all later requests. */
     use: (...next: [Scenario, ...Scenario[]]) => {
       scenarios = next;
+    },
+    /** Answers like this while `work` runs, and then forgets it. For the setup before a test. */
+    during: async (scenario: Scenario, work: () => Promise<void>) => {
+      const later = scenarios;
+      scenarios = [scenario];
+      await work();
+      scenarios = later;
+      log.clear();
+    },
+    /** What the server says about itself from now on, for example that it is another program. */
+    imitate: (facts: MockFormat["facts"]) => {
+      imitated = facts;
     },
     requests: log.read,
     clear: log.clear,

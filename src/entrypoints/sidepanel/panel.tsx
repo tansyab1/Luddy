@@ -16,6 +16,7 @@ import { WORKSPACES_MAX_COUNT } from "@/shared/config/limits";
 import { common } from "@/shared/i18n/en/common";
 import { panel } from "@/shared/i18n/en/panel";
 import type { Destination, Workspace } from "@/shared/messaging/contracts";
+import type { AppError } from "@/shared/messaging/errors";
 import { useWorkerData } from "@/shared/messaging/use-state";
 import { Tabs } from "@/shared/ui/tabs";
 
@@ -81,13 +82,17 @@ function LoadedWork(props: LoadedWorkProps) {
 function Work(props: WorkProps) {
   const { tabId, isActive } = props;
   const work = useWorkerData("workspace.get", { tabId });
-  if (work.status === "ready") {
-    const { workspace } = work.data;
-    return <LoadedWork {...props} workspace={workspace} onStored={work.askAgain} />;
-  }
-  if (!isActive) return null;
-  if (work.status === "loading") return <Loading />;
-  return <ReadError title={panel.cannotReadTab} onTryAgain={work.askAgain} />;
+  if (work.status === "loading") return isActive ? <Loading /> : null;
+  const data = work.status === "ready" ? work.data : work.last;
+  // After an error the work stays: it holds what the user typed, and perhaps a running job.
+  return (
+    <>
+      {work.status === "error" && isActive && (
+        <ReadError title={panel.cannotReadTab} onTryAgain={work.askAgain} />
+      )}
+      {data && <LoadedWork {...props} workspace={data.workspace} onStored={work.askAgain} />}
+    </>
+  );
 }
 
 /** The browser tabs that the user has looked at since the panel opened, this one included. */
@@ -100,7 +105,13 @@ function useVisitedTabs(tabId: number): readonly number[] {
   return next;
 }
 
-/** The state for one browser tab: what is missing, or the work. */
+/** The only error in which the worker has read that the user still agrees. */
+const isAgreedError = ({ reason }: AppError) => reason === "settings_unreadable";
+
+/**
+ * The state for one browser tab: what is missing, or the work. After an error the work is kept, but
+ * it is shown only while the user has certainly agreed.
+ */
 function PanelOfTab({ tabId }: { tabId: number }) {
   const state = useWorkerData("state.get", { tabId });
   const [name, setName] = useState<TabName>("draft");
@@ -108,7 +119,10 @@ function PanelOfTab({ tabId }: { tabId: number }) {
   const step = state.status === "ready" ? missingStep(state.data) : null;
   const view = state.status === "ready" ? (step ?? "ready") : state.status;
   const announcement = useAnnouncement(view);
-  const destination = state.status === "ready" && !step ? state.data.destination : null;
+  const known =
+    state.status === "error" ? state.last : state.status === "ready" ? state.data : null;
+  const destination = known && !missingStep(known) ? known.destination : null;
+  const canShow = state.status !== "error" || isAgreedError(state.error);
   return (
     <>
       <p role="status" className="sr-only">
@@ -124,7 +138,7 @@ function PanelOfTab({ tabId }: { tabId: number }) {
             key={one}
             tabId={one}
             destination={destination}
-            isActive={one === tabId}
+            isActive={canShow && one === tabId}
             name={name}
             onName={setName}
           />

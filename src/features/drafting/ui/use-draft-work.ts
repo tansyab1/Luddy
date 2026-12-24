@@ -54,7 +54,7 @@ type Options = Readonly<{
 function useDraftSet({ tabId, workspace }: Options, job: JobState, sentText: string) {
   const [seen, setSeen] = useState({ workspace, job });
   const [set, setSet] = useState(() => storedSet(workspace));
-  const saveEdit = useEditSaver(tabId);
+  const { saveEdit, unsaved } = useEditSaver(tabId);
   if (seen.workspace !== workspace || seen.job !== job) {
     setSeen({ workspace, job });
     const stored = storedSet(workspace);
@@ -76,7 +76,7 @@ function useDraftSet({ tabId, workspace }: Options, job: JobState, sentText: str
   const reportCopy = () => {
     if (set) void ask("draft.used", { tabId, setId: set.setId, how: "copy" });
   };
-  return { set, edit, reportCopy };
+  return { set, unsaved, edit, reportCopy };
 }
 
 /** The text of the post, as the user sees it. */
@@ -109,7 +109,7 @@ export function useDraftWork(options: Options) {
   const { state: job, start: startJob, cancel } = useJob();
   const [sentText, setSentText] = useState("");
   const [solved, setSolved] = useState<AppError | null>(null);
-  const { set, edit, reportCopy } = useDraftSet(options, job, sentText);
+  const { set, unsaved, edit, reportCopy } = useDraftSet(options, job, sentText);
   const isDone = job.status === "done";
   useEffect(() => {
     if (isDone) onStored();
@@ -141,12 +141,16 @@ export function useDraftWork(options: Options) {
     status: job.status,
     error,
     set,
+    unsaved,
     start,
     cancel,
     edit,
     reportCopy,
-    /** The user has removed the cause of the error. */
-    dismissError: () => setSolved(error),
+    /** The user has removed the cause of the error. The text stays open, with the button below it. */
+    dismissError: () => {
+      setSolved(error);
+      post.unfold();
+    },
   };
 }
 

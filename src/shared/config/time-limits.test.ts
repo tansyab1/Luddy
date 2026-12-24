@@ -13,7 +13,7 @@ afterEach(() => Reflect.deleteProperty(globalThis, TEST_LIMITS_KEY));
 
 describe("timeLimit in the e2e build", () => {
   it("is the real limit of limits.ts for every time limit", () => {
-    expect(NAMES).toHaveLength(7);
+    expect(NAMES).toHaveLength(8);
     for (const name of NAMES) expect(timeLimit(name)).toBe(limits[name]);
   });
 

@@ -35,6 +35,8 @@ const generate = (signal = new AbortController().signal) =>
     baseUrl: OPENAI,
     signal,
     withKey: lendKey(vault, "openai"),
+    modelFact: "unknown",
+    jsonMode: null,
   });
 const save = (origin: string) =>
   vault.putSecret("provider:openai", { value: KEY, origin, keyMode: "stored" });
@@ -48,6 +50,33 @@ beforeEach(() => {
   useEmptyDatabase();
   vault = createVault({ session: createFakeSessionArea().area, onWrite: () => Promise.resolve() });
   transport.mockReset().mockImplementation(neverAnswer);
+});
+
+describe("no saved key", () => {
+  const borrow = (provider: "openai" | "compatible") =>
+    lendKey(vault, provider)(OPENAI, (key) => Promise.resolve(`got "${key}"`));
+
+  it("is E1 where a key is needed", async () => {
+    await expect(borrow("openai")).rejects.toMatchObject({
+      error: { code: "E1", reason: "key_missing" },
+    });
+  });
+
+  it("is an empty key for a custom endpoint, where it is optional", async () => {
+    expect(await borrow("compatible")).toBe('got ""');
+  });
+
+  it("a key for another address is not optional", async () => {
+    await vault.putSecret("provider:compatible", {
+      value: KEY,
+      origin: "https://a.invalid",
+      keyMode: "stored",
+    });
+
+    await expect(borrow("compatible")).rejects.toMatchObject({
+      error: { code: "E1", reason: "key_wrong_origin" },
+    });
+  });
 });
 
 describe("a saved key", () => {

@@ -39,26 +39,56 @@ function useCopy(field: RefObject<HTMLTextAreaElement | null>, onCopied: () => v
   return { status: result?.status ?? null, copy, reset: () => setResult(null) };
 }
 
+type CopyRowProps = Readonly<{
+  text: string;
+  surface: Surface;
+  isCopied: boolean;
+  onCopy: () => void;
+}>;
+
+const CopyRow = ({ text, surface, isCopied, onCopy }: CopyRowProps) => (
+  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <Button
+      variant={surface === "panel" ? "default" : "outline"}
+      disabled={text.trim() === ""}
+      onClick={onCopy}
+    >
+      {common.buttons.copy}
+    </Button>
+    <p role="status" className="flex min-w-0 items-center gap-1.5 text-sm">
+      {isCopied && (
+        <>
+          <Check aria-hidden="true" strokeWidth={1.75} className="size-4 shrink-0 text-success" />
+          <span className="min-w-0">{drafting.copied[surface]}</span>
+        </>
+      )}
+    </p>
+  </div>
+);
+
 type OpenDraftProps = Readonly<{
   draft: ShownDraft;
+  /** The last change could not be stored. */
+  isUnsaved: boolean;
   surface: Surface;
   onEdit: (text: string) => void;
   onCopied: () => void;
 }>;
 
 /** What stands in an open row. A model wrote the text, so it is only ever shown as text. */
-const OpenDraft = ({ draft, surface, onEdit, onCopied }: OpenDraftProps) => {
+const OpenDraft = ({ draft, isUnsaved, surface, onEdit, onCopied }: OpenDraftProps) => {
   const field = useRef<HTMLTextAreaElement>(null);
   const { status, copy, reset } = useCopy(field, onCopied);
   const text = draft.editedText ?? draft.text;
-  const errorId = `copy-failed-${draft.draftId}`;
+  const [copyErrorId, saveErrorId] = [`copy-failed-${draft.draftId}`, `unsaved-${draft.draftId}`];
+  const errorIds = [status === "failed" && copyErrorId, isUnsaved && saveErrorId].filter(Boolean);
   return (
     <div className="flex flex-col gap-2">
       <Textarea
         ref={field}
         variant="draft"
         aria-label={drafting.draftName({ angle: drafting.angles[draft.angle] })}
-        aria-describedby={status === "failed" ? errorId : undefined}
+        aria-describedby={errorIds.join(" ") || undefined}
         maxLength={SENT_TEXT_MAX_CHARS}
         value={text}
         onChange={(event) => {
@@ -66,32 +96,21 @@ const OpenDraft = ({ draft, surface, onEdit, onCopied }: OpenDraftProps) => {
           if (status === "failed") reset();
         }}
       />
+      {isUnsaved && (
+        <FieldError id={saveErrorId} isAlert>
+          {drafting.notSaved}
+        </FieldError>
+      )}
       {status === "failed" && (
-        <FieldError id={errorId} isAlert>
+        <FieldError id={copyErrorId} isAlert>
           {drafting.copyFailed}
         </FieldError>
       )}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Button
-          variant={surface === "panel" ? "default" : "outline"}
-          disabled={text.trim() === ""}
-          onClick={() => void copy(text)}
-        >
-          {common.buttons.copy}
-        </Button>
-        <p role="status" className="flex min-w-0 items-center gap-1.5 text-sm">
-          {status === "copied" && (
-            <>
-              <Check
-                aria-hidden="true"
-                strokeWidth={1.75}
-                className="size-4 shrink-0 text-success"
-              />
-              <span className="min-w-0">{drafting.copied[surface]}</span>
-            </>
-          )}
-        </p>
-      </div>
+      <CopyRow
+        {...{ text, surface }}
+        isCopied={status === "copied"}
+        onCopy={() => void copy(text)}
+      />
     </div>
   );
 };
@@ -99,12 +118,14 @@ const OpenDraft = ({ draft, surface, onEdit, onCopied }: OpenDraftProps) => {
 type DraftLedgerProps = Readonly<{
   surface: Surface;
   drafts: readonly ShownDraft[];
+  /** The IDs of drafts whose last change could not be stored. */
+  unsaved: ReadonlySet<string>;
   onEdit: (draftId: string, text: string) => void;
   onCopied: () => void;
 }>;
 
 /** Three drafts, of which one is open. Give it the ID of the set as `key`. */
-export function DraftLedger({ surface, drafts, onEdit, onCopied }: DraftLedgerProps) {
+export function DraftLedger({ surface, drafts, unsaved, onEdit, onCopied }: DraftLedgerProps) {
   const [openId, setOpenId] = useState(drafts[0]?.draftId ?? "");
   const items = drafts.map((draft) => ({
     value: draft.draftId,
@@ -113,6 +134,7 @@ export function DraftLedger({ surface, drafts, onEdit, onCopied }: DraftLedgerPr
     content: (
       <OpenDraft
         draft={draft}
+        isUnsaved={unsaved.has(draft.draftId)}
         surface={surface}
         onEdit={(text) => onEdit(draft.draftId, text)}
         onCopied={onCopied}

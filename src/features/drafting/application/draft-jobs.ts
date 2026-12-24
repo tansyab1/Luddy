@@ -2,6 +2,7 @@
 import type { z } from "zod";
 import {
   type CallContext,
+  contextFor,
   type GenerateRequest,
   type ModelProvider,
   readAnswer,
@@ -44,10 +45,11 @@ function refuseTooLong(source: PostContext): void {
 const createAsk =
   ({ providers, withKeyOf }: Options) =>
   <T>({ send }: JobContext, request: GenerateRequest, answer: z.ZodType<T>): Promise<T> =>
-    send(async (signal, { providerType, model, baseUrl }) => {
+    send(async (signal, to) => {
+      const { providerType } = to;
       const provider = providerType && providers.get(providerType);
       if (!provider) throw notAvailable();
-      const context = { model, baseUrl, signal, withKey: withKeyOf(providerType) };
+      const context = contextFor(to, signal, withKeyOf(providerType));
       const { text } = await provider.generate(request, context);
       return readAnswer(providerType, text, answer);
     });

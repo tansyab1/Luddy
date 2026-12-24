@@ -1,8 +1,7 @@
 /** OpenAI Responses: streaming, structured output and `web_search`. */
 import type { MockAnswer, MockFormat, MockReply } from "../format";
+import { frame, partsOf, textOf } from "../text";
 
-const SHORTEST_PART = 12;
-const MOST_PARTS = 50;
 const USAGE = { input_tokens: 10, output_tokens: 20, total_tokens: 30 };
 
 type Asked = Readonly<{ model: string; stream: boolean; tools: readonly { type?: string }[] }>;
@@ -15,18 +14,6 @@ const askedOf = (body: unknown): Asked => {
     stream: known?.stream === true,
     tools: known?.tools ?? [],
   };
-};
-
-const textOf = ({ content, end }: MockAnswer) => {
-  const text = typeof content === "string" ? content : JSON.stringify(content);
-  return end === "cut-off" ? text.slice(0, Math.floor(text.length / 2)) : text;
-};
-
-const partsOf = (text: string) => {
-  const size = Math.max(SHORTEST_PART, Math.ceil(text.length / MOST_PARTS));
-  return Array.from({ length: Math.ceil(text.length / size) }, (_, index) =>
-    text.slice(index * size, (index + 1) * size),
-  );
 };
 
 const searchCall = (sources: MockAnswer["sources"]) => ({
@@ -108,7 +95,7 @@ function eventsOfItem(item: Response["output"][number], output_index: number): E
   return [{ ...start, item: { ...item, status: "in_progress", content: [] } }, ...parts, done];
 }
 
-const frame = (event: Event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+const frameOf = (event: Event) => frame(event, event.type);
 
 function streamOf(response: Response): MockReply {
   const empty = { ...response, status: "in_progress", output: [], usage: null };
@@ -121,8 +108,8 @@ function streamOf(response: Response): MockReply {
   return {
     status: 200,
     contentType: "text/event-stream",
-    chunks: events.map((event, sequence_number) => frame({ ...event, sequence_number })),
-    filler: frame({ type: "response.output_text.delta", output_index: 0, delta: "more " }),
+    chunks: events.map((event, sequence_number) => frameOf({ ...event, sequence_number })),
+    filler: frameOf({ type: "response.output_text.delta", output_index: 0, delta: "more " }),
   };
 }
 

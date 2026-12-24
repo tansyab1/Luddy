@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -296,6 +296,21 @@ describe("the drafts", () => {
 
     expect(screen.getByDisplayValue("New insight.")).toBeDefined();
   });
+
+  it("that come back from the store after a job do not replace what was typed since", async () => {
+    const { rerender } = show();
+    await start();
+    await answer({ type: "result", result });
+    await user().type(screen.getByLabelText("Draft: Add insight"), " Typed.");
+    const drafts_ = drafts.map((one) => ({ ...one, editedText: null }));
+    rerender(
+      <Tab
+        workspace={{ ...stored, draftSet: { setId: "set-1", isUsed: false, drafts: drafts_ } }}
+      />,
+    );
+
+    expect(screen.getByDisplayValue("A thought with <b>signs</b>. Typed.")).toBeDefined();
+  });
 });
 
 describe("editing", () => {
@@ -339,6 +354,59 @@ describe("editing", () => {
     unmount();
 
     expect(messages("workspace.save-edit")).toHaveLength(1);
+  });
+
+  it.each([
+    ["the page away", () => window.dispatchEvent(new Event("pagehide"))],
+    ["the focus away", () => window.dispatchEvent(new Event("blur"))],
+    ["the panel out of sight", () => document.dispatchEvent(new Event("visibilitychange"))],
+  ])("is saved once when Chrome takes %s before the half second is over", async (_name, leave) => {
+    const { unmount } = show(stored);
+    await user().type(screen.getByLabelText("Draft: Add insight"), "!");
+    act(() => void leave());
+    expect(messages("workspace.save-edit")).toHaveLength(1);
+    await wait(600);
+    unmount();
+
+    expect(messages("workspace.save-edit")).toHaveLength(1);
+  });
+
+  describe("that cannot be saved", () => {
+    const NOT_SAVED = "This change was not saved. Copy the text to keep it.";
+    const failOnce = () =>
+      sendMessage.mockResolvedValueOnce({ v: 1, ok: false, error: { code: "E9", reason: "x" } });
+    const type = async (name: string, text: string) => {
+      await user().type(screen.getByLabelText(name), text);
+      await wait(600);
+    };
+
+    it("is said at that draft, which can still be copied", async () => {
+      await showDrafts();
+      failOnce();
+      await type("Draft: Add insight", "!");
+
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toBe(NOT_SAVED);
+      expect(screen.getByLabelText("Draft: Add insight").getAttribute("aria-describedby")).toBe(
+        alert.id,
+      );
+      await press("Copy");
+      expect(writeText).toHaveBeenCalledExactlyOnceWith("A thought with <b>signs</b>.!");
+      await press("Ask a question");
+      expect(screen.queryByText(NOT_SAVED)).toBeNull();
+      await press("Add insight");
+      expect(screen.getByText(NOT_SAVED)).toBeDefined();
+    });
+
+    it("is no longer said once a later change was saved", async () => {
+      await showDrafts();
+      failOnce();
+      await type("Draft: Add insight", "!");
+      expect(screen.getByText(NOT_SAVED)).toBeDefined();
+      await type("Draft: Add insight", "!");
+
+      expect(screen.queryByText(NOT_SAVED)).toBeNull();
+    });
   });
 
   it("an empty draft cannot be copied or saved", async () => {
@@ -463,6 +531,18 @@ describe("errors", () => {
     });
     expect(requests).toHaveLength(1);
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.activeElement).toBe(button("Draft comments"));
+  });
+
+  it("after Allow access the button to draft has the focus, also with older drafts", async () => {
+    show(stored);
+    await user().click(changeText());
+    await press("Draft comments");
+    await fail({ code: "E13", reason: "no_access", provider: "openai" });
+    await press("Allow access");
+
+    // Chrome answers after the click.
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(document.activeElement).toBe(button("Draft comments"));
   });
 
