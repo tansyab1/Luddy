@@ -1,9 +1,9 @@
 /** The components of the design system in a real browser. jsdom has no layout, colour or focus. */
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { AxeBuilder } from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 import { build, type Rolldown } from "vite";
+import { violationsOf } from "./support/axe";
 
 const ROOT = fileURLToPath(new URL("../gallery", import.meta.url));
 /** Never leaves the browser: the test answers it with the files of the gallery. */
@@ -56,10 +56,9 @@ const test = base.extend<object, { files: Files }>({
 const group = (page: Page, name: string) => page.locator(`[data-gallery="${name}"]`);
 
 async function seriousProblems(page: Page): Promise<string[]> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  return violations
+  return (await violationsOf(page))
     .filter(({ impact }) => impact === "serious" || impact === "critical")
-    .map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join(" ")}`);
+    .map(({ text }) => text);
 }
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -82,8 +81,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await page.keyboard.press("Escape");
 
         await page.getByRole("button", { name: "Open while it fails" }).click();
-        // Its overlay fades in, and axe would measure the colours on the way.
-        await expect(page.getByRole("alertdialog").locator("..")).toHaveCSS("opacity", "1");
+        await expect(page.getByRole("alertdialog")).toBeVisible();
         expect(await seriousProblems(page)).toEqual([]);
       });
     });

@@ -34,6 +34,7 @@ const send = vi.fn();
 const store = vi.fn();
 const report = vi.fn();
 const lend = vi.fn();
+const contextTokensOf = vi.fn<(place: object) => Promise<number | null>>();
 const { signal } = new AbortController();
 const context = { signal, report, send, store } as unknown as JobContext;
 const adapter: ModelProvider = {
@@ -45,8 +46,16 @@ const base = { v: 1, requestId: "request-1", destinationId: "shown", tabId: TAB 
 
 let session: SessionStore;
 const jobs = () =>
-  createDraftJobs({ providers: new Map([["openai", adapter]]), withKeyOf: lend, session });
-const draft = (source = post, extra: { intentId?: string } = {}) =>
+  createDraftJobs({
+    providers: new Map([["openai", adapter]]),
+    withKeyOf: lend,
+    contextTokensOf,
+    session,
+  });
+const draft = (
+  source = post,
+  extra: { intentId?: string; isPartKnown?: boolean; replaces?: string } = {},
+) =>
   jobs().draft(
     {
       from: "panel",
@@ -81,6 +90,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   session = createSessionStore(createFakeSessionArea().area);
   lend.mockReturnValue("the key lender");
+  contextTokensOf.mockResolvedValue(null);
   send.mockImplementation((request: (signal: AbortSignal, to: JobDestination) => unknown) =>
     request(signal, confirmed),
   );
@@ -176,16 +186,116 @@ describe("a draft job", () => {
     expect((await workspace()).research).toBeNull();
   });
 
-  it("a text that is too long is E14, and nothing of it is sent or cut", async () => {
-    const comments = [{ role: "Commenter 1", text: "A comment." }];
+  describe("with more text than the model can take", () => {
+    const long = { ...post, text: `${"x".repeat(12_000)}THE END` };
 
-    await expect(
-      draft({ ...post, text: "x".repeat(11_995), comments: [...comments] }),
-    ).rejects.toMatchObject({ error: { code: "E14" } });
-    expect(send).not.toHaveBeenCalled();
+    it("sends the first part if the user has seen the notice, and keeps the whole text", async () => {
+      await draft(long, { isPartKnown: true });
 
-    await draft({ ...post, text: "x".repeat(12_000) });
-    expect(send).toHaveBeenCalledOnce();
+      expect(sentRequest().input).toContain("x".repeat(12_000));
+      expect(sentRequest().input).not.toContain("THE END");
+      expect(sentRequest().input).toContain("post_is_incomplete");
+      expect((await workspace()).source).toEqual(long);
+    });
+
+    it.each([{}, { isPartKnown: false }])(
+      "sends nothing without that notice (%j)",
+      async (extra) => {
+        await expect(draft(long, extra)).rejects.toMatchObject({
+          error: { code: "E14", reason: "text_too_long" },
+        });
+        expect(generate).not.toHaveBeenCalled();
+        expect(await session.readWorkspace(TAB)).toEqual({ status: "missing" });
+      },
+    );
+
+    it("never cuts the comment that is answered: nothing is sent", async () => {
+      const target = { role: null, text: "t".repeat(12_001) };
+      await expect(draft({ ...post, target }, { isPartKnown: true })).rejects.toMatchObject({
+        error: { code: "E14" },
+      });
+      expect(generate).not.toHaveBeenCalled();
+    });
+
+    it("takes the size from the model that the text goes to, at the last moment", async () => {
+      contextTokensOf.mockResolvedValue(4_096);
+      const text = "y".repeat(11_000);
+      await expect(draft({ ...post, text })).rejects.toMatchObject({ error: { code: "E14" } });
+      expect(contextTokensOf).toHaveBeenLastCalledWith({
+        providerType: "openai",
+        model: "model-a",
+        baseUrl: "https://confirmed.invalid/v1",
+        signal,
+      });
+      await draft({ ...post, text }, { isPartKnown: true });
+      expect(sentRequest().input.length).toBeLessThan(7_000);
+    });
+
+    it("the text and the draft that is adjusted count together", async () => {
+      contextTokensOf.mockResolvedValue(4_096);
+      const { drafts } = await draft();
+      const id = drafts[0]?.draftId ?? "";
+      generate.mockClear();
+      await expect(adjust(id, "z".repeat(9_000))).rejects.toMatchObject({ error: { code: "E14" } });
+      expect(generate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("beside edited drafts", () => {
+    const editFirst = async () => {
+      const { setId, drafts } = await draft();
+      await session.saveEdit(TAB, { setId, draftId: drafts[0]?.draftId ?? "", text: "My words." });
+      generate.mockClear();
+      return setId;
+    };
+    const firstEdit = async () => (await workspace()).draftSet?.drafts[0]?.editedText;
+
+    it("sends nothing and keeps them, unless the user gave up that set", async () => {
+      const setId = await editFirst();
+      for (const extra of [{}, { replaces: "another-set" }]) {
+        await expect(draft(post, extra)).rejects.toMatchObject({
+          error: { code: "E9", reason: "edited_drafts" },
+        });
+      }
+      expect(generate).not.toHaveBeenCalled();
+      expect(await firstEdit()).toBe("My words.");
+
+      await draft(post, { replaces: setId });
+      expect(await firstEdit()).toBeNull();
+    });
+
+    it("keeps an edit that was made in another place while the request ran", async () => {
+      const { setId, drafts } = await draft();
+      generate.mockImplementationOnce(async () => {
+        const draftId = drafts[0]?.draftId ?? "";
+        await session.saveEdit(TAB, { setId, draftId, text: "Just now." });
+        return { text: JSON.stringify(TEXTS), stopReason: "complete" };
+      });
+      await expect(draft()).rejects.toMatchObject({ error: { reason: "edited_drafts" } });
+      expect(await firstEdit()).toBe("Just now.");
+    });
+
+    it("text that is as it came is no edit", async () => {
+      const { setId, drafts } = await draft();
+      const [first] = drafts;
+      if (!first) throw new Error("no draft");
+      await session.saveEdit(TAB, { setId, draftId: first.draftId, text: first.text });
+      expect((await draft()).setId).not.toBe(setId);
+    });
+  });
+
+  it("uses up the text that has waited for it, but not one that comes meanwhile", async () => {
+    await session.putIncoming(TAB, { tab: "draft", source: post });
+    await draft();
+    expect(await session.readIncoming(TAB)).toBeNull();
+
+    await session.putIncoming(TAB, { tab: "draft", source: post });
+    generate.mockImplementationOnce(async () => {
+      await session.putIncoming(TAB, { tab: "draft", source: { ...post, text: "Newer" } });
+      return { text: JSON.stringify(TEXTS), stopReason: "complete" };
+    });
+    await draft();
+    expect((await session.readIncoming(TAB))?.source?.text).toBe("Newer");
   });
 
   it("does not leave findings out silently, as long as it cannot use them", async () => {
@@ -220,7 +330,8 @@ describe("an adjust job", () => {
       draft: { draftId: first, angle: "insight", text: "Shorter." },
     });
     expect((await workspace()).draftSet?.drafts).toEqual([
-      { draftId: first, angle: "insight", text: "Shorter.", editedText: null },
+      // The user's words went into it, so it counts as an edit: new drafts must ask first.
+      { draftId: first, angle: "insight", text: TEXTS.insight, editedText: "Shorter." },
       { draftId: second, angle: "question", text: TEXTS.question, editedText: "My question?" },
       { draftId: third, angle: "counterpoint", text: TEXTS.counterpoint, editedText: null },
     ]);

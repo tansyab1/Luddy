@@ -37,7 +37,10 @@ const listeners = {
   connect: vi.fn<(listener: (port: chrome.runtime.Port) => void) => void>(),
   message: vi.fn(),
   installed: vi.fn<(listener: (details: { reason: string }) => void) => void>(),
+  menu: vi.fn(),
 };
+const create = vi.fn();
+const removeAll = vi.fn((done: () => void) => done());
 const setPanelBehavior = vi.fn(() => Promise.resolve());
 const sendMessage = vi.fn(() => Promise.resolve());
 
@@ -99,6 +102,7 @@ beforeEach(() => {
     },
     storage: { session: createFakeSessionArea().area },
     tabs: { query: () => Promise.resolve([]), sendMessage },
+    contextMenus: { onClicked: { addListener: listeners.menu }, create, removeAll },
     sidePanel: { open: vi.fn(), setPanelBehavior },
   });
   void background.main();
@@ -108,6 +112,7 @@ it("registers every listener before it waits for anything", () => {
   expect(listeners.connect).toHaveBeenCalledOnce();
   expect(listeners.message).toHaveBeenCalledOnce();
   expect(listeners.installed).toHaveBeenCalledOnce();
+  expect(listeners.menu).toHaveBeenCalledOnce();
 });
 
 it("the toolbar button and the shortcut open the side panel", () => {
@@ -145,6 +150,17 @@ describe("Chrome's install event", () => {
       expect(createTab).not.toHaveBeenCalled();
     },
   );
+});
+
+it.each(["install", "update", "chrome_update"])("the menu item is made on %s", (reason) => {
+  create.mockClear();
+  vi.stubGlobal("chrome", {
+    ...chrome,
+    runtime: { ...chrome.runtime, getURL: (path: string) => path },
+    tabs: { ...chrome.tabs, create: () => Promise.resolve({}) },
+  });
+  listeners.installed.mock.lastCall?.[0]({ reason });
+  expect(create).toHaveBeenCalledOnce();
 });
 
 describe("a running job", () => {

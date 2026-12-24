@@ -57,7 +57,9 @@ describe("the finish view (OB4)", () => {
       "2Find the Luddy control on a post.",
       "3Choose Draft comments.",
     ]);
-    expect(query).toHaveBeenCalledWith({ url: ["https://www.linkedin.com/*"] });
+    await waitFor(() =>
+      expect(query).toHaveBeenCalledWith({ url: ["https://www.linkedin.com/*"] }),
+    );
     expect(screen.queryByText(RELOAD)).toBeNull();
     unmount();
 

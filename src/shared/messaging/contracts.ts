@@ -22,12 +22,12 @@ import {
 import { appError, PROVIDER_TYPES, providerType, searchServiceId } from "./errors";
 
 // Limits of this contract only. They bound a message; they are not product rules.
-const LABEL_MAX_CHARS = 200;
+export const LABEL_MAX_CHARS = 200;
 const SENTENCES_MAX_CHARS = 2_000;
 const ADDRESS_MAX_CHARS = 2_048;
 const SECRET_MAX_CHARS = 1_000;
 const OPINIONS_MAX_COUNT = 20;
-const MODELS_MAX_COUNT = 200;
+export const MODELS_MAX_COUNT = 200;
 const USAGE_ROWS_MAX_COUNT = 2_000;
 const LAST_CHARS_SHOWN = 4;
 
@@ -64,6 +64,17 @@ export const postContext = z.strictObject({
     .max(COMMENTS_MAX_COUNT),
   isShortened: z.boolean(),
   hasMedia: z.boolean(),
+});
+
+/**
+ * Text that the user has sent to the panel, and that no draft was made from yet. It waits beside the
+ * work of the tab, so that it cannot replace drafts. `source` is null if it came from a page with
+ * private messages: then Luddy has not kept it.
+ */
+const incoming = z.strictObject({
+  incomingId: id,
+  tab: z.enum(["draft", "research"]),
+  source: postContext.nullable(),
 });
 
 const draftTask = z.enum(["comment", "reply"]);
@@ -149,11 +160,16 @@ const researchResult = z.discriminatedUnion("mode", [
 
 // Jobs: the port named `job`
 const jobBase = { v, requestId: id, destinationId: id };
+/** The notice that only a part of the text is used stood on the screen (R-031). */
+const partNotice = { isPartKnown: z.boolean().optional() };
 const draftFields = {
   kind: z.literal("draft"),
   task: draftTask,
   source: postContext,
   intentId: id.optional(),
+  ...partNotice,
+  /** The set with edits that the user gives up for the new one (AC-006c). */
+  replaces: id.optional(),
 };
 const adjustFields = {
   kind: z.literal("adjust"),
@@ -161,6 +177,7 @@ const adjustFields = {
   text: editedText,
   change: draftChange,
   source: postContext,
+  ...partNotice,
 };
 const MISSING_TEXT = "a comment needs the post, a reply needs its target";
 
@@ -392,6 +409,15 @@ const setupRoute = z.enum([
   ...PROVIDER_TYPES.map((type) => `providers/${type}` as const),
 ]);
 
+/** A provider as the settings show it, with what may be known about its key. */
+const providerEntry = z.strictObject({
+  provider: providerType,
+  model: label,
+  baseUrl: webAddress,
+  lastTestedAt: moment.nullable(),
+  secret: secretInfo.nullable(),
+});
+
 const claimIds = z.array(id).min(1).max(CLAIMS_MAX_COUNT).refine(isDistinct, "names a claim twice");
 
 // One-shot messages
@@ -465,7 +491,7 @@ export const MESSAGES = {
   },
   "workspace.get": {
     requests: { panel: message("workspace.get", { tabId }) },
-    response: z.strictObject({ workspace: workspace.nullable() }),
+    response: z.strictObject({ workspace: workspace.nullable(), incoming: incoming.nullable() }),
   },
   "workspace.save-edit": {
     requests: {
@@ -493,15 +519,12 @@ export const MESSAGES = {
       searchSource,
       providers: z
         .array(
-          z.strictObject({
-            provider: providerType,
-            model: label,
-            baseUrl: webAddress,
-            lastTestedAt: moment.nullable(),
-            secret: secretInfo.nullable(),
-          }),
+          /** Where its text goes, as in the destination line. */
+          providerEntry.extend({ place: destination.shape.icon }),
         )
         .max(PROVIDER_TYPES.length),
+      /** What was entered and has not passed a test. The next test uses it, and nothing else does. */
+      tried: z.array(providerEntry).max(PROVIDER_TYPES.length),
       searchSecrets: z.array(secretInfo).max(searchServiceId.options.length),
     }),
   },
@@ -518,12 +541,21 @@ export const MESSAGES = {
      */
     response: z.strictObject({ destination: destination.nullable() }),
   },
+  /** The models that an Ollama at this address has. No text of the user is in the question. */
+  "settings.list-models": {
+    requests: fromApp("settings.list-models", { baseUrl: webAddress }),
+    response: z.strictObject({ models: z.array(model).max(MODELS_MAX_COUNT) }),
+  },
   "settings.use-provider": {
     requests: fromApp("settings.use-provider", { provider: providerType }),
     response: nothing,
   },
   "settings.remove-provider": {
-    requests: fromApp("settings.remove-provider", { provider: providerType }),
+    requests: fromApp("settings.remove-provider", {
+      provider: providerType,
+      /** Drops what was entered and never worked, and keeps the setup that works. */
+      onlyTried: z.literal(true).optional(),
+    }),
     response: nothing,
   },
   "settings.set-search-source": {
@@ -541,6 +573,8 @@ export const MESSAGES = {
       id: secretId,
       value: filledText(SECRET_MAX_CHARS),
       keyMode,
+      /** The address that the user entered the key for. Needed for a provider (SR-9). */
+      baseUrl: webAddress.optional(),
     }),
     response: z.strictObject({ last4: lastChars }),
   },
@@ -605,7 +639,9 @@ export type JobEvent = z.infer<typeof jobEvent>;
 export type JobStep = (typeof JOB_STEPS)[number];
 export type Destination = z.infer<typeof destination>;
 export type TextBudget = z.infer<typeof textBudget>;
+export type Incoming = z.infer<typeof incoming>;
 export type PublicState = z.infer<typeof publicState>;
+export type ProviderEntry = z.infer<typeof providerEntry>;
 export type Workspace = z.infer<typeof workspace>;
 export type VoiceProfile = z.infer<typeof voiceProfile>;
 export type SecretId = z.infer<typeof secretId>;

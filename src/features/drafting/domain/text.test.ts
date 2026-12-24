@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addressesIn, cleanDraft, findGaps, withoutHidden } from "./text";
+import { findGaps } from "@/shared/lib/gaps";
+import { addressesIn, cleanDraft, withoutHidden } from "./text";
 
 const LINK_GAP = "[add your own link]";
 const chars = (...codes: number[]) => String.fromCodePoint(...codes);

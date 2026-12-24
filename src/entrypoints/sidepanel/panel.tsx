@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DraftTab } from "@/features/drafting/ui/draft-tab";
 import { useDraftWork } from "@/features/drafting/ui/use-draft-work";
 import { openApp } from "@/features/panel/ui/open-app";
@@ -15,7 +15,8 @@ import { ResearchTab } from "@/features/research/ui/research-tab";
 import { WORKSPACES_MAX_COUNT } from "@/shared/config/limits";
 import { common } from "@/shared/i18n/en/common";
 import { panel } from "@/shared/i18n/en/panel";
-import type { Destination, Workspace } from "@/shared/messaging/contracts";
+import { textBudget } from "@/shared/lib/text-budget";
+import type { Destination, PublicState, ResponseData } from "@/shared/messaging/contracts";
 import type { AppError } from "@/shared/messaging/errors";
 import { useWorkerData } from "@/shared/messaging/use-state";
 import { Tabs } from "@/shared/ui/tabs";
@@ -42,30 +43,49 @@ function useAnnouncement(view: View): string {
 
 type WorkProps = Readonly<{
   tabId: number;
-  destination: Destination;
+  state: Pick<PublicState, "page" | "textBudget"> & Readonly<{ destination: Destination }>;
   /** The user looks at this browser tab now. */
   isActive: boolean;
   name: TabName;
   onName: (name: TabName) => void;
 }>;
 
-type LoadedWorkProps = WorkProps & Readonly<{ workspace: Workspace | null; onStored: () => void }>;
+type LoadedWorkProps = WorkProps &
+  Readonly<{ data: ResponseData<"workspace.get">; onStored: () => void }>;
+const CLOUD_BUDGET = textBudget(null);
+
+/** Text that comes for a tab is shown in the view that it was sent to. */
+function useIncomingView({ data: { incoming }, isActive, onName }: LoadedWorkProps) {
+  const seenId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!isActive || !incoming || incoming.incomingId === seenId.current) return;
+    seenId.current = incoming.incomingId;
+    onName(incoming.tab);
+  }, [isActive, incoming, onName]);
+}
 
 /** Holds the work of one browser tab also while another tab is active, and shows nothing then. */
 function LoadedWork(props: LoadedWorkProps) {
-  const { workspace, destination, isActive, name, onName } = props;
-  const draftWork = useDraftWork(props);
+  const { data, state, tabId, isActive, name, onName, onStored } = props;
+  const { workspace, incoming } = data;
+  const { destination, page, textBudget: budget } = state;
+  useIncomingView(props);
+  const draftWork = useDraftWork({
+    ...{ tabId, workspace, incoming, destination, onStored },
+    budget: budget ?? CLOUD_BUDGET,
+    isOff: page === "messaging",
+  });
   if (!isActive) return null;
   const items = [
     {
       value: "draft",
       label: panel.tabs.draft,
-      content: <DraftTab work={draftWork} destination={destination} onOpenApp={openApp} />,
+      content: <DraftTab {...{ destination, page }} work={draftWork} onOpenApp={openApp} />,
     },
     {
       value: "research",
       label: panel.tabs.research,
-      content: <ResearchTab workspace={workspace} />,
+      content: <ResearchTab text={incoming?.source?.text ?? workspace?.source.text ?? null} />,
     },
   ];
   return (
@@ -82,15 +102,22 @@ function LoadedWork(props: LoadedWorkProps) {
 function Work(props: WorkProps) {
   const { tabId, isActive } = props;
   const work = useWorkerData("workspace.get", { tabId });
+  const { askAgain } = work;
+  const wasActive = useRef(isActive);
+  // The card in the page may have made drafts for this tab while the user was elsewhere.
+  useEffect(() => {
+    if (isActive && !wasActive.current) askAgain();
+    wasActive.current = isActive;
+  }, [isActive, askAgain]);
   if (work.status === "loading") return isActive ? <Loading /> : null;
   const data = work.status === "ready" ? work.data : work.last;
   // After an error the work stays: it holds what the user typed, and perhaps a running job.
   return (
     <>
       {work.status === "error" && isActive && (
-        <ReadError title={panel.cannotReadTab} onTryAgain={work.askAgain} />
+        <ReadError title={panel.cannotReadTab} onTryAgain={askAgain} />
       )}
-      {data && <LoadedWork {...props} workspace={data.workspace} onStored={work.askAgain} />}
+      {data && <LoadedWork {...props} data={data} onStored={askAgain} />}
     </>
   );
 }
@@ -132,12 +159,13 @@ function PanelOfTab({ tabId }: { tabId: number }) {
       {view === "error" && <ReadError title={common.app.cannotRead} onTryAgain={state.askAgain} />}
       {step && <SetupNeeded step={step} />}
       {/* The key: nothing of one browser tab may be seen beside another. */}
-      {destination &&
+      {known &&
+        destination &&
         visited.map((one) => (
           <Work
             key={one}
             tabId={one}
-            destination={destination}
+            state={{ destination, page: known.page, textBudget: known.textBudget }}
             isActive={canShow && one === tabId}
             name={name}
             onName={setName}

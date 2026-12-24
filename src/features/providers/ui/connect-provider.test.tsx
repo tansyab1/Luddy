@@ -6,21 +6,15 @@ import { providers } from "@/shared/i18n/en/providers";
 import type { AppError } from "@/shared/messaging/errors";
 import { PROVIDERS_IN_BUILD } from "../infrastructure/registry";
 import { ConnectProvider } from "./connect-provider";
-import { PROVIDER_FORMS } from "./provider-forms";
 
-// A second form, to see that nothing here is made for one provider only.
-vi.mock("./provider-forms", async (importActual) => {
-  const { PROVIDER_FORMS: actual } = await importActual<typeof import("./provider-forms")>();
-  const anthropic = {
-    baseUrl: "https://made-up.invalid",
-    suggestedModel: "made-up-model",
-    keyPage: "https://made-up.invalid/keys",
-  };
-  return { PROVIDER_FORMS: { ...actual, anthropic }, actual };
-});
+// As in the first release, which has no search service.
+vi.mock("@/shared/config/build-parts", async (importActual) => ({
+  ...(await importActual<object>()),
+  SEARCH_SERVICE_IDS: [],
+}));
 
 const KEY = "made-up-words-for-a-test-wxyz";
-const MODEL = PROVIDER_FORMS.openai?.suggestedModel ?? "";
+const MODEL = "gpt-6.2-sol";
 const destination = {
   destinationId: "destination-1",
   providerLabel: "OpenAI",
@@ -31,6 +25,25 @@ const destination = {
 };
 const ok = (data: object = {}) => Promise.resolve({ v: 1, ok: true, data });
 const failed = (error: AppError) => Promise.resolve({ v: 1, ok: false, error });
+
+const NO_SETTINGS = {
+  activeProvider: null,
+  searchSource: "none",
+  providers: [] as object[],
+  tried: [] as object[],
+  searchSecrets: [],
+};
+let settings = NO_SETTINGS;
+let changed: (message: object) => void = () => undefined;
+const signal = () => act(() => changed({ v: 1, type: "state.changed" }));
+const entryOf = (provider: string, change: object = {}) => ({
+  provider,
+  model: MODEL,
+  baseUrl: "https://api.openai.com",
+  lastTestedAt: null,
+  secret: { id: `provider:${provider}`, status: "ok", keyMode: "stored", last4: "wxyz" },
+  ...change,
+});
 
 /** Everything that the page asks of Chrome or the worker, in order. */
 let asked: { type?: string; origins?: string[] }[] = [];
@@ -46,16 +59,22 @@ const modelField = () => screen.getByLabelText<HTMLInputElement>("Model");
 
 beforeEach(() => {
   asked = [];
+  settings = NO_SETTINGS;
   port = null;
   isClosed = false;
   answers = {
+    "settings.get": () => ok(settings),
     "settings.save-provider": () => ok({ destination }),
-    "secret.set": () => ok({ last4: "wxyz" }),
+    "secret.set": () => {
+      settings = { ...settings, tried: [entryOf("openai")] };
+      return ok({ last4: "wxyz" });
+    },
     "settings.use-provider": () => ok(),
   };
   request.mockReset().mockResolvedValue(true);
   vi.stubGlobal("chrome", {
     permissions: {
+      contains: () => Promise.resolve(false),
       request: (wanted: { origins: string[] }) => {
         asked.push(wanted);
         return request();
@@ -63,10 +82,13 @@ beforeEach(() => {
     },
     runtime: {
       sendMessage: (message: { type: string }) => {
-        asked.push(message);
+        if (message.type !== "settings.get") asked.push(message);
         return answers[message.type]?.();
       },
-      onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      onMessage: {
+        addListener: (listener: typeof changed) => (changed = listener),
+        removeListener: vi.fn(),
+      },
       connect: () => {
         const { worker, screen: own } = createFakePort();
         port = worker;
@@ -119,34 +141,31 @@ describe("the choices", () => {
     expect(screen.queryByRole("button", { name: "Test connection" })).toBeNull();
   });
 
-  it("those that this version cannot use yet say so and cannot be chosen", async () => {
+  it("all can be chosen, and those that this build leaves out are not there", async () => {
     render(<ConnectProvider />);
-    const ollama = screen.getByRole("radio", { name: "Ollama" });
-    expect(ollama.getAttribute("aria-disabled")).toBe("true");
-    const { id } = screen.getAllByText(/Not in this version yet\./).at(-1) ?? {};
-    expect(ollama.getAttribute("aria-describedby")).toBe(id);
-    await userEvent.click(ollama);
-
-    expect(ollama.getAttribute("aria-checked")).toBe("false");
-  });
-
-  it("no form is there for a provider without an adapter", async () => {
-    const { actual } = await vi.importMock<{ actual: object }>("./provider-forms");
-    const withForm = Object.entries(actual).flatMap(([type, form]) => (form ? [type] : []));
-
-    expect(withForm).not.toEqual([]);
-    expect(withForm.filter((type) => !PROVIDERS_IN_BUILD.some((one) => one === type))).toEqual([]);
-  });
-
-  // The adapters are written before their fields (T-040). Until then nobody can reach half a setup.
-  it("a provider with an adapter but without a form cannot be chosen", () => {
-    const withoutForm = PROVIDERS_IN_BUILD.filter((type) => PROVIDER_FORMS[type] === null);
-    render(<ConnectProvider />);
-
-    for (const type of withoutForm) {
+    for (const type of PROVIDERS_IN_BUILD) {
       const choice = screen.getByRole("radio", { name: providers.names[type] });
-      expect(choice.getAttribute("aria-disabled")).toBe("true");
+      await userEvent.click(choice);
+      expect(choice.getAttribute("aria-checked")).toBe("true");
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(providers.names[type]);
     }
+    expect(screen.getAllByRole("radio", { name: /AI|a/i }).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["OpenAI", false],
+    ["Anthropic", false],
+    ["Google Gemini", true],
+    ["OpenAI-compatible", true],
+    ["Ollama", true],
+  ])("%s says before the setup that it does not check claims: %s", (name, isSaid) => {
+    render(<ConnectProvider />);
+    const id = screen.getByRole("radio", { name }).getAttribute("aria-describedby") ?? "";
+
+    const words = document.getElementById(id)?.textContent ?? "";
+    expect(words.includes("Luddy lists claims but does not check them.")).toBe(isSaid);
+    // No search service is in this build, so none is promised.
+    expect(words).not.toContain("search key");
   });
 });
 
@@ -174,7 +193,7 @@ describe("the fields", () => {
     await userEvent.click(screen.getByRole("radio", { name: "Forget when Chrome closes" }));
     await userEvent.click(screen.getByRole("radio", { name: "Anthropic" }));
     expect(keyField().value).toBe("");
-    expect(modelField().value).toBe("made-up-model");
+    expect(modelField().value).toBe("claude-opus-5-6");
     await userEvent.type(modelField(), "-2");
     await userEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
 
@@ -184,7 +203,7 @@ describe("the fields", () => {
       screen.getByRole("radio", { name: "Forget when Chrome closes" }).getAttribute("aria-checked"),
     ).toBe("true");
     await userEvent.click(screen.getByRole("radio", { name: "Anthropic" }));
-    expect(modelField().value).toBe("made-up-model-2");
+    expect(modelField().value).toBe("claude-opus-5-6-2");
   });
 
   it("an empty key is an error at its field, and nothing is asked or sent", async () => {
@@ -231,7 +250,13 @@ describe("the test", () => {
         model: MODEL,
         baseUrl: "https://api.openai.com",
       },
-      { type: "secret.set", id: "provider:openai", value: KEY, keyMode: "stored" },
+      {
+        type: "secret.set",
+        id: "provider:openai",
+        value: KEY,
+        keyMode: "stored",
+        baseUrl: "https://api.openai.com",
+      },
       { type: "job test", kind: "test", target: "openai", destinationId: "destination-1" },
     ]);
     expect(screen.getByText("Testing the connection to OpenAI")).toBeDefined();
@@ -249,10 +274,13 @@ describe("the test", () => {
 
     expect(keyField().value).toBe("");
     expect(document.body.innerHTML).not.toContain(KEY);
-    expect(screen.getByText(/A key that ends in wxyz is saved\./)).toBeDefined();
+    signal();
+    expect(
+      (await screen.findByText(/The key that ends in wxyz has not worked yet\./)).textContent,
+    ).toContain("The next test uses it again, unless you enter another one.");
     // Also after a look at another provider, the saved key is good for another try.
     await userEvent.click(screen.getByRole("radio", { name: "Anthropic" }));
-    expect(screen.queryByText(/is saved\./)).toBeNull();
+    expect(screen.queryByText(/wxyz/)).toBeNull();
     await userEvent.click(screen.getByRole("radio", { name: "OpenAI" }));
     await userEvent.click(button("Test connection"));
     await waitFor(() => expect(kinds().filter((kind) => kind === "job test")).toHaveLength(2));

@@ -1,5 +1,6 @@
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
+import type { Ref } from "react";
 import { cn } from "@/shared/lib/cn";
 import { useFieldControl } from "./field";
 import { controlClasses } from "./input";
@@ -16,6 +17,7 @@ const LIST_SIZE = {
 type SelectOption = Readonly<{ value: string; label: string }>;
 
 type SelectProps = Readonly<{
+  ref?: Ref<HTMLButtonElement>;
   options: readonly SelectOption[];
   /** Empty while nothing is chosen: the placeholder is shown then. */
   value: string;
@@ -80,7 +82,7 @@ const OptionList = ({ options }: Pick<SelectProps, "options">) => (
  * One choice from five or more short options. Its list is a portal, so it is for the side panel and
  * extension pages only, never for LinkedIn's page.
  */
-export function Select(props: SelectProps) {
+export function Select({ ref, ...props }: SelectProps) {
   const { options, value, onValueChange, placeholder, name, className, onBlur } = props;
   const links = useFieldControl(props);
   const isDisabled = links["aria-disabled"] === true;
@@ -93,6 +95,7 @@ export function Select(props: SelectProps) {
       onValueChange={isDisabled ? undefined : onValueChange}
     >
       <SelectPrimitive.Trigger
+        ref={ref}
         data-slot="select-trigger"
         {...links}
         aria-label={props["aria-label"]}

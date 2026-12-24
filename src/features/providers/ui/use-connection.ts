@@ -20,7 +20,9 @@ type Input = Readonly<{
   baseUrl: string;
   /** Null: the saved key is used. */
   key: Pick<RequestFrom<"app", "secret.set">, "value" | "keyMode"> | null;
-  onKeySaved: (last4: string) => void;
+  onKeySaved: () => void;
+  /** The provider becomes the active one if the test works. */
+  isForUse: boolean;
 }>;
 
 const IDLE: Connection = { status: "idle" };
@@ -35,18 +37,24 @@ async function save(input: Input, isWanted: () => boolean): Promise<Destination 
   if (!saved.ok) return failure(saved.error);
   if (!saved.data.destination) return NOT_SAVED;
   if (key && isWanted()) {
-    const stored = await ask("secret.set", { id: `provider:${provider}`, ...key });
+    const stored = await ask("secret.set", { id: `provider:${provider}`, ...key, baseUrl });
     if (!stored.ok) return failure(stored.error);
-    onKeySaved(stored.data.last4);
+    onKeySaved();
   }
   return saved.data.destination;
 }
 
-type Tested = Readonly<{ provider: ProviderType; destination: Destination }>;
+type Tested = Readonly<{
+  provider: ProviderType;
+  destination: Destination;
+  isForUse: boolean;
+}>;
 
-/** What comes after the test. Only a provider that answered becomes the active one. */
-async function resultOf(job: JobState, { provider, destination }: Tested): Promise<Connection> {
+/** What comes after the test. Only a provider that answered can become the active one. */
+async function resultOf(job: JobState, tested: Tested): Promise<Connection> {
+  const { provider, destination, isForUse } = tested;
   if (job.status === "error") return { status: "failed", error: job.error };
+  if (!isForUse) return { status: "connected", destination };
   const used = await ask("settings.use-provider", { provider });
   return used.ok ? { status: "connected", destination } : failure(used.error);
 }
@@ -102,7 +110,7 @@ export function useConnection() {
   const connect = async (input: Input, access: Promise<boolean>) => {
     stop({ status: "asking" });
     const show = showLater();
-    const { provider } = input;
+    const { provider, isForUse } = input;
     if (!(await access.catch(() => false))) {
       show({ status: "failed", error: { code: "E13", reason: "no_access", provider } });
       return;
@@ -114,7 +122,7 @@ export function useConnection() {
       return;
     }
     if (!show(null)) return;
-    tested.current = { provider, destination: saved };
+    tested.current = { provider, destination: saved, isForUse };
     startJob({ kind: "test", target: provider, destinationId: saved.destinationId });
   };
 

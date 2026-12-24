@@ -58,7 +58,13 @@ async function connect(app: Page, provider: keyof typeof PROVIDERS): Promise<voi
   const id = `provider:${provider}`;
   const saved = await send(app, { type: "settings.save-provider", provider, ...fields });
   if (hasKey) {
-    await send(app, { type: "secret.set", id, value: MADE_UP_KEY, keyMode: "stored" });
+    await send(app, {
+      type: "secret.set",
+      id,
+      value: MADE_UP_KEY,
+      keyMode: "stored",
+      baseUrl: fields.baseUrl,
+    });
   }
   const { destination } = saved as { destination: { destinationId: string } };
   await testConnection(app, provider, destination.destinationId);

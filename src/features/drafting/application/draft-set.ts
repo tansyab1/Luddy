@@ -6,7 +6,7 @@ import type { WorkerEvents } from "@/shared/messaging/worker-events";
 import type { SessionStore } from "@/shared/storage/session-store";
 
 type Options = Readonly<{
-  session: Pick<SessionStore, "updateWorkspace" | "saveEdit" | "discardWorkspace">;
+  session: Pick<SessionStore, "updateWorkspace" | "saveEdit" | "discardWorkspace" | "readIncoming">;
   events: Pick<WorkerEvents, "publish">;
 }>;
 type Use = Pick<RequestFrom<"page", "draft.used">, "setId" | "how">;
@@ -32,5 +32,12 @@ export const manageDraftSet = ({ session, events }: Options) => ({
   saveEdit: async (tabId: number, { setId, draftId, text }: Edit): Promise<void> => {
     if (!(await session.saveEdit(tabId, { setId, draftId, text }))) throw unknownDraft();
   },
-  discard: session.discardWorkspace,
+  /** Deletes the drafts. Findings, and text that waits for this tab, are not drafts and stay. */
+  discard: async (tabId: number): Promise<void> => {
+    const hasIncoming = (await session.readIncoming(tabId)) !== null;
+    const isKept = await session.updateWorkspace(tabId, (workspace) =>
+      workspace.research !== null || hasIncoming ? { ...workspace, draftSet: null } : null,
+    );
+    if (!isKept && !hasIncoming) await session.discardWorkspace(tabId);
+  },
 });

@@ -49,6 +49,7 @@ const VALID: Record<MessageType, Partial<Record<Sender, object>>> = {
   "settings.save-provider": {
     app: { provider: "openai", model: "made-up", baseUrl: "https://provider.invalid" },
   },
+  "settings.list-models": { app: { baseUrl: "http://localhost:11434" } },
   "settings.use-provider": { app: { provider: "openai" } },
   "settings.remove-provider": { app: { provider: "openai" } },
   "settings.set-search-source": { app: { source: "none" } },

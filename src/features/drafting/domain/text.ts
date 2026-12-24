@@ -1,4 +1,4 @@
-/** Cleaning of model text (SR-11), and the gaps that the user must fill in (RS-19). */
+/** Cleaning of model text (SR-11). */
 import { drafting } from "@/shared/i18n/en/drafting";
 import { findAddresses } from "./web-addresses";
 
@@ -35,25 +35,13 @@ export function cleanDraft(text: string, ownAddresses: readonly string[] = []): 
     .replaceAll("［", "[")
     .replaceAll("］", "]")
     .replace(MARKDOWN_LINK, "$1 $2");
+  const own = new Set(ownAddresses);
   let shown = "";
   let place = 0;
   for (const { start, end } of findAddresses(plain)) {
     const address = plain.slice(start, end);
-    shown += plain.slice(place, start) + (ownAddresses.includes(address) ? address : gap);
+    shown += plain.slice(place, start) + (own.has(address) ? address : gap);
     place = end;
   }
   return (shown + plain.slice(place)).replaceAll(`[${gap}]`, gap).trim();
 }
-
-// Gaps
-/** Counted in characters as people see them in a list of code points, not in UTF-16 units. */
-const GAP = /\[(?=[^[\]]*[^\s[\]])[^[\]]{2,80}\]/gu;
-
-export type Gap = Readonly<{ start: number; end: number }>;
-
-/** Where the text still needs the user, as positions for a selection in its field. */
-export const findGaps = (text: string): readonly Gap[] =>
-  Array.from(text.matchAll(GAP), ({ index, 0: gap }) => ({
-    start: index,
-    end: index + gap.length,
-  }));

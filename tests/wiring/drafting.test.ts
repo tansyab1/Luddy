@@ -117,6 +117,7 @@ beforeEach(async () => {
     permissions: { contains: () => Promise.resolve(true) },
     storage: { session: area },
     tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
+    contextMenus: { onClicked: { addListener: vi.fn() } },
     sidePanel: { open: vi.fn(), setPanelBehavior: () => Promise.resolve() },
   });
   await connectProvider();

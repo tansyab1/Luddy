@@ -9,7 +9,7 @@ import type { z } from "zod";
 import { DISCLOSURE_VERSION } from "@/shared/config/disclosure";
 import { USAGE_RETENTION_DAYS } from "@/shared/config/limits";
 import type { ProviderType } from "@/shared/messaging/errors";
-import { allOfKind, inStore, recordKey, type Store, StorageError } from "./database";
+import { allOfKind, inStore, recordKey, type Store, StorageError, trialChanged } from "./database";
 import {
   type Activation,
   activationRecord,
@@ -102,20 +102,42 @@ const settingsPart = (write: Write) => ({
       await store.delete(allOfKind("provider"));
       await store.delete(allOfKind("provider-trial"));
     }),
+});
+
+const providerPart = (write: Write) => ({
   readProvider: (type: ProviderType) => read(recordKey("provider", type), providerRecord),
   saveProvider: (config: ProviderConfig) =>
     write((store) =>
       store.put(toRecord(providerRecord, config), recordKey("provider", config.type)),
     ),
+  /** Also what is tried of it. If it is the active one, none is active afterwards. */
   deleteProvider: (type: ProviderType) =>
     write(async (store) => {
+      const settings = parseRecord(settingsRecord, await store.get(SETTINGS));
+      if (settings.status === "ok" && settings.value.activeProvider === type) {
+        const rest = { ...settings.value, activeProvider: null };
+        await store.put(toRecord(settingsRecord, rest), SETTINGS);
+      }
       await store.delete(recordKey("provider", type));
       await store.delete(recordKey("provider-trial", type));
     }),
-  /** For `keepTrial` of the vault, which changes the key in the same transaction. */
+  deleteTrial: (type: ProviderType) =>
+    write((store) => store.delete(recordKey("provider-trial", type))),
+  /**
+   * For `keepTrial` of the vault, which changes the key in the same transaction. `config` was tested:
+   * if another model or address is tried by now, nothing changes.
+   */
   replaceProvider:
     (config: ProviderConfig) =>
     async (store: Store): Promise<void> => {
+      const tried = await store.get(recordKey("provider-trial", config.type));
+      const latest = tried ?? (await store.get(recordKey("provider", config.type)));
+      const now = parseRecord(providerRecord, latest);
+      const isTested =
+        now.status === "ok" &&
+        now.value.model === config.model &&
+        now.value.baseUrl === config.baseUrl;
+      if (!isTested) throw trialChanged();
       await store.put(toRecord(providerRecord, config), recordKey("provider", config.type));
       await store.delete(recordKey("provider-trial", config.type));
     },
@@ -179,6 +201,7 @@ export function createStateRepository({ onWrite }: Options) {
   };
   return {
     ...settingsPart(write),
+    ...providerPart(write),
     ...consentPart(write),
     ...activationPart(write, onWrite),
     ...usagePart(write),

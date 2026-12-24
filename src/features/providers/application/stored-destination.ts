@@ -30,11 +30,12 @@ type Found = Readonly<{
  * `target`: a provider that is being tested, as it was last entered. Without one, the active provider
  * counts, as it was last tested.
  */
-async function find({ state, readModelFact }: Sources, target?: ProviderType): Promise<Found> {
+async function find(sources: Sources, target?: ProviderType, isTrialUsed = true): Promise<Found> {
+  const { state, readModelFact } = sources;
   const stored = await state.readSettings();
   const settings = stored.status === "ok" ? stored.value : null;
   const provider = target ?? settings?.activeProvider ?? null;
-  const trial = target ? await state.readTrial(target) : null;
+  const trial = target && isTrialUsed ? await state.readTrial(target) : null;
   const saved = provider && trial?.status !== "ok" ? await state.readProvider(provider) : null;
   const read = saved ?? trial;
   const config = read?.status === "ok" ? read.value : null;
@@ -58,6 +59,19 @@ export const storedDestination = async (
   sources: Sources,
   target?: ProviderType,
 ): Promise<DestinationLine> => (await find(sources, target)).line;
+
+/** Of the active provider, with the place itself. Null: nothing can be sent. */
+export async function activeDestination(sources: Sources) {
+  const { provider, model, baseUrl, line } = await find(sources);
+  const place = provider && line.isReady ? { providerType: provider, model, baseUrl } : null;
+  return { line, place };
+}
+
+/** Of a provider as it was last tested, active or not. */
+export const savedDestination = async (
+  sources: Sources,
+  provider: ProviderType,
+): Promise<DestinationLine> => (await find(sources, provider, false)).line;
 
 const isProvider = (target: string): target is ProviderType =>
   PROVIDER_TYPES.some((type) => type === target);

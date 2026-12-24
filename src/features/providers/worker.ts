@@ -4,15 +4,22 @@ import type { DestinationOf, FeatureJobs } from "@/shared/messaging/jobs";
 import { type Vault, VaultError } from "@/shared/storage/vault";
 import { createGuardedFetch } from "@/shared/net/guarded-fetch";
 import { createConnectionTest } from "./application/connection-test";
+import { createContextSize } from "./application/context-size";
 import { manageProviders } from "./application/manage";
-import { hasTriedKey, jobDestination } from "./application/stored-destination";
+import { createModelList } from "./application/model-list";
+import { jobDestination } from "./application/stored-destination";
+import { removeProviders } from "./application/remove";
 import { providerFailure } from "./domain/errors";
 import type { CallContext } from "./domain/provider";
-import { createReadModelFact, type ReadModelFact } from "./infrastructure/ollama-model-facts";
+import { ollama } from "./infrastructure/ollama";
+import { hasAccess, removeAccess } from "./infrastructure/host-access";
+import {
+  createOllamaFacts,
+  createReadModelFact,
+  type ReadModelFact,
+} from "./infrastructure/ollama-model-facts";
 import type { ProviderDeps } from "./infrastructure/provider-call";
 import { createProviders } from "./infrastructure/registry";
-
-const hasAccess = (origin: string) => chrome.permissions.contains({ origins: [`${origin}/*`] });
 
 const providerDeps = (): ProviderDeps => ({
   fetch: createGuardedFetch(),
@@ -23,15 +30,31 @@ const providerDeps = (): ProviderDeps => ({
 /** For every line that says where text goes. */
 export const modelFactReader = (): ReadModelFact => createReadModelFact(providerDeps());
 
+/** How much text a model can take, asked fresh each time. */
+export const contextSizeReader = () =>
+  createContextSize(createOllamaFacts(providerDeps()).contextSize);
+
 export const providersWorker: FeatureWorker = (services) => {
   const manage = manageProviders({ ...services, readModelFact: modelFactReader() });
+  const { removeProvider, deleteKey } = removeProviders({ ...services, removeAccess });
+  const listModels = createModelList(ollama(providerDeps()).listModels);
   return {
+    "settings.get": () => manage.readSettings(),
+    "settings.list-models": ({ message }) => listModels(message),
     "settings.save-provider": ({ message }) => manage.saveProvider(message),
     "settings.use-provider": async ({ message: { provider } }) => {
       await manage.useProvider(provider);
       return {};
     },
+    "settings.remove-provider": async ({ message }) => {
+      await removeProvider(message);
+      return {};
+    },
     "secret.set": ({ message }) => manage.saveKey(message),
+    "secret.delete": async ({ message: { id } }) => {
+      await deleteKey(id);
+      return {};
+    },
   };
 };
 
@@ -39,17 +62,39 @@ export const providersWorker: FeatureWorker = (services) => {
 export const providerAccess = ({ vault }: Readonly<{ vault: Pick<Vault, "withSecret"> }>) => ({
   providers: createProviders(providerDeps()),
   withKeyOf: (provider: ProviderType) => lendKey(vault, provider),
+  contextTokensOf: contextSizeReader(),
 });
 
-/** For a test: the key that was just entered, or else the saved one. */
-const forTest = (vault: Vault): Pick<Vault, "withSecret"> => ({
-  withSecret: async (id, origin, work) =>
-    ((await hasTriedKey(vault, id)) ? vault.trial : vault).withSecret(id, origin, work),
-});
+/**
+ * For a test: the key that was entered last, or else the saved one, and only one of this origin. With
+ * neither there is no key, as for an endpoint that has moved and needs none.
+ */
+export const keyForTest = (vault: Vault) => (provider: ProviderType) => {
+  let lent: string | null = null;
+  const withSecret: Vault["withSecret"] = async (id, origin, work) => {
+    lent = null;
+    try {
+      return await vault.trial.withSecret(id, origin, (key, revision) => {
+        lent = revision;
+        return work(key, revision);
+      });
+    } catch (error) {
+      if (lent !== null || !(error instanceof VaultError)) throw error;
+    }
+    try {
+      return await vault.withSecret(id, origin, work);
+    } catch (error) {
+      const isForeign = error instanceof VaultError && error.reason === "wrong_origin";
+      throw isForeign ? new VaultError("missing") : error;
+    }
+  };
+  return { withKey: lendKey({ withSecret }, provider), revision: () => lent };
+};
 
 export const providersJobs: FeatureJobs = (services) => ({
   test: createConnectionTest({
-    ...providerAccess({ vault: forTest(services.vault) }),
+    providers: createProviders(providerDeps()),
+    keyForTest: keyForTest(services.vault),
     recordTest: manageProviders({ ...services, readModelFact: modelFactReader() }).recordTest,
   }),
 });
@@ -66,7 +111,7 @@ export const lendKey =
   (vault: Pick<Vault, "withSecret">, provider: ProviderType): CallContext["withKey"] =>
   async (origin, work) => {
     try {
-      return await vault.withSecret(`provider:${provider}`, origin, work);
+      return await vault.withSecret(`provider:${provider}`, origin, (key) => work(key));
     } catch (error) {
       if (!(error instanceof VaultError)) throw error;
       // A custom endpoint may need no key. Then `work` has not run yet, and it gets an empty one.

@@ -8,6 +8,8 @@ type Edit = Readonly<{ setId: string; draftId: string; text: string }>;
 type Waiting = Readonly<{ timer: ReturnType<typeof setTimeout>; send: () => void }>;
 type Saver = Readonly<{
   saveEdit: (edit: Edit) => void;
+  /** Sends what waits, without the delay. */
+  saveNow: () => void;
   /** The drafts whose last change could not be stored. */
   unsaved: ReadonlySet<string>;
 }>;
@@ -30,21 +32,21 @@ export function useEditSaver(tabId: number): Saver {
   const waiting = useRef<ReadonlyMap<string, Waiting>>(new Map());
   const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
 
+  const saveNow = useCallback(() => {
+    for (const { timer, send } of waiting.current.values()) {
+      clearTimeout(timer);
+      send();
+    }
+  }, []);
   useEffect(() => {
-    const sendAll = () => {
-      for (const { timer, send } of waiting.current.values()) {
-        clearTimeout(timer);
-        send();
-      }
-    };
     // Closing the panel ends the page, and then React removes nothing. The capture phase of the
     // window also sees `visibilitychange`, which belongs to the document.
-    for (const event of LEAVING) window.addEventListener(event, sendAll, true);
+    for (const event of LEAVING) window.addEventListener(event, saveNow, true);
     return () => {
-      for (const event of LEAVING) window.removeEventListener(event, sendAll, true);
-      sendAll();
+      for (const event of LEAVING) window.removeEventListener(event, saveNow, true);
+      saveNow();
     };
-  }, []);
+  }, [saveNow]);
 
   const saveEdit = useCallback(
     ({ setId, draftId, text }: Edit) => {
@@ -71,5 +73,5 @@ export function useEditSaver(tabId: number): Saver {
     },
     [tabId],
   );
-  return { saveEdit, unsaved };
+  return { saveEdit, saveNow, unsaved };
 }

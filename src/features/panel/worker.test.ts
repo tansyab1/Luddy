@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { draftBudget } from "@/features/drafting/domain/draft-budget";
 import { MESSAGES } from "@/shared/messaging/contracts";
 import type { WorkerServices } from "@/shared/messaging/gate";
 import type { ReadResult } from "@/shared/storage/records";
@@ -55,7 +56,8 @@ describe("state.get", () => {
   };
 
   it.each([
-    ["given", "device", 1],
+    // Where the model runs, and how much it can take.
+    ["given", "device", 2],
     ["missing", "unknown", 0],
   ])("with consent %s, a model of Ollama is '%s'", async (consent, icon, requests) => {
     const fetch = vi.fn(() =>
@@ -71,6 +73,27 @@ describe("state.get", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([
+    ["says 4,096 tokens", { "a.context_length": 4_096, "general.architecture": "a" }, 4_096],
+    ["does not say it", {}, 8_192],
+    ["does not answer", null, 8_192],
+  ])("the budget of a model that %s", async (_name, info, tokens) => {
+    vi.stubGlobal("fetch", (address: string) => {
+      const isList = String(address).endsWith("/api/tags");
+      if (!isList && !info) return Promise.reject(new Error("offline"));
+      const body = isList ? { models: [{ name: "model-a" }] } : { model_info: info };
+      return Promise.resolve(new Response(JSON.stringify(body)));
+    });
+    vi.stubGlobal("chrome", { permissions: { contains: () => Promise.resolve(true) } });
+    const ollama = { type: "ollama", model: "model-a", baseUrl: "http://localhost:11434" };
+    const stored = { status: "ok", value: { ...settings, activeProvider: "ollama" } };
+
+    expect(await stateWith(stored, "given", ollama)).toMatchObject({
+      textBudget: draftBudget(tokens),
+    });
+    vi.unstubAllGlobals();
+  });
+
   it("says what is set up, in the words of the destination line", async () => {
     const answer = await stateWith({ status: "ok", value: settings });
 
@@ -82,7 +105,7 @@ describe("state.get", () => {
         providerLabel: "OpenAI",
         researchText: "Sends to OpenAI, model-a, including its web search.",
       },
-      textBudget: null,
+      textBudget: { maxChars: 12_000, maxBytes: null },
       search: { source: "native", label: "OpenAI", needsNotice: true },
     });
     expect(MESSAGES["state.get"].response.safeParse(answer).success).toBe(true);
@@ -130,8 +153,9 @@ describe("state.get", () => {
 
 describe("workspace.get", () => {
   const readWorkspace = vi.fn();
+  const readIncoming = vi.fn(() => Promise.resolve<unknown>(null));
   const getWorkspace = () => {
-    const services = { session: { readWorkspace } } as unknown as WorkerServices;
+    const services = { session: { readWorkspace, readIncoming } } as unknown as WorkerServices;
     const message = { v: 1, type: "workspace.get", tabId: 7 } as const;
     return panelWorker(services)["workspace.get"]?.({ from: "panel", message });
   };
@@ -142,8 +166,16 @@ describe("workspace.get", () => {
   ])("gives %s", async (_name, stored, workspace) => {
     readWorkspace.mockResolvedValue(stored);
 
-    expect(await getWorkspace()).toEqual({ workspace });
+    expect(await getWorkspace()).toEqual({ workspace, incoming: null });
     expect(readWorkspace).toHaveBeenLastCalledWith(7);
+  });
+
+  it("gives the text that waits, beside the work", async () => {
+    readWorkspace.mockResolvedValue({ status: "missing" });
+    readIncoming.mockResolvedValueOnce("a text");
+
+    expect(await getWorkspace()).toEqual({ workspace: null, incoming: "a text" });
+    expect(readIncoming).toHaveBeenLastCalledWith(7);
   });
 
   it("fails if it cannot be read", async () => {

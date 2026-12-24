@@ -17,6 +17,14 @@ export const draftsShape = z.strictObject({
 });
 export const draftShape = z.strictObject({ text: z.string() });
 
+/**
+ * For the text as it comes from the model, before anything else reads it (SR-21). Far more than a
+ * draft with addresses and hidden characters needs. No provider is told about it, as above.
+ */
+export const ANSWER_TEXT_MAX_CHARS = 20 * DRAFT_MAX_CHARS;
+const rawText = z.string().max(ANSWER_TEXT_MAX_CHARS);
+const rawDrafts = z.strictObject({ insight: rawText, question: rawText, counterpoint: rawText });
+
 /** Counted after cleaning: a gap can be longer than the address in its place. */
 const shownText = z.string().min(1).max(DRAFT_MAX_CHARS);
 
@@ -25,7 +33,7 @@ const areDistinct = (drafts: readonly DraftText[]) =>
   new Set(drafts.map(({ text }) => sameWhenRead(text))).size === drafts.length;
 
 /** For `readAnswer`: three different, clean drafts, or none. */
-export const draftsAnswer: z.ZodType<DraftText[]> = draftsShape
+export const draftsAnswer: z.ZodType<DraftText[]> = rawDrafts
   .transform((answer) => DRAFT_ANGLES.map((angle) => ({ angle, text: cleanDraft(answer[angle]) })))
   .pipe(
     z.array(z.strictObject({ angle: z.enum(DRAFT_ANGLES), text: shownText })).refine(areDistinct),
@@ -33,4 +41,7 @@ export const draftsAnswer: z.ZodType<DraftText[]> = draftsShape
 
 /** For `readAnswer`: the new text. Addresses in `editedText` are the user's own and stay. */
 export const adjustedAnswer = (editedText: string): z.ZodType<string> =>
-  draftShape.transform(({ text }) => cleanDraft(text, addressesIn(editedText))).pipe(shownText);
+  z
+    .strictObject({ text: rawText })
+    .transform(({ text }) => cleanDraft(text, addressesIn(editedText)))
+    .pipe(shownText);

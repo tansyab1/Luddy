@@ -17,7 +17,15 @@ import {
 import { AppFailure } from "@/shared/messaging/errors";
 import { NetworkFailure } from "@/shared/net/network-failure";
 import { parseAddress } from "@/shared/lib/address";
-import { inStore, inStores, recordKey, StorageError, type Store } from "./database";
+import {
+  inStore,
+  inStores,
+  recordKey,
+  StorageError,
+  type Store,
+  TRIAL_CHANGED,
+  trialChanged,
+} from "./database";
 import { parseRecord, type ReadResult, SCHEMA_VERSION } from "./records";
 import { inSession, type SessionArea } from "./session-area";
 
@@ -52,12 +60,28 @@ const sealed = z.object({ iv: bytes, ciphertext: bytes });
 const { id: secretId } = MESSAGES["secret.set"].requests.app.shape;
 const { last4 } = MESSAGES["secret.set"].response.shape;
 
+/** New with every write, so that a test can keep exactly the key that it was made with. */
+const revision = z.string().default("");
 const secretRecord = z.discriminatedUnion("keyMode", [
-  sealed.extend({ keyMode: z.literal("stored"), id: secretId, origin: z.string(), last4 }),
+  sealed.extend({
+    keyMode: z.literal("stored"),
+    id: secretId,
+    origin: z.string(),
+    last4,
+    revision,
+  }),
   /** Only a note that there was a key. The key and its last characters are never on disk. */
-  z.object({ keyMode: z.literal("session"), id: secretId, origin: z.string() }),
+  z.object({ keyMode: z.literal("session"), id: secretId, origin: z.string(), revision }),
 ]);
-const sessionSecret = z.object({ origin: z.string(), value: z.string().min(1) });
+/**
+ * By revision: the note on disk names the one that counts. A new key is written beside the old one, and
+ * the change of the note is the moment when it replaces it. So a failure at any step leaves one whole.
+ */
+const sessionSecrets = z.record(
+  z.string(),
+  z.object({ origin: z.string(), value: z.string().min(1) }),
+);
+type SessionSecrets = z.infer<typeof sessionSecrets>;
 
 /** Not strict: after a rollback, a field of the newer release is ignored. */
 const voiceRecord = z.object(voiceProfile.shape);
@@ -147,7 +171,12 @@ const lastCharsOf = (value: string) =>
 const isOrigin = (value: string) => parseAddress(value)?.origin === value;
 
 /** What is known about a key, with its value only if it can be used. */
-type Opened = Readonly<{ info: SecretInfo; origin: string | null; value: string | null }>;
+type Opened = Readonly<{
+  info: SecretInfo;
+  origin: string | null;
+  value: string | null;
+  revision: string;
+}>;
 
 const isDamaged = (id: SecretId, keyMode: KeyMode, lastChars = ""): SecretInfo => ({
   id,
@@ -167,36 +196,41 @@ async function openStored(
     value === null
       ? isDamaged(id, keyMode, lastChars)
       : { id, status: "ok", keyMode, last4: lastChars };
-  return { info, origin, value };
+  return { info, origin, value, revision: record.revision };
 }
+
+/** Something else than Luddy's own entries counts as none. */
+const readSessionSecrets = (stored: unknown): ReadonlyMap<string, SessionSecrets[string]> =>
+  new Map(Object.entries(sessionSecrets.safeParse(stored).data ?? {}));
 
 async function openFromSession(
   slot: Slot,
-  id: SecretId,
-  origin: string,
+  record: Extract<z.infer<typeof secretRecord>, { keyMode: "session" }>,
   session: SessionArea,
 ): Promise<Opened> {
+  const { id, origin, revision: current } = record;
+  const found = { origin, value: null, revision: current };
   const keyMode = "session";
   const key = recordKey(slot, id);
   const { [key]: stored } = await inSession(session.get(key));
   if (stored === undefined) {
-    return { info: { id, status: "gone", keyMode, last4: "" }, origin, value: null };
+    return { ...found, info: { id, status: "gone", keyMode, last4: "" } };
   }
-  const { data } = sessionSecret.safeParse(stored);
-  if (data?.origin !== origin) return { info: isDamaged(id, keyMode), origin, value: null };
+  const data = readSessionSecrets(stored).get(current);
+  if (data?.origin !== origin) return { ...found, info: isDamaged(id, keyMode) };
   const info: SecretInfo = { id, status: "ok", keyMode, last4: lastCharsOf(data.value) };
-  return { info, origin, value: data.value };
+  return { ...found, info, value: data.value };
 }
 
 async function open(slot: Slot, id: SecretId, session: SessionArea): Promise<Opened | null> {
   const record = parseRecord(secretRecord, await readRaw(recordKey(slot, id)));
   if (record.status === "missing") return null;
   if (record.status === "unreadable") {
-    return { info: isDamaged(id, "stored"), origin: null, value: null };
+    return { info: isDamaged(id, "stored"), origin: null, value: null, revision: "" };
   }
   return record.value.keyMode === "stored"
     ? openStored(id, record.value)
-    : openFromSession(slot, id, record.value.origin, session);
+    : openFromSession(slot, { ...record.value, id }, session);
 }
 
 /** Luddy's own errors. They hold code words only, unless somebody adds something to one. */
@@ -247,21 +281,43 @@ type Options = Readonly<{
 }>;
 type Parts = Options & Readonly<{ queue: Queue }>;
 
+/** Puts a key beside the ones that are there. It counts from the moment when the note names it. */
+async function addToSession(
+  key: string,
+  revision: string,
+  secret: SessionSecrets[string],
+  session: SessionArea,
+): Promise<void> {
+  const { [key]: stored } = await inSession(session.get(key));
+  const earlier = Object.fromEntries(readSessionSecrets(stored));
+  await inSession(session.set({ [key]: { ...earlier, [revision]: secret } }));
+}
+
 async function save(
   key: string,
   id: SecretId,
   { value, origin, keyMode }: Secret,
   session: SessionArea,
 ): Promise<void> {
+  const newRevision = crypto.randomUUID();
   if (keyMode === "session") {
-    // First the note, which also removes a stored key from disk.
-    await write(key, { id, origin, keyMode });
-    return inSession(session.set({ [key]: { origin, value } }));
+    const secret = { origin, value };
+    await addToSession(key, newRevision, secret, session);
+    // The note also removes a stored key from disk.
+    await write(key, { id, origin, keyMode, revision: newRevision });
+    return inSession(session.set({ [key]: { [newRevision]: secret } }));
   }
   const lastChars = lastCharsOf(value);
   const additionalData = secretContext(id, origin, keyMode, lastChars);
   const encrypted = await seal(await vaultKeyForWriting(), value, additionalData);
-  await write(key, { id, origin, keyMode, last4: lastChars, ...encrypted });
+  await write(key, {
+    id,
+    origin,
+    keyMode,
+    last4: lastChars,
+    revision: newRevision,
+    ...encrypted,
+  });
   return inSession(session.remove(key));
 }
 
@@ -276,12 +332,12 @@ const slotPart = ({ session, onWrite, queue }: Parts, slot: Slot) => ({
   /**
    * Gives the decrypted key to `work` for the length of one call. `origin` is where `work` will send
    * it; any other than the saved one is refused. `work` must not return or keep the key. An error of
-   * `work` that is none of Luddy's own is replaced, whatever it holds.
+   * `work` that is none of Luddy's own is replaced, whatever it holds. `revision` names this key.
    */
   withSecret: async <T>(
     id: SecretId,
     origin: string,
-    work: (secret: string) => Promise<T>,
+    work: (secret: string, revision: string) => Promise<T>,
   ): Promise<T> => {
     const opened = await open(slot, id, session);
     if (!opened) throw new VaultError("missing");
@@ -289,7 +345,7 @@ const slotPart = ({ session, onWrite, queue }: Parts, slot: Slot) => ({
     const { info, value } = opened;
     if (value === null) throw new VaultError(info.status === "gone" ? "gone" : "damaged");
     try {
-      return await work(value);
+      return await work(value, opened.revision);
     } catch (error) {
       throw isSafe(error, value) ? error : new VaultError("work_failed");
     }
@@ -300,35 +356,116 @@ const slotPart = ({ session, onWrite, queue }: Parts, slot: Slot) => ({
     (await open(slot, id, session))?.info ?? null,
 });
 
+/** What a record says about its key. A damaged one belongs to no origin. */
+const noteOnDisk = (
+  stored: unknown,
+): Readonly<{ origin: string | null; revision: string | null }> => {
+  const record = parseRecord(secretRecord, stored);
+  return record.status === "ok" ? record.value : { origin: null, revision: null };
+};
+
+const trialPart = (parts: Parts) => ({
+  ...slotPart(parts, "secret-trial"),
+
+  /** Only the tried key. The saved one stays. */
+  deleteSecret: async (id: SecretId): Promise<void> => {
+    const key = recordKey("secret-trial", id);
+    await parts.queue(async () => {
+      await inSession(parts.session.remove(key));
+      await erase(key);
+    });
+    await parts.onWrite();
+  },
+
+  /** Forgets a tried key that belongs to another origin than the one that is tried now. */
+  keepOnlyFor: async (id: SecretId, origin: string): Promise<void> => {
+    const { session, queue, onWrite } = parts;
+    const key = recordKey("secret-trial", id);
+    const isDeleted = await queue(async () => {
+      const stored = await readRaw(key);
+      if (stored === undefined || noteOnDisk(stored).origin === origin) return false;
+      await inSession(session.remove(key));
+      await erase(key);
+      return true;
+    });
+    if (isDeleted) await onWrite();
+  },
+});
+
+/** What a test was made with. `revision` null: without a tried key. */
+type TestedKey = Readonly<{ origin: string; revision: string | null }>;
+
+/** The change of both records of a key, in the transaction that also changes the provider. */
+async function moveTrial(store: Store, id: SecretId, tested: TestedKey) {
+  const [saved, tried] = [recordKey("secret", id), recordKey("secret-trial", id)];
+  const record = await store.get(tried);
+  // Another worker can have written since the key was opened.
+  if (tested.revision !== null && noteOnDisk(record).revision !== tested.revision)
+    throw trialChanged();
+  if (tested.revision !== null) {
+    // The record can move as it is: what is authenticated with a key does not name the slot.
+    await store.put(record, saved);
+  } else if (noteOnDisk(await store.get(saved)).origin !== tested.origin) {
+    // It could never be used again, and would stop every request to the new address.
+    await store.delete(saved);
+  }
+  await store.delete(tried);
+}
+
+/** The tried key, if there is one that can be used. */
+async function readTried(id: SecretId, session: SessionArea) {
+  const opened = await open("secret-trial", id, session);
+  if (opened === null || opened.origin === null || opened.value === null) return null;
+  const { origin, value, revision, info } = opened;
+  return { revision, keyMode: info.keyMode, secret: { origin, value } };
+}
+
+/** Moves the tried key and changes the provider, or fails with nothing changed. */
+async function replaceSaved(
+  { session }: Parts,
+  id: SecretId,
+  tested: TestedKey,
+  changeState: (state: Store) => Promise<void>,
+): Promise<void> {
+  const [saved, tried] = [recordKey("secret", id), recordKey("secret-trial", id)];
+  const key = await readTried(id, session);
+  if ((key && key.revision) !== tested.revision) throw trialChanged();
+  const forSession = key?.keyMode === "session" ? key : null;
+  // Beside the earlier one, which counts until the transaction has ended.
+  if (forSession) await addToSession(saved, forSession.revision, forSession.secret, session);
+  await inStores(["vault", "state"], "readwrite", async (storeOf) => {
+    await moveTrial(storeOf("vault"), id, tested);
+    await changeState(storeOf("state"));
+  });
+  if (forSession) {
+    await inSession(session.set({ [saved]: { [forSession.revision]: forSession.secret } }));
+  }
+  await inSession(session.remove(key && !forSession ? [saved, tried] : tried));
+}
+
 const secretsPart = (parts: Parts) => ({
   ...slotPart(parts, "secret"),
   /** Keys that are being tried. Nothing but a connection test may use one. */
-  trial: slotPart(parts, "secret-trial"),
+  trial: trialPart(parts),
 
   /**
-   * After a test that worked: the key that was tried replaces the saved one, if there is one that can
-   * be used. `changeState` runs in the same transaction, so a key never meets the wrong provider.
+   * After a test that worked: the key of this test replaces the saved one. False: another key, model
+   * or address was entered meanwhile, so nothing has changed. `changeState` runs in the same
+   * transaction, so a key never meets the wrong provider.
    */
-  keepTrial: async (id: SecretId, changeState: (state: Store) => Promise<void>): Promise<void> => {
-    const { session, queue, onWrite } = parts;
-    const [saved, tried] = [recordKey("secret", id), recordKey("secret-trial", id)];
-    await queue(async () => {
-      const opened = await open("secret-trial", id, session);
-      const isUsable = opened !== null && opened.value !== null;
-      const isForSession = isUsable && opened.info.keyMode === "session";
-      if (isForSession) {
-        const { origin, value } = opened;
-        await inSession(session.set({ [saved]: { origin, value } }));
-      }
-      await inStores(["vault", "state"], "readwrite", async (storeOf) => {
-        // The record can move as it is: what is authenticated with a key does not name the slot.
-        if (isUsable) await storeOf("vault").put(await storeOf("vault").get(tried), saved);
-        await storeOf("vault").delete(tried);
-        await changeState(storeOf("state"));
-      });
-      await inSession(session.remove(isUsable && !isForSession ? [saved, tried] : tried));
-    });
-    await onWrite();
+  keepTrial: async (
+    id: SecretId,
+    tested: TestedKey,
+    changeState: (state: Store) => Promise<void>,
+  ): Promise<boolean> => {
+    try {
+      await parts.queue(() => replaceSaved(parts, id, tested, changeState));
+    } catch (error) {
+      if (error instanceof StorageError && error.reason === TRIAL_CHANGED) return false;
+      throw error;
+    }
+    await parts.onWrite();
+    return true;
   },
 
   deleteSecret: async (id: SecretId): Promise<void> => {

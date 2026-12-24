@@ -30,7 +30,7 @@ export const Tabs = ({ items, className, "aria-label": name, ...props }: TabsPro
           key={value}
           value={value}
           // The fixed width keeps the next tab in its place when the weight changes.
-          className="-mb-px min-h-10 min-w-24 cursor-pointer border-b-2 border-transparent px-3 text-sm text-muted-foreground outline-ring transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-solid aria-selected:border-primary aria-selected:font-semibold aria-selected:text-foreground motion-reduce:transition-none"
+          className="-mb-px min-h-10 min-w-20 cursor-pointer border-b-2 border-transparent px-3 text-sm text-muted-foreground outline-ring transition-colors duration-fast ease-standard hover:text-foreground focus-visible:outline-focus focus-visible:-outline-offset-2 focus-visible:outline-solid aria-selected:border-primary aria-selected:font-semibold aria-selected:text-foreground motion-reduce:transition-none"
         >
           {label}
         </TabsPrimitive.Trigger>

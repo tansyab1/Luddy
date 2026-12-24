@@ -29,7 +29,7 @@ const LABEL_EXCEPTIONS = ["I am 18 or older and I agree", "Not now", "New drafts
 /** Add a verb here when a new label needs it. */
 const VERBS = new Set(
   `add agree allow apply cancel change check choose clear close connect continue copy delete discard
-   dismiss draft edit fill finish go hide insert keep list open preview read reload remove replace
+   dismiss draft edit enter fill find finish go hide insert keep list open preview read reload remove replace
    research review save search select set show skip start switch test try undo use view withdraw`
     .trim()
     .split(/\s+/),

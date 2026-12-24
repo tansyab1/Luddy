@@ -5,8 +5,14 @@ import type { CallContext, ModelProvider } from "../domain/provider";
 import { createConnectionTest } from "./connection-test";
 
 const test = vi.fn<(context: CallContext) => Promise<object>>();
-const recordTest = vi.fn<(provider: string, jsonMode: string | null) => Promise<void>>();
+const recordTest = vi.fn<(provider: string, tested: object) => Promise<void>>();
 const lend = vi.fn();
+const tested = {
+  model: "model-a",
+  baseUrl: "https://api.openai.com",
+  jsonMode: "schema",
+  keyRevision: "revision-1",
+};
 const adapter: ModelProvider = {
   capabilities: { nativeSearch: true, jsonMode: "schema" },
   generate: vi.fn(),
@@ -34,7 +40,7 @@ const refused = (reason: string) => new AppFailure({ code: "E9", reason });
 const run = (target: "openai" | "anthropic" | "tavily" = "openai") =>
   createConnectionTest({
     providers: new Map([["openai", { ...adapter, ...changes }]]),
-    withKeyOf: lend,
+    keyForTest: lend,
     recordTest,
   })(
     {
@@ -49,7 +55,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   changes = {};
   test.mockResolvedValue({});
-  lend.mockReturnValue("the key lender");
+  lend.mockReturnValue({ withKey: "the key lender", revision: () => "revision-1" });
   send.mockImplementation((request: (signal: AbortSignal, to: JobDestination) => unknown) =>
     request(signal, confirmed),
   );
@@ -70,7 +76,7 @@ describe("the connection test", () => {
     });
     expect(lend).toHaveBeenCalledExactlyOnceWith("openai");
     expect(report).toHaveBeenCalledExactlyOnceWith({ type: "progress", step: "testing" });
-    expect(recordTest).toHaveBeenCalledExactlyOnceWith("openai", "schema");
+    expect(recordTest).toHaveBeenCalledExactlyOnceWith("openai", tested);
   });
 
   it("passes on the models that the test found", async () => {
@@ -103,7 +109,10 @@ describe("the connection test", () => {
         expect(modes()).toEqual(["schema", "object"]);
         // Consent and destination are checked again before each request.
         expect(send).toHaveBeenCalledTimes(2);
-        expect(recordTest).toHaveBeenCalledExactlyOnceWith("openai", "object");
+        expect(recordTest).toHaveBeenCalledExactlyOnceWith("openai", {
+          ...tested,
+          jsonMode: "object",
+        });
       },
     );
 

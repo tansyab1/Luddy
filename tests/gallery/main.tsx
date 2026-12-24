@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BasicSection } from "./basic";
 import { CompositionsSection } from "./compositions";
 import { FormsSection } from "./forms";
+import { DraftsSection } from "./drafts";
 import "./gallery.css";
 import { StructureSection } from "./structure";
 
@@ -18,6 +19,7 @@ createRoot(root).render(
       <FormsSection />
       <StructureSection />
       <CompositionsSection />
+      <DraftsSection />
     </main>
   </StrictMode>,
 );

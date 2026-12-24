@@ -40,10 +40,11 @@ const chunk = z.union([
   }),
 ]);
 
-const ENDINGS: Readonly<Record<string, Problem | null>> = {
-  stop: null,
-  content_filter: { code: "E10", reason: "filtered" },
-};
+/** A map, because the server picks the word, and an object also has "constructor". */
+const ENDINGS: ReadonlyMap<string, Problem | null> = new Map([
+  ["stop", null],
+  ["content_filter", { code: "E10", reason: "filtered" }],
+]);
 
 /** Reads up to the reason why the model stopped. Not every server sends the sign after it. */
 async function readChat(response: GuardedResponse): Promise<string> {
@@ -55,7 +56,7 @@ async function readChat(response: GuardedResponse): Promise<string> {
     if (choice?.delta?.refusal) throw fail({ code: "E10", reason: "refused" });
     answer += choice?.delta?.content ?? "";
     if (!choice?.finish_reason) continue;
-    const problem = ENDINGS[choice.finish_reason];
+    const problem = ENDINGS.get(choice.finish_reason);
     if (problem !== null) throw fail(problem ?? { code: "E9", reason: "cut_off" });
     break;
   }

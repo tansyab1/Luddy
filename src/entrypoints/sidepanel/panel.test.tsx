@@ -15,13 +15,35 @@ const destination = {
   researchText: "Sends to OpenAI, model-a.",
   icon: "cloud",
 };
-const allDone = { consent: "given", mode: "side-panel", destination };
+const allDone = {
+  consent: "given",
+  mode: "side-panel",
+  destination,
+  page: "unknown",
+  textBudget: { maxChars: 12_000, maxBytes: null },
+};
 const noConsent = { ...allDone, consent: "missing" };
 const noMode = { ...allDone, mode: null };
 const noProvider = { ...allDone, destination: null };
 const ok = (data: object) => ({ v: 1, ok: true, data });
 const failed = (reason: string) => ({ v: 1, ok: false, error: { code: "E9", reason } });
+const incomingWith = (text: string, tab = "draft", incomingId = "incoming-1") => ({
+  workspace: null,
+  incoming: {
+    incomingId,
+    tab,
+    source: {
+      origin: "selection",
+      text,
+      target: null,
+      comments: [],
+      isShortened: false,
+      hasMedia: false,
+    },
+  },
+});
 const workspaceWith = (text: string) => ({
+  incoming: null,
   workspace: {
     task: "comment",
     source: {
@@ -82,7 +104,9 @@ beforeEach(() => {
     .mockReset()
     .mockImplementation(({ type, tabId = 0 }) =>
       Promise.resolve(
-        type === "state.get" ? state : (workspaces[tabId] ?? ok({ workspace: null })),
+        type === "state.get"
+          ? state
+          : (workspaces[tabId] ?? ok({ workspace: null, incoming: null })),
       ),
     );
   vi.stubGlobal("chrome", {
@@ -381,10 +405,79 @@ describe("the browser tab", () => {
     expect(requests).toHaveLength(1);
   });
 
+  it("is read again when the user comes back to it", async () => {
+    workspaces = { 1: ok({ workspace: null, incoming: null }) };
+    await show();
+    await activate(2);
+    workspaces = { 1: ok(workspaceWith("Made in the page meanwhile")) };
+    await activate(1);
+
+    expect(await screen.findByDisplayValue("Made in the page meanwhile")).toBeDefined();
+  });
+
+  it("keeps what was typed when it is read again", async () => {
+    await show();
+    await userEvent.type(screen.getByLabelText("Post text"), "Mine");
+    await activate(2);
+    await activate(1);
+
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Post text").value).toBe("Mine");
+  });
+
   it("stops listening when the panel closes", async () => {
     const { unmount } = await show();
     unmount();
 
     expect(activations.size + signals.size).toBe(0);
   });
+});
+
+describe("text that comes from the page", () => {
+  const selectedTab = () => screen.getByRole("tab", { selected: true }).textContent;
+
+  it("is there when the panel opens", async () => {
+    workspaces = { 1: ok(incomingWith("A selected post")) };
+    await show();
+
+    expect(selectedTab()).toBe("Draft");
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Post text").value).toBe("A selected post");
+  });
+
+  it("fills an open panel, in the view that it was sent to", async () => {
+    await show();
+    workspaces = { 1: ok(incomingWith("For research", "research")) };
+    await change(state);
+    expect(selectedTab()).toBe("Research");
+    expect(screen.getByText("For research")).toBeDefined();
+
+    // The user may go elsewhere; the same text does not bring them back.
+    await userEvent.click(screen.getByRole("tab", { name: "Draft" }));
+    await change(state);
+    expect(selectedTab()).toBe("Draft");
+
+    workspaces = { 1: ok(incomingWith("Again", "research", "incoming-2")) };
+    await change(state);
+    expect(selectedTab()).toBe("Research");
+  });
+
+  it("for another browser tab changes nothing here", async () => {
+    await show();
+    await activate(2);
+    workspaces = { 1: ok(incomingWith("For tab 1", "research")) };
+    await change(state);
+    expect(selectedTab()).toBe("Draft");
+    expect(screen.queryByText("For tab 1")).toBeNull();
+    await activate(1);
+    expect(selectedTab()).toBe("Research");
+  });
+});
+
+it("beside private messages the panel sends nothing", async () => {
+  state = ok({ ...allDone, mode: "in-page", page: "messaging" });
+  await show();
+
+  expect(screen.getByText("Luddy is off on LinkedIn messages.")).toBeDefined();
+  expect(screen.getByRole("button", { name: "Draft comments" }).getAttribute("aria-disabled")).toBe(
+    "true",
+  );
 });

@@ -36,6 +36,8 @@ export const common = {
     privacyPolicy: "Privacy policy",
     cannotRead: "Luddy could not read its settings.",
   },
+  copied: "Copied.",
+  copyFailed: "Copying did not work. The text is selected: press Ctrl+C or Command+C.",
   neverPosts: "Luddy never posts for you.",
   buttons: {
     cancel: "Cancel",

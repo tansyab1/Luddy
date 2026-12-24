@@ -56,7 +56,7 @@ const sentBytesOf = (text: string) => bytesOf(JSON.stringify(text));
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** The longest beginning of at most `length` code units that ends between two visible signs. */
-function cutAt(text: string, length: number): string {
+export function cutAt(text: string, length: number): string {
   if (text.length <= length) return text;
   return text.slice(0, graphemes.segment(text).containing(length)?.index ?? 0);
 }

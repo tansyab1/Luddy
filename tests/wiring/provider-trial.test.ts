@@ -86,7 +86,7 @@ async function startTest({ model = "model-b", key = NEW_KEY, keyMode = "stored" 
     model,
     baseUrl: OPENAI,
   });
-  if (key) await ask({ type: "secret.set", id: KEY_ID, value: key, keyMode });
+  if (key) await ask({ type: "secret.set", id: KEY_ID, value: key, keyMode, baseUrl: OPENAI });
   const { worker, screen } = createFakePort(app);
   const events: JobEvent[] = [];
   screen.onMessage.addListener((event: JobEvent) => void events.push(event));
@@ -134,6 +134,7 @@ beforeEach(async () => {
     permissions: { contains: () => Promise.resolve(true) },
     storage: { session: session.area },
     tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
+    contextMenus: { onClicked: { addListener: vi.fn() } },
     sidePanel: { open: vi.fn(), setPanelBehavior: () => Promise.resolve() },
   });
   await state.saveConsent({ version: DISCLOSURE_VERSION, agreedAt: "2026-12-24T10:00:00.000Z" });
@@ -177,6 +178,33 @@ describe("a provider that works stays as it is", () => {
     expect(await test({ key: null })).toBe("result");
     expect(await activeSetup()).toEqual({ model: "model-b", key: NEW_KEY });
   });
+});
+
+it("two pages: an untested key never becomes active through the test of another one", async () => {
+  let answer = () => {};
+  network.mockImplementation((_url, { body }) => {
+    const request = {
+      method: "POST",
+      path: "/v1/responses",
+      body: JSON.parse(body as string) as unknown,
+    };
+    const end = { content: { ok: true }, sources: [], end: "complete" } as const;
+    const { chunks, contentType, status } = openai.answer(request, end);
+    const headers = { "content-type": contentType };
+    return new Promise((resolve) => {
+      answer = () => resolve(new Response(chunks.join(""), { status, headers }));
+    });
+  });
+  const { events } = await startTest({ key: NEW_KEY });
+  await vi.waitFor(() => expect(network).toHaveBeenCalled());
+  const fields = { provider: "openai", model: "model-b", baseUrl: OPENAI };
+  await ask({ type: "settings.save-provider", ...fields });
+  const second = { value: "made-up-untested-words", keyMode: "stored", baseUrl: OPENAI };
+  await ask({ type: "secret.set", id: KEY_ID, ...second });
+  answer();
+  await vi.waitFor(() => expect(events.at(-1)?.type).toBe("error"));
+
+  expect(await activeSetup()).toEqual(OLD_SETUP);
 });
 
 describe("after a test that works", () => {

@@ -9,7 +9,7 @@ import { StorageError } from "@/shared/storage/database";
 import { createVault } from "@/shared/storage/vault";
 import { answerFormat } from "./domain/provider";
 import { openai } from "./infrastructure/openai";
-import { lendKey } from "./worker";
+import { keyForTest, lendKey } from "./worker";
 
 const KEY = "made-up-words-for-a-test-wxyz";
 const OPENAI = "https://api.openai.com";
@@ -147,5 +147,42 @@ describe("lendKey", () => {
       error: { code: "E9", reason: "key_work_failed" },
     });
     await expect(lend(OPENAI, () => Promise.reject(stored))).rejects.toBe(stored);
+  });
+});
+
+describe("the key of a test", () => {
+  const [A, B] = ["https://a.invalid", "https://b.invalid"];
+  const ID = "provider:compatible";
+  const put = (slot: "saved" | "tried", value: string, origin = A) =>
+    (slot === "saved" ? vault : vault.trial).putSecret(ID, { value, origin, keyMode: "stored" });
+  const lend = async (origin = A) => {
+    const { withKey, revision } = keyForTest(vault)("compatible");
+    const key = await withKey(origin, (one) => Promise.resolve(one));
+    return { key, isTried: revision() !== null };
+  };
+
+  it("is the one that was entered last, or else the saved one", async () => {
+    await put("saved", "made-up-saved");
+    expect(await lend()).toEqual({ key: "made-up-saved", isTried: false });
+    await put("tried", "made-up-tried");
+    expect(await lend()).toEqual({ key: "made-up-tried", isTried: true });
+  });
+
+  it("is none if both belong to another address, so an endpoint without a key can be tested", async () => {
+    await put("saved", "made-up-saved");
+    await put("tried", "made-up-tried");
+
+    expect(await lend(B)).toEqual({ key: "", isTried: false });
+  });
+
+  it("a request that fails with the entered key is not sent again with the saved one", async () => {
+    await put("saved", "made-up-saved");
+    await put("tried", "made-up-tried");
+    const work = vi.fn(() => Promise.reject(new AppFailure({ code: "E1", reason: "invalid_key" })));
+
+    await expect(keyForTest(vault)("compatible").withKey(A, work)).rejects.toMatchObject({
+      error: { code: "E1", reason: "invalid_key" },
+    });
+    expect(work).toHaveBeenCalledExactlyOnceWith("made-up-tried");
   });
 });

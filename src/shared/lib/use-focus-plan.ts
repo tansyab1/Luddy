@@ -26,8 +26,10 @@ export function useCancelFocus(planRef: FocusPlan) {
     if (planRef.current === "cancel") cancel?.focus();
     planRef.current = null;
     return () => {
-      // Runs before React removes the button.
-      if (cancel && document.activeElement === cancel) planRef.current = "outcome";
+      // Runs before React removes the button. In LinkedIn's page Luddy has its own root, and
+      // `document` would only name the element around it.
+      const root = cancel?.getRootNode() as Document | ShadowRoot | undefined;
+      if (cancel && root?.activeElement === cancel) planRef.current = "outcome";
     };
   }, [planRef]);
   return element;

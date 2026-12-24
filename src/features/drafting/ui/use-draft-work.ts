@@ -1,102 +1,169 @@
-import { useEffect, useState } from "react";
-import { ask } from "@/shared/messaging/client";
-import type { Destination, Draft, PostContext, Workspace } from "@/shared/messaging/contracts";
+import { useEffect, useMemo, useState } from "react";
+import type { Budget } from "@/shared/lib/text-budget";
+import type {
+  Destination,
+  DraftChange,
+  Incoming,
+  PostContext,
+  Workspace,
+} from "@/shared/messaging/contracts";
 import type { AppError } from "@/shared/messaging/errors";
 import { type JobState, useJob } from "@/shared/messaging/use-job";
-import { useEditSaver } from "./use-edit-saver";
+import { fitSource } from "../domain/fit-source";
+import { withinContract } from "./source-fields";
+import { type Adjustment, textOf, useDraftSet } from "./use-draft-set";
+import { useSource } from "./use-source";
 
-export type ShownDraft = Draft & Readonly<{ editedText: string | null }>;
-type DraftSet = Readonly<{
-  setId: string;
-  /** The text that the drafts were made from. */
-  sourceText: string;
-  drafts: readonly ShownDraft[];
-}>;
-
-const storedSet = (workspace: Workspace | null): DraftSet | null =>
-  workspace?.draftSet
-    ? {
-        setId: workspace.draftSet.setId,
-        sourceText: workspace.source.text,
-        drafts: workspace.draftSet.drafts,
-      }
-    : null;
-
-const newSet = (job: JobState, sourceText: string): DraftSet | null =>
-  job.status === "done" && job.result.kind === "draft"
-    ? {
-        setId: job.result.setId,
-        sourceText,
-        drafts: job.result.drafts.map((draft) => ({ ...draft, editedText: null })),
-      }
-    : null;
-
-/** Only what the user sees on the screen is sent. Replies and other comments have their own task. */
-const sourceOf = (text: string, stored: PostContext | undefined): PostContext => ({
-  origin: stored?.origin ?? "pasted",
-  text,
-  target: null,
-  comments: [],
-  isShortened: stored?.isShortened ?? false,
-  hasMedia: stored?.hasMedia ?? false,
-});
+const NO_SAMPLES: readonly string[] = [];
 
 type Options = Readonly<{
   tabId: number;
   /** What the worker has stored for this browser tab. */
   workspace: Workspace | null;
+  /** Text that has come for this tab and waits. */
+  incoming: Incoming | null;
   destination: Destination;
-  /** A job has changed what is stored. */
+  /** What the model can take. */
+  budget: Budget;
+  /** The user's writing samples, once drafts use them. */
+  samples?: readonly string[];
+  /** The page beside the panel shows private messages: nothing may be sent. */
+  isOff: boolean;
+  /** What is stored has changed, or must be read again. */
   onStored: () => void;
 }>;
 
-/** The drafts on the screen: the newer ones of the last job and of the store. */
-function useDraftSet({ tabId, workspace }: Options, job: JobState, sentText: string) {
-  const [seen, setSeen] = useState({ workspace, job });
-  const [set, setSet] = useState(() => storedSet(workspace));
-  const { saveEdit, unsaved } = useEditSaver(tabId);
-  if (seen.workspace !== workspace || seen.job !== job) {
-    setSeen({ workspace, job });
-    const stored = storedSet(workspace);
-    const hasNewStore = stored?.setId !== storedSet(seen.workspace)?.setId;
-    if (seen.job !== job) setSet(newSet(job, sentText) ?? set);
-    // The set of the last job comes back from the store later. By then the user may have typed.
-    else if (hasNewStore && stored?.setId !== set?.setId) setSet(stored);
-  }
+const errorOf = (job: JobState): AppError | null => (job.status === "error" ? job.error : null);
+/** The worker has found edits that this screen did not know about. */
+const isAboutEdits = (error: AppError | null) => error?.reason === "edited_drafts";
 
-  const edit = (draftId: string, text: string) => {
-    if (!set) return;
-    const drafts = set.drafts.map((draft) =>
-      draft.draftId === draftId ? { ...draft, editedText: text } : draft,
-    );
-    setSet({ ...set, drafts });
-    saveEdit({ setId: set.setId, draftId, text });
+/** What will be left out of the next request. The same rules as in the worker. */
+function useFit(
+  source: PostContext,
+  drafts: ReturnType<typeof useDraftSet>["set"],
+  { budget, samples = NO_SAMPLES }: Options,
+) {
+  const key = JSON.stringify(source);
+  const own = useMemo(
+    () => fitSource({ source: JSON.parse(key) as PostContext, budget, samples }),
+    [key, budget, samples],
+  );
+  const isPartForChange = useMemo(
+    () =>
+      drafts?.drafts.some((draft) => {
+        const fit = fitSource({ source: drafts.source, budget, draft: textOf(draft) });
+        return fit.status === "fits" && fit.isPartial;
+      }) ?? false,
+    [drafts, budget],
+  );
+  const isPartial = own.status === "fits" && own.isPartial;
+  return {
+    isPartial: isPartial || isPartForChange,
+    isWithoutSamples: own.status === "fits" && !isPartial && own.samplesLeftOut > 0,
   };
-  /** Only counted. Nothing on the screen depends on the answer. */
-  const reportCopy = () => {
-    if (set) void ask("draft.used", { tabId, setId: set.setId, how: "copy" });
-  };
-  return { set, unsaved, edit, reportCopy };
 }
 
-/** The text of the post, as the user sees it. */
-function usePostText(workspace: Workspace | null) {
-  const storedText = workspace?.source.text ?? "";
-  const [text, setText] = useState(storedText);
-  const [isFolded, setFolded] = useState(Boolean(workspace?.draftSet));
-  const [isMissing, setMissing] = useState(false);
-  const change = (next: string) => {
-    setText(next);
-    setMissing(false);
+/** Calls `onStored` when a job has ended in a way that changed the store. */
+function useStoredAfter(job: JobState, onStored: () => void) {
+  const hasChanged = job.status === "done" || isAboutEdits(errorOf(job));
+  useEffect(() => {
+    if (hasChanged) onStored();
+  }, [hasChanged, onStored]);
+}
+
+type Parts = Readonly<{
+  options: Options;
+  text: ReturnType<typeof useSource>;
+  drafts: ReturnType<typeof useDraftSet>;
+  isPartKnown: boolean;
+  isAdjusting: boolean;
+}>;
+
+/** The last job for new drafts, with the text that it was given. */
+function useDraftJob(onStored: () => void) {
+  const { state, start, cancel } = useJob();
+  const [sent, setSent] = useState<PostContext | null>(null);
+  useStoredAfter(state, onStored);
+  return { state, start, cancel, sent, setSent };
+}
+
+/** Sends for new drafts. Edits are never replaced without a question (AC-006c). */
+function useDrafting(job: ReturnType<typeof useDraftJob>, parts: Parts) {
+  const { options, text, drafts, isPartKnown, isAdjusting } = parts;
+  const { tabId, destination, isOff } = options;
+  const { set } = drafts;
+  const [solved, setSolved] = useState<AppError | null>(null);
+  const [askedFor, setAskedFor] = useState<string | null>(null);
+  const { status } = job.state;
+  const last = errorOf(job.state);
+  const isUnknownEdit = last !== solved && isAboutEdits(last);
+
+  const send = (replaces?: string) => {
+    const source = withinContract(text.source);
+    const { destinationId } = destination;
+    const { task } = text.fields;
+    setAskedFor(null);
+    setSolved(null);
+    job.setSent(source);
+    text.fold();
+    job.start({
+      ...{ kind: "draft", task, tabId, destinationId, source, isPartKnown },
+      ...(replaces !== undefined && { replaces }),
+    });
   };
-  /** Folds the text, because it is used now. False: there is none. */
-  const use = (): boolean => {
-    const hasText = text.trim() !== "";
-    setMissing(!hasText);
-    setFolded(hasText);
-    return hasText;
+  const start = (): "sent" | "missing" | "asking" | "off" => {
+    if (isOff || isAdjusting) return "off";
+    if (!text.check()) return "missing";
+    if (set && drafts.hasEdits) {
+      setAskedFor(set.setId);
+      return "asking";
+    }
+    send();
+    return "sent";
   };
-  return { text, isFolded, isMissing, change, use, unfold: () => setFolded(false) };
+  const keep = () => {
+    setAskedFor(null);
+    if (isUnknownEdit) setSolved(last);
+  };
+  const replace = () => {
+    if (set && !isOff && text.check()) send(set.setId);
+  };
+  const isAsked = askedFor === set?.setId || isUnknownEdit;
+  return {
+    status: isUnknownEdit ? "idle" : status,
+    error: last === solved || isUnknownEdit ? null : last,
+    question: { isAsking: set !== null && status !== "running" && isAsked, keep, replace },
+    start,
+    solve: () => setSolved(last),
+  } as const;
+}
+
+type AdjustJob = ReturnType<typeof useJob>;
+
+/** Sends for another version of one draft. The other drafts stay usable. */
+function adjustingWith(job: AdjustJob, last: Adjustment | null, parts: Parts) {
+  const { options, drafts, isPartKnown, isAdjusting } = parts;
+  const { status } = job.state;
+  /** Null: nothing may be sent. */
+  const change = (draftId: string, wanted: DraftChange): Adjustment | null => {
+    const { set } = drafts;
+    const draft = set?.drafts.find((one) => one.draftId === draftId);
+    const before = draft ? textOf(draft) : "";
+    if (!set || options.isOff || isAdjusting || before.trim() === "") return null;
+    drafts.saveNow();
+    const { tabId, destination } = options;
+    const { destinationId } = destination;
+    const { source } = set;
+    const base = { kind: "adjust", tabId, destinationId, source, isPartKnown } as const;
+    job.start({ ...base, draftId, text: before, change: wanted });
+    return { draftId, change: wanted, before };
+  };
+  return {
+    ...{ last, change, cancel: job.cancel },
+    isBusy: isAdjusting,
+    isCancelled: status === "cancelled",
+    error: errorOf(job.state),
+  };
 }
 
 /**
@@ -104,52 +171,40 @@ function usePostText(workspace: Workspace | null) {
  * it holds the text that was typed, and leaving it ends a running job.
  */
 export function useDraftWork(options: Options) {
-  const { tabId, workspace, destination, onStored } = options;
-  const post = usePostText(workspace);
-  const { state: job, start: startJob, cancel } = useJob();
-  const [sentText, setSentText] = useState("");
-  const [solved, setSolved] = useState<AppError | null>(null);
-  const { set, unsaved, edit, reportCopy } = useDraftSet(options, job, sentText);
-  const isDone = job.status === "done";
-  useEffect(() => {
-    if (isDone) onStored();
-  }, [isDone, onStored]);
-
-  /** False: nothing was sent, because there is no text. */
-  const start = (): boolean => {
-    if (!post.use()) return false;
-    setSentText(post.text);
-    startJob({
-      kind: "draft",
-      task: "comment",
-      tabId,
-      destinationId: destination.destinationId,
-      source: sourceOf(post.text, workspace?.source),
-    });
-    return true;
-  };
-  const error = job.status === "error" && job.error !== solved ? job.error : null;
-  const isRunning = job.status === "running";
+  const { tabId, workspace, incoming, isOff, onStored } = options;
+  const draftJob = useDraftJob(onStored);
+  const adjustJob = useJob();
+  const [adjustment, setAdjustment] = useState<Adjustment | null>(null);
+  useStoredAfter(adjustJob.state, onStored);
+  const isRunning = draftJob.state.status === "running";
+  const text = useSource({ workspace, incoming, isRunning });
+  const drafts = useDraftSet({
+    ...{ tabId, workspace, adjustment },
+    ...{ sent: draftJob.sent, draftJob: draftJob.state, adjustJob: adjustJob.state },
+  });
+  const fit = useFit(text.source, drafts.set, options);
+  const isAdjusting = adjustJob.state.status === "running";
+  const parts = { options, text, drafts, isPartKnown: fit.isPartial, isAdjusting };
+  const { solve, ...drafting } = useDrafting(draftJob, parts);
+  const adjusting = adjustingWith(adjustJob, adjustment, parts);
+  const hasResult = drafts.set !== null && !drafting.error && drafting.status !== "cancelled";
   return {
-    post: {
-      ...post,
-      origin: workspace?.source.origin ?? "pasted",
-      isChanged: post.text !== (workspace?.source.text ?? ""),
-      isFolded:
-        post.isFolded && (isRunning || (set !== null && !error && job.status !== "cancelled")),
+    ...drafting,
+    ...{ tabId, drafts, fit, isOff, onStored, set: drafts.set, cancel: draftJob.cancel },
+    text: { ...text, isFolded: text.isFolded && (isRunning || hasResult) },
+    /** The last selection came from a page with private messages, and was not kept. */
+    isSelectionDiscarded: incoming !== null && incoming.source === null,
+    adjusting: {
+      ...adjusting,
+      change: (draftId: string, change: DraftChange) => {
+        const started = adjusting.change(draftId, change);
+        if (started) setAdjustment(started);
+      },
     },
-    status: job.status,
-    error,
-    set,
-    unsaved,
-    start,
-    cancel,
-    edit,
-    reportCopy,
     /** The user has removed the cause of the error. The text stays open, with the button below it. */
     dismissError: () => {
-      setSolved(error);
-      post.unfold();
+      solve();
+      text.unfold();
     },
   };
 }

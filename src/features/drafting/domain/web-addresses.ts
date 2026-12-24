@@ -7,6 +7,7 @@
  * - addresses in words or with spaces ("evil dot com", "evil . com"), and encoded dots ("&#46;");
  * - phone numbers, and names without an ending ("localhost") if no scheme stands before them;
  * - a dot and a short word with a capital, which is a sentence without its space: "sold it.In 2020";
+ * - the same with a letter that only some languages have: "Finito.Già fatto";
  * - after an ideographic full stop: an ending in Chinese letters, a capitalised word after Chinese
  *   text, and the short names in `CAPITAL_WORDS`, because a new sentence begins there.
  */
@@ -29,7 +30,11 @@ const NAME_PART = new RegExp(`(${DOT})?(${LABEL})`, "giv");
 
 // What stands around a name
 const NOT_IN_ADDRESS = "\\s<>\"'“”‘’«»\\[\\]\\(\\)（）。，、；！？」』】";
-const PORT_AND_PATH = /^(?::\d{1,5}(?!\d))?(?:[/?#\\][^\s<>"'()[\]\u0080-\uffff]*)?/;
+const PORT = /:\d{1,5}(?!\d)/y;
+const PATH_START = /[/?#\\]/;
+const PATH_END = /[\s<>"'()[\]\u0080-\uffff]/g;
+/** Emoji and other signs between a host and its path. */
+const SIGNS = /^[^\p{L}\p{N}.]*$/u;
 const BEFORE_NAME = /(?:(?:mailto|https?|ftp):)?[/\\]*(?:[\p{L}\p{N}._+%'-]{1,64}@)?$/iu;
 const LONGEST_BEFORE = 80;
 
@@ -42,8 +47,9 @@ const WITH_SCHEME = new RegExp(
   ].join("|"),
   "giu",
 );
-/** Ends the sentence and not the address. */
-const LAST_MARKS = /[.,;:!?)\]]+$/;
+/** End the sentence and not the address. */
+const LAST_MARKS = ".,;:!?)]";
+const ONLY_LAST_MARKS = /^[.,;:!?)\]]*$/;
 
 // Names that look like addresses
 /** Without a path or a port, and only in exactly this form. */
@@ -91,83 +97,154 @@ const partsOf = (name: string): readonly Part[] =>
 const isAscii = (text: string) => /^[\x21-\x7e]*$/.test(text);
 const isJoined = (text: string) => new RegExp(`^[${JOINED}]`, "v").test(text);
 
-/** The ending at the start of `label`, or null. Joined scripts go on without a space after it. */
+const LONGEST_ENDING = Math.max(...Array.from(TOP_LEVEL_DOMAINS, ({ length }) => length));
+/** Variants and joiners that can stand between the letters of an ending. */
+const UNSEEN = /[\ufe0f\u200c\u200d]/g;
+/** The digit of a keycap is a sign, and not a letter of the name before it. */
+const GOES_ON_ASCII = /^(?!\d\ufe0f?\u20e3)[a-z\d]/i;
+/** Scripts with endings of their own whose words are as long as their letters go on. */
+const SCRIPTS = (
+  "Cyrillic Greek Armenian Georgian Hebrew Arabic Devanagari Bengali Gurmukhi Gujarati " +
+  "Oriya Tamil Telugu Kannada Malayalam Sinhala"
+)
+  .split(" ")
+  .map((name) => new RegExp(`^\\p{sc=${name}}`, "u"));
+/** Not for Korean: it adds particles to every name. */
+const goesOnInScript = (ending: string, after: string) =>
+  SCRIPTS.some((script) => script.test(ending) && script.test(after));
+/** A word with a capital, such as "Già", in which an ending is only the first letters. */
+const goesOnInLatin = (ending: string, after: string) =>
+  /^[A-Z][a-z]+$/.test(ending) && /^(?![a-z])\p{sc=Latin}/iu.test(after);
+
+/** Whether `after` stands behind a whole ending, and is not the rest of a longer word. */
+function isEndingBefore(after: string, ending: string): boolean {
+  if (after === "" || isJoined(ending)) return true;
+  if (GOES_ON_ASCII.test(after) || goesOnInScript(ending, after)) return false;
+  return !goesOnInLatin(ending, after);
+}
+
+/**
+ * The longest ending at the start of `label`, or null. Anything can be glued to it: "com👍" and
+ * "com에서" are the ending "com", and "company" has none.
+ */
 function endingIn(label: string): string | null {
-  const word = label
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[\ufe0f\u200c\u200d]/g, "");
-  if (!isJoined(label)) return TOP_LEVEL_DOMAINS.has(word) ? label : null;
-  for (let length = label.length; length > 0; length -= 1) {
-    if (TOP_LEVEL_DOMAINS.has(label.slice(0, length))) return label.slice(0, length);
+  const longest = Math.min(label.length, LONGEST_ENDING + 1);
+  for (let length = longest; length > 0; length -= 1) {
+    const ending = label.slice(0, length);
+    const word = ending.normalize("NFKC").toLowerCase().replace(UNSEEN, "");
+    const isKnown = TOP_LEVEL_DOMAINS.has(word);
+    if (isKnown && isEndingBefore(label.slice(length, length + 3), ending)) return ending;
   }
   return null;
 }
 
-/** Whether a new sentence begins at `part`, whose space is missing or not needed. */
-function startsSentence(part: Part, before: Part | undefined): boolean {
-  const { dot, label } = part;
-  if (dot !== "。") return SENTENCE_WORDS.has(label);
-  if (!isAscii(label) || CAPITAL_WORDS.has(label)) return true;
+/** Whether a new sentence begins with `ending`, whose space is missing or not needed. */
+function startsSentence(ending: string, { dot, label }: Part, before: Part | undefined): boolean {
+  if (dot !== "。") return SENTENCE_WORDS.has(ending);
+  if (!isAscii(ending) || CAPITAL_WORDS.has(ending)) return true;
   return isJoined(before?.label ?? "") && /^[A-Z]/.test(label);
 }
 
-const isIpAddress = (parts: readonly Part[]) =>
-  parts.length === 4 && parts.every(({ label }) => /^\d{1,3}$/.test(label) && Number(label) < 256);
+/** Where the last number of an IP address ends in `parts`, or null. Signs can be glued to it. */
+function endOfIpAddress(parts: readonly Part[]): number | null {
+  const numbers = parts.map(({ label }, index) =>
+    index === 3 ? /^\d{1,3}(?=$|[_\-]+$|[^\0-\x7f])/.exec(label)?.[0] : label,
+  );
+  const isAddress =
+    numbers.length === 4 && numbers.every((one = "") => /^\d{1,3}$/.test(one) && Number(one) < 256);
+  const last = parts.at(-1);
+  if (!isAddress || !last) return null;
+  return last.end - last.label.length + (numbers.at(-1) ?? "").length;
+}
 
 /** Where the address in `name` ends, counted from its start. Null: it is none. */
 function endOfHost(name: string, rest: string): number | null {
   const parts = partsOf(name);
-  const last = parts.at(-1);
+  const last = parts.at(-1)?.label ?? "";
   const hasPath = /^(?::\d+)?[/\\?#][^\s.,;:!?)\]]/.test(rest);
   const isWhole =
-    isIpAddress(parts) ||
     parts[0]?.label.toLowerCase() === "www" ||
-    (hasPath && /^\p{L}{2,24}$/u.test(last?.label ?? "") && !FILE_ENDINGS.has(last?.label ?? ""));
+    (hasPath && /^\p{L}{2,24}$/u.test(last) && !FILE_ENDINGS.has(last));
   if (isWhole) return name.length;
-  const found = parts.findLastIndex(
-    (part, index) =>
-      index > 0 && endingIn(part.label) !== null && !startsSentence(part, parts[index - 1]),
-  );
-  const part = parts[found];
-  if (!part) return null;
-  return part.end - part.label.length + (endingIn(part.label) ?? "").length;
+  const ofIpAddress = endOfIpAddress(parts);
+  if (ofIpAddress !== null) return ofIpAddress;
+  for (let index = parts.length - 1; index > 0; index -= 1) {
+    const part = parts[index];
+    const ending = part && endingIn(part.label);
+    if (ending && !startsSentence(ending, part, parts[index - 1])) {
+      return part.end - part.label.length + ending.length;
+    }
+  }
+  return null;
+}
+
+/** Where a port and a path from `start` end. Asked in the order of the text, it reads it once. */
+function pathReader(text: string) {
+  let pathEnd = -1;
+  return (start: number): number => {
+    PORT.lastIndex = start;
+    const afterPort = start + (PORT.exec(text)?.[0] ?? "").length;
+    if (!PATH_START.test(text.charAt(afterPort))) return afterPort;
+    if (pathEnd < afterPort) {
+      PATH_END.lastIndex = afterPort;
+      pathEnd = PATH_END.exec(text)?.index ?? text.length;
+    }
+    return pathEnd;
+  };
 }
 
 function placesOfNames(text: string): readonly Place[] {
+  const endOfPath = pathReader(text);
   return Array.from(text.matchAll(NAME)).flatMap(({ index, 0: name }) => {
-    const hostEnd = endOfHost(name, text.slice(index + name.length, index + name.length + 10));
-    if (hostEnd === null) return [];
-    const end = index + hostEnd;
-    // What follows a shorter host is the next sentence, not its path.
-    const [more = ""] = hostEnd === name.length ? (PORT_AND_PATH.exec(text.slice(end)) ?? []) : [];
+    const nameEnd = index + name.length;
+    const hostLength = endOfHost(name, text.slice(nameEnd, nameEnd + 10));
+    if (hostLength === null) return [];
+    const hostEnd = index + hostLength;
+    const pathEnd = endOfPath(nameEnd);
+    const hasPath = !ONLY_LAST_MARKS.test(text.slice(nameEnd, pathEnd));
+    // Letters behind a shorter host are the next word, and what follows them is not its path.
+    const isPathOfHost = hasPath && SIGNS.test(name.slice(hostLength));
     const [before = ""] =
       BEFORE_NAME.exec(text.slice(Math.max(0, index - LONGEST_BEFORE), index)) ?? [];
-    if (before === "" && more.replace(LAST_MARKS, "") === "" && TECHNICAL_NAMES.has(name))
-      return [];
-    return [{ start: index - before.length, end: end + more.length }];
+    const isTechnical = TECHNICAL_NAMES.has(name.slice(0, hostLength));
+    if (isTechnical && before === "" && !isPathOfHost) return [];
+    return [{ start: index - before.length, end: isPathOfHost ? pathEnd : hostEnd }];
   });
 }
 
 /** Without overlaps, in the order of the text. */
 function joined(places: readonly Place[]): readonly Place[] {
-  return places
-    .toSorted((one, other) => one.start - other.start)
-    .reduce<readonly Place[]>((done, place) => {
-      const last = done.at(-1);
-      if (!last || place.start >= last.end) return [...done, place];
-      return [...done.slice(0, -1), { start: last.start, end: Math.max(last.end, place.end) }];
-    }, []);
+  const done: Place[] = [];
+  for (const place of places.toSorted((one, other) => one.start - other.start)) {
+    const last = done.at(-1);
+    if (!last || place.start >= last.end) done.push(place);
+    else done.splice(-1, 1, { start: last.start, end: Math.max(last.end, place.end) });
+  }
+  return done;
+}
+
+function withoutLastMarks(text: string, { start, end }: Place): Place {
+  let last = end;
+  while (last > start && LAST_MARKS.includes(text.charAt(last - 1))) last -= 1;
+  return { start, end: last };
+}
+
+function placesIn(text: string): readonly Place[] {
+  const withScheme = Array.from(text.matchAll(WITH_SCHEME), ({ index, 0: found }) => ({
+    start: index,
+    end: index + found.length,
+  }));
+  return joined([...withScheme, ...placesOfNames(text)]).map((place) =>
+    withoutLastMarks(text, place),
+  );
 }
 
 export function findAddresses(text: string): readonly Place[] {
   const { plain, placeOf } = plainForm(text);
-  const withScheme = Array.from(plain.matchAll(WITH_SCHEME), ({ index, 0: found }) => ({
-    start: index,
-    end: index + found.length,
+  const places = placesIn(plain).map(({ start, end }) => ({
+    start: placeOf(start),
+    end: placeOf(end),
   }));
-  return joined([...withScheme, ...placesOfNames(plain)]).map(({ start, end }) => {
-    const [marks = ""] = LAST_MARKS.exec(plain.slice(start, end)) ?? [];
-    return { start: placeOf(start), end: placeOf(end - marks.length) };
-  });
+  // Also as it is written: a plain form can hide an ending, as "com²" becomes "com2".
+  return plain === text ? places : joined([...places, ...placesIn(text)]);
 }

@@ -10,7 +10,12 @@ import {
   WORKSPACES_MAX_COUNT,
 } from "@/shared/config/limits";
 import { isUuid, type Uuid } from "@/shared/lib/uuid";
-import { MESSAGES, type RequestFrom, type Workspace } from "@/shared/messaging/contracts";
+import {
+  type Incoming,
+  MESSAGES,
+  type RequestFrom,
+  type Workspace,
+} from "@/shared/messaging/contracts";
 import {
   ERROR_CODES,
   POLICY_REASONS,
@@ -22,14 +27,21 @@ import type { ReadResult } from "./records";
 import { inSession, type SessionArea } from "./session-area";
 
 const MINUTE_MS = 60_000;
+/** How often pages may bring the setup to the front. No limit of the architecture; see T-042. */
+export const SETUP_OPENINGS_PER_MINUTE = 5;
 
 const WORKSPACE_ORDER = "workspace-order";
 const DIAGNOSTICS = "diagnostics";
 const PAGE_JOBS = "page-jobs";
+const SETUP_OPENINGS = "setup-openings";
 const workspaceKey = (tabId: number) => `workspace:${tabId}`;
 const intentKey = (tabId: number) => `intent:${tabId}`;
+const incomingKey = (tabId: number) => `incoming:${tabId}`;
+/** All that belongs to one tab, and goes with it. */
+const keysOf = (tabId: number) => [workspaceKey(tabId), intentKey(tabId), incomingKey(tabId)];
 
 const workspaceRecord = MESSAGES["workspace.get"].response.shape.workspace.unwrap();
+const incomingRecord = MESSAGES["workspace.get"].response.shape.incoming.unwrap();
 const { researchId, claimIds, includeLinks } =
   MESSAGES["panel.draft-from-findings"].requests.panel.shape;
 const intentRecord = z.strictObject({
@@ -76,7 +88,11 @@ function createQueue() {
 }
 
 type Queue = ReturnType<typeof createQueue>;
-type Tools = Readonly<{ area: SessionArea; inTurn: Queue }>;
+type Options = Readonly<{
+  /** Text has arrived for a tab whose panel may be open already. */
+  onIncoming?: () => Promise<void>;
+}>;
+type Tools = Readonly<{ area: SessionArea; inTurn: Queue }> & Options;
 
 const get = async (area: SessionArea, key: string): Promise<unknown> =>
   (await inSession(area.get(key)))[key];
@@ -95,21 +111,25 @@ function withEdit(workspace: Workspace, { setId, draftId, text }: Edit): Workspa
   return { ...workspace, draftSet: { ...draftSet, drafts } };
 }
 
+const readOrder = async (area: SessionArea) =>
+  tabIds.safeParse(await get(area, WORKSPACE_ORDER)).data ?? [];
+
+/** Stores something of a tab. The tab that was not changed for the longest time makes room. */
+async function keepFor(area: SessionArea, tabId: number, items: Record<string, unknown>) {
+  const order = [...(await readOrder(area)).filter((one) => one !== tabId), tabId];
+  await remove(area, order.slice(0, -WORKSPACES_MAX_COUNT).flatMap(keysOf));
+  await set(area, { ...items, [WORKSPACE_ORDER]: order.slice(-WORKSPACES_MAX_COUNT) });
+}
+
 function workspacesPart({ area, inTurn }: Tools) {
-  const readOrder = async () => tabIds.safeParse(await get(area, WORKSPACE_ORDER)).data ?? [];
   const read = async (tabId: number): Promise<ReadResult<Workspace>> => {
     const stored = await get(area, workspaceKey(tabId));
     if (stored === undefined) return { status: "missing" };
     const { data } = workspaceRecord.safeParse(stored);
     return data ? { status: "ok", value: data } : unreadable;
   };
-  const save = async (tabId: number, workspace: Workspace) => {
-    const order = [...(await readOrder()).filter((one) => one !== tabId), tabId];
-    const kept = order.slice(-WORKSPACES_MAX_COUNT);
-    const gone = order.slice(0, -WORKSPACES_MAX_COUNT);
-    await remove(area, [...gone.map(workspaceKey), ...gone.map(intentKey)]);
-    await set(area, { [workspaceKey(tabId)]: workspace, [WORKSPACE_ORDER]: kept });
-  };
+  const save = (tabId: number, workspace: Workspace) =>
+    keepFor(area, tabId, { [workspaceKey(tabId)]: workspace });
   /** False: there is no readable workspace, or `change` refused it by returning null. */
   const update = (tabId: number, change: (workspace: Workspace) => Workspace | null) =>
     inTurn(async (): Promise<boolean> => {
@@ -125,14 +145,13 @@ function workspacesPart({ area, inTurn }: Tools) {
         if (error instanceof StorageError) return unreadable;
         throw error;
       }),
-    /** The workspace that was not changed for the longest time makes room for a new one. */
     saveWorkspace: (tabId: number, workspace: Workspace) => inTurn(() => save(tabId, workspace)),
     updateWorkspace: update,
     saveEdit: (tabId: number, edit: Edit) => update(tabId, (one) => withEdit(one, edit)),
     discardWorkspace: (tabId: number) =>
       inTurn(async () => {
-        await remove(area, [workspaceKey(tabId), intentKey(tabId)]);
-        const order = await readOrder();
+        await remove(area, keysOf(tabId));
+        const order = await readOrder(area);
         await set(area, { [WORKSPACE_ORDER]: order.filter((one) => one !== tabId) });
       }),
   };
@@ -158,6 +177,27 @@ function intentsPart({ area, inTurn }: Tools) {
   };
 }
 
+function incomingPart({ area, inTurn, onIncoming }: Tools) {
+  const read = async (tabId: number): Promise<Incoming | null> =>
+    incomingRecord.safeParse(await get(area, incomingKey(tabId))).data ?? null;
+
+  return {
+    /** Replaces an earlier one of the same tab, and tells the open panels. */
+    putIncoming: async (tabId: number, { tab, source }: Omit<Incoming, "incomingId">) => {
+      const incoming: Incoming = { incomingId: crypto.randomUUID(), tab, source };
+      await inTurn(() => keepFor(area, tabId, { [incomingKey(tabId)]: incoming }));
+      await onIncoming?.();
+    },
+    readIncoming: (tabId: number) => inTurn(() => read(tabId)),
+    /** Its text was used. One that has arrived since then stays. */
+    dropIncoming: (tabId: number, incomingId: string) =>
+      inTurn(async () => {
+        if ((await read(tabId))?.incomingId === incomingId)
+          await remove(area, [incomingKey(tabId)]);
+      }),
+  };
+}
+
 function diagnosticsPart({ area, inTurn }: Tools) {
   // A damaged list is not the user's data, so a new one may replace it.
   const read = async () =>
@@ -175,28 +215,33 @@ function diagnosticsPart({ area, inTurn }: Tools) {
   };
 }
 
-const pageJobsPart = ({ area, inTurn }: Tools) => ({
-  /** True if a page may start a job now, which then counts for a minute. False if not, or unsure. */
-  takePageJobSlot: () =>
+/**
+ * True if a page may do this now, which then counts for a minute. False if not, or unsure. The count
+ * is for all pages together.
+ */
+const takeSlot =
+  ({ area, inTurn }: Tools, key: string, perMinute: number) =>
+  () =>
     inTurn(async (): Promise<boolean> => {
-      const { data: starts } = moments.safeParse((await get(area, PAGE_JOBS)) ?? []);
+      const { data: starts } = moments.safeParse((await get(area, key)) ?? []);
       if (!starts) return false;
       const now = Date.now();
       // Both directions, because the user may set the clock back.
       const recent = starts.filter((at) => Math.abs(now - at) < MINUTE_MS);
-      if (recent.length >= PAGE_JOBS_PER_MINUTE_MAX_COUNT) return false;
-      await set(area, { [PAGE_JOBS]: [...recent, now] });
+      if (recent.length >= perMinute) return false;
+      await set(area, { [key]: [...recent, now] });
       return true;
-    }),
-});
+    });
 
-export function createSessionStore(area: SessionArea) {
-  const tools = { area, inTurn: createQueue() };
+export function createSessionStore(area: SessionArea, options: Options = {}) {
+  const tools = { area, inTurn: createQueue(), ...options };
   return {
     ...workspacesPart(tools),
     ...intentsPart(tools),
+    ...incomingPart(tools),
     ...diagnosticsPart(tools),
-    ...pageJobsPart(tools),
+    takePageJobSlot: takeSlot(tools, PAGE_JOBS, PAGE_JOBS_PER_MINUTE_MAX_COUNT),
+    takeSetupSlot: takeSlot(tools, SETUP_OPENINGS, SETUP_OPENINGS_PER_MINUTE),
   };
 }
 

@@ -1,18 +1,21 @@
 /** The connection test as a job (architecture §7.2). OB3 and ST1 start it, for one provider. */
 import { AppFailure, type ProviderType } from "@/shared/messaging/errors";
 import type { JobHandlers } from "@/shared/messaging/jobs";
-import type { ProviderConfig } from "@/shared/storage/records";
 import {
   type CallContext,
   contextFor,
   type JsonMode,
   type ModelProvider,
 } from "../domain/provider";
+import type { Tested } from "./manage";
 
 type Options = Readonly<{
   providers: ReadonlyMap<ProviderType, ModelProvider>;
-  withKeyOf: (provider: ProviderType) => CallContext["withKey"];
-  recordTest: (provider: ProviderType, jsonMode: ProviderConfig["jsonMode"]) => Promise<void>;
+  /** `revision` names the entered key that was lent last. Null: the saved one, or none. */
+  keyForTest: (
+    provider: ProviderType,
+  ) => Readonly<{ withKey: CallContext["withKey"]; revision: () => string | null }>;
+  recordTest: (provider: ProviderType, tested: Tested) => Promise<void>;
 }>;
 
 /** The server refused the way of asking for JSON, or the model did not follow it. */
@@ -42,17 +45,22 @@ async function firstWorking<T>(
 }
 
 export const createConnectionTest =
-  ({ providers, withKeyOf, recordTest }: Options): NonNullable<JobHandlers["test"]> =>
+  ({ providers, keyForTest, recordTest }: Options): NonNullable<JobHandlers["test"]> =>
   async ({ request: { target } }, { report, send, store }) => {
     const found = [...providers].find(([type]) => type === target);
     if (!found) throw new AppFailure({ code: "E9", reason: "not_available" });
     const [type, provider] = found;
     report({ type: "progress", step: "testing" });
     const { jsonModesToTry = [provider.capabilities.jsonMode] } = provider;
-    const { mode, result } = await firstWorking(jsonModesToTry, (jsonMode) =>
-      send((signal, to) => provider.test(contextFor({ ...to, jsonMode }, signal, withKeyOf(type)))),
+    const { withKey, revision } = keyForTest(type);
+    const { mode: jsonMode, result } = await firstWorking(jsonModesToTry, (one) =>
+      send(async (signal, to) => {
+        const { model, baseUrl } = to;
+        const answer = await provider.test(contextFor({ ...to, jsonMode: one }, signal, withKey));
+        return { ...answer, sentTo: { model, baseUrl } };
+      }),
     );
-    const { models } = result;
-    await store(() => recordTest(type, mode));
+    const { models, sentTo } = result;
+    await store(() => recordTest(type, { ...sentTo, jsonMode, keyRevision: revision() }));
     return { kind: "test", target, ...(models && { models: [...models] }) };
   };

@@ -25,10 +25,16 @@ beforeEach(() => {
   sendMessage.mockReset().mockResolvedValue(answer(nothingDone));
   persist.mockReset().mockResolvedValue(true);
   vi.spyOn(window, "scrollTo").mockReturnValue(undefined);
+  const event = { addListener: vi.fn(), removeListener: vi.fn() };
   vi.stubGlobal("chrome", {
+    permissions: { onAdded: event, onRemoved: event, contains: () => Promise.resolve(true) },
     runtime: {
-      sendMessage,
-      onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      // The saved services have an answer of their own; the tests of that page look at them.
+      sendMessage: (message: { type: string }) =>
+        message.type === "settings.get"
+          ? Promise.resolve(answer({ providers: [], tried: [] }))
+          : sendMessage(message),
+      onMessage: event,
     },
   });
   vi.stubGlobal("navigator", Object.assign(window.navigator, { storage: { persist } }));

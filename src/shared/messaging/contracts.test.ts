@@ -234,6 +234,7 @@ const ONE_SHOT: Record<
   "workspace.get": {
     requests: { panel: TAB },
     response: {
+      incoming: { incomingId: "incoming-1", tab: "draft", source: null },
       workspace: {
         task: "comment",
         source,
@@ -269,6 +270,16 @@ const ONE_SHOT: Record<
           baseUrl: "https://api.example.invalid/v1",
           lastTestedAt: "2026-12-23T10:00:00.000Z",
           secret: secretInfo,
+          place: "cloud",
+        },
+      ],
+      tried: [
+        {
+          provider: "ollama",
+          model: "a-model",
+          baseUrl: "http://localhost:11434",
+          lastTestedAt: null,
+          secret: null,
         },
       ],
       searchSecrets: [{ ...secretInfo, id: "search:tavily" }],
@@ -280,12 +291,29 @@ const ONE_SHOT: Record<
     },
     response: { destination },
   },
-  "settings.use-provider": { requests: { app: { provider: "ollama" } }, response: {} },
-  "settings.remove-provider": { requests: { app: { provider: "ollama" } }, response: {} },
+  "settings.list-models": {
+    requests: { app: { baseUrl: "http://localhost:11434" } },
+    response: { models: [{ name: "a-model", runs: "local" }] },
+  },
+  "settings.use-provider": {
+    requests: { app: { provider: "ollama" } },
+    response: {},
+  },
+  "settings.remove-provider": {
+    requests: { app: { provider: "ollama", onlyTried: true } },
+    response: {},
+  },
   "settings.set-search-source": { requests: { app: { source: "tavily" } }, response: {} },
   "settings.accept-search-notice": { requests: { panel: { source: "native" } }, response: {} },
   "secret.set": {
-    requests: { app: { id: "provider:openai", value: "not-a-real-key", keyMode: "session" } },
+    requests: {
+      app: {
+        id: "provider:openai",
+        value: "not-a-real-key",
+        keyMode: "session",
+        baseUrl: "https://api.example.invalid/v1",
+      },
+    },
     response: { last4: "wxyz" },
   },
   "secret.delete": { requests: { app: { id: "search:tavily" } }, response: {} },

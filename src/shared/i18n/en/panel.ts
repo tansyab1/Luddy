@@ -1,5 +1,7 @@
 /** The frame of the side panel, and SP3. */
 export const panel = {
+  /** In Chrome's right-click menu. */
+  useSelection: "Use selection in Luddy",
   tabs: { name: "What to do", draft: "Draft", research: "Research" },
   setup: {
     consent: {

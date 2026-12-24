@@ -6,7 +6,7 @@
 | Commit range | Not known yet: the conductor commits. Filled in with T-087 |
 | CI run | Not run. CI needs a push to GitHub by the project owner |
 
-This report grows with each task. So far it covers T-001 to T-039 and the review of T-026 to T-034.
+This report grows with each task. So far it covers T-001 to T-044, the review of T-026 to T-034 and the security review of T-035 to T-039.
 
 ## 1. Task status
 No pull requests exist, so the PR column says "none". Every test file named here was run and seen to fail before the code was written.
@@ -57,6 +57,29 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-039 | R-018, R-031, NR-128 | done | none | `text-budget.test.ts`: "Cannot find module './text-budget'" | `41 passed` |
 | Review of T-026 to T-034 | AC-005d, R-006, R-019, R-033, NR-013 | done | none | See the table "Review of T-026 to T-034" below | See the same table |
 
+| T-040 | R-019, R-021, R-030, R-031 | done | none | Worker part: `37 failed \| 192 passed`, 4 files without their module. Forms: `31 failed \| 27 passed`, 3 files without their module | `164 passed` in the folders of the providers and the components; `tests/e2e/ai-services.spec.ts`: 2 passed |
+| T-041 | R-019, R-020, R-025 | done | none | Worker part: 2 files without their module. Page: `26 failed` | `1270 passed` (node), `247 passed` (dom); `tests/wiring/messages.test.ts` runs removal and switching through the whole worker |
+| T-042 | R-018, R-024, R-031, R-034, NR-107 | done | none | `src/features/panel`: 3 files without their module | `106 passed` with the session store, 8 in `tests/wiring/messages.test.ts`; `tests/e2e/drafting.spec.ts`: a selection reaches the panel, one from `/messaging/` is not stored, a page opens the setup in one tab |
+| T-043 | R-010, R-018, R-024, R-031, R-033 | done | none | Worker part: 2 files without their module, 7 tests of `draft-jobs.test.ts` failed. Panel, with T-044: `41 failed \| 3 passed (44)` | Worker part: `2632 passed` over all worker folders. Panel: `371 passed` in the dom project; `tests/e2e/drafting.spec.ts` |
+| T-044 | R-005, R-006, R-023, NR-004 | done | none | The same run as T-043. Discarding only the drafts: `1 failed \| 7 passed` in `drafting/worker.test.ts` | The same runs; `460 passed` in the folder. The tests inside a shadow root (`draft-ledger.test.tsx`) were written after the code and passed at once |
+| Security review of T-035 to T-039 | AC-005d, AC-006c, SR-9, SR-11, SR-21 | done | none | See the table "Security review of T-035 to T-039" below | See the same table |
+| Unstable test, `finish-setup.test.tsx` | T-033 | fixed | none | Failed once under load in the batch before: it checked a call without waiting | It waits for the call. No time limit was changed |
+
+### Security review of T-035 to T-039
+Findings on commit f50a2e2. Each fix was written after a test that failed.
+
+| Finding | What was done | RED | GREEN |
+|---|---|---|---|
+| H1: anything glued behind an ending defeats the cleaner | The longest known ending counts that is not followed by an ASCII letter or digit. A table puts characters of many classes (emoji, symbols, marks, punctuation, other scripts, variation selectors, keycaps) before, behind and inside an address. ASP.NET, Node.js and Socket.IO stay | `103 failed \| 148 passed` | `443 passed` in the folder |
+| M1: an untested key becomes active | Each tried key has a revision, taken when the test sends. Only that revision is kept, checked in the queue and in the transaction. The configuration has the same guard | Part of `54 failed \| 1132 passed` for M1, M3, L1 and L2 | All pass, with a test of two pages in `tests/wiring/provider-trial.test.ts` |
+| M2: cleaner is quadratic | The cleaner is linear, and an answer whose texts are longer than 20 drafts is refused by the existing rule for unusable answers | Part of the H1 run | Slowest case, 500 KB: 829 ms of processor time. The limit in the test is 6,000 ms |
+| M3: a key can be bound to the address of another page | `secret.set` names the address that the user saw. Another one is refused with E9 `address_changed` | Same run as M1 | All pass |
+| L1: tried keys have no lifetime | ST1 shows and removes an entry that was only tried. A tried key is dropped when its address changes, and is not used when the screen says "saved key" or none | Same run as M1 | All pass |
+| L2: an interrupted `keepTrial` loses the earlier key | The earlier key stays until the transaction has ended, tested with a failure at each step | Same run as M1 | All pass |
+| L3: `finish_reason` "constructor" | A `Map` in `compatible.ts`. The other adapters and lookup tables were read | `5 failed \| 61 passed` | `66 passed` |
+
+Residual risk, without code: a proxy or SSH tunnel on this computer that leads to another one, and lists a plain local model, shows "on this device". Luddy cannot see the difference.
+
 ### Review of T-026 to T-034
 Findings on commit e5b4843. Each fix was written after a test that failed, unless the row says otherwise.
 
@@ -70,7 +93,7 @@ Findings on commit e5b4843. Each fix was written after a test that failed, unles
 | L2: the last edit is lost when the panel closes | It is sent as soon as the field or the window loses the focus, and at `beforeunload`, `visibilitychange` and `pagehide`. At `pagehide` alone the message did not arrive from the real side panel | `tests/e2e/edits.spec.ts` in Chromium: 2 failed | Chromium: 3 passed, five times in a row. **Chrome 116: only partly fixed.** It drops messages of a page that closes at that moment, so two tests are skipped there; the one with lost focus passes |
 | L3: a failed refresh discards the work | `useWorkerData` keeps the last good answer. The error stands above the work, which goes on. If it is not certain that the user still agrees, the work is hidden but not lost. Withdrawn consent still removes it | 4 failed in `panel.test.tsx`, 2 in `use-state.test.tsx` | pass |
 | Confirmed `baseUrl` | The fixture in `draft-jobs.test.ts` now has an address of no provider | With the constant OpenAI address put in on purpose the test fails | pass |
-| M2: new drafts replace edited ones without asking (R-006) | Not in this batch. **Mandatory in T-043/T-044** | not run | not run |
+| M2: new drafts replace edited ones without asking (R-006) | Fixed with T-043 and T-044 on each way to new drafts: the first button, "New drafts" and "Try again". The worker refuses too (`edited_drafts`), before it sends and before it stores | `41 failed` in the panel, part of the 7 in `draft-jobs.test.ts` | pass, and `tests/e2e/drafting.spec.ts` |
 | Unstable test, "Service worker restarted" | NR-005 | fixed | none | `playwright test --project=chrome-116 smoke -g "worker's requests" --repeat-each=30 --workers=12`: `11 failed`, 199 passed | The same command: `210 passed`. Cause: §6 |
 
 **Fixes after the security review of T-021 to T-025**
@@ -154,6 +177,12 @@ What Chrome fills in `sender`, read with a small test extension. Messages and po
 | T-038 | `src/features/providers/infrastructure/{compatible,ollama-probe}.ts`, `src/features/providers/worker.ts`, `src/shared/config/{limits,time-limits}.ts`, `tests/contract/compatible.test.ts`, `tests/mock-provider/formats/compatible.ts` |
 | T-039 | `src/shared/lib/text-budget.ts`, `text-budget.test.ts` |
 | Review | `src/features/drafting/domain/{text,web-addresses,top-level-domains}.ts`, `src/shared/storage/{database,vault,state-repository}.ts`, `src/features/providers/application/{manage,stored-destination}.ts`, `src/features/drafting/ui/{use-edit-saver,use-draft-work,draft-tab,draft-ledger}`, `src/entrypoints/sidepanel/panel.tsx`, `src/shared/messaging/use-state.ts`, `src/features/panel/worker.ts`, `tests/wiring/provider-trial.test.ts`, `tests/e2e/edits.spec.ts`, `tests/e2e/support/{setup,set-up}.ts` |
+| T-040 | `src/features/providers/`: `domain/addresses.ts`, `application/{model-list,manage,stored-destination}.ts`, `worker.ts`, `infrastructure/ollama.ts`, `ui/` (forms, `connect-form`, `use-model-list`, `origin-fix`); `src/shared/ui/{command-block,select}.tsx`, texts, contract |
+| T-041 | `src/features/providers/`: `application/remove.ts`, `infrastructure/host-access.ts`, `ui/provider-{settings,list,row}.tsx`, `provider-rows.ts`, `use-{host-access,provider-actions,row-focus}.ts`; `src/shared/lib/destination-icons.ts`, `tests/e2e/ai-services.spec.ts` |
+| T-042 | `src/features/panel/{open-panel,open-setup,selection,worker}.ts`, `src/shared/storage/session-store.ts`, `src/entrypoints/background.ts`, `src/entrypoints/sidepanel/panel.tsx`, `tests/wiring/messages.test.ts`, `tests/e2e/drafting.spec.ts` |
+| T-043 | `src/features/drafting/`: `domain/{draft-budget,fit-source}.ts`, `application/draft-jobs.ts`, `ui/{source-fields,source-form,use-source,use-draft-set,use-draft-work,draft-tab,kept-drafts}`; `src/features/providers/application/context-size.ts`, `src/shared/ui/source-text.tsx` |
+| T-044 | `src/shared/ui/{draft-ledger,draft-actions,draft-row,inline-question,fill-in-notice}`, `src/shared/lib/{gaps,use-focus-plan,use-escape}.ts` (two of them moved out of the drafting folder), `application/draft-set.ts`, `tests/gallery/drafts.tsx` |
+| Security review | `drafting/domain/{web-addresses,answers,text}.ts`, `src/shared/storage/{vault,database,state-repository}.ts`, `providers/application/{manage,connection-test}.ts`, `infrastructure/compatible.ts`, `vault-trial.test.ts`, `web-addresses.test.ts` |
 
 ## 2. Checks actually run
 State after T-020, on the development machine, 2026-12-23. After the review fixes only these ran again: format, lint, typecheck, tokens, coverage (which runs all unit tests), `pnpm build:all`, and `playwright test security-core smoke` in both browsers. The other rows are from before the fixes.
@@ -233,6 +262,34 @@ In the first full run the coverage step failed: a new test read the message abou
 | E2E | `playwright test`, projects chromium, production-build and chrome-116 | pass | 151 passed, 9 skipped, 0 failed. Two of the skipped ones are the closing panel in Chrome 116 (review L2) |
 | Real providers, real Ollama, nightly, performance, visual, Lighthouse, CI | | not run | No real service may be called. The others are not part of this task group |
 
+**State after T-040 to T-044 and the security fixes, 2026-12-24**
+
+| Check | Command | Result | Output / log |
+|---|---|---|---|
+| Build | `pnpm build:all` | pass | Exit 0 |
+| Format, lint, typecheck, tokens | `format:check`, `lint`, `tsc --noEmit`, `tokens:check` | pass | Exit 0 each |
+| Unit + integration | `pnpm test` | pass | 92 files, 3131 passed, 11 skipped |
+| Coverage | `pnpm test:coverage` | pass | Lines 98.41%, branches 95.91%. Required files: 100% lines and branches. A first run failed: `vault.ts` had 96.63% of its branches. Fixed with less code and no lower threshold |
+| Size, manifest | `size-limit`, `check-manifest.mjs` | pass | Worker 69.02 kB of 120 kB, side panel 112.15 kB and app page 154.34 kB of 300 kB |
+| Dependency audit, secret scan | `audit:deps`, `secrets:scan` | pass | Exit 0 each |
+| E2E | `playwright test`, projects chromium, production-build and chrome-116 | pass, sensitive to load | First full run: 177 passed, 9 skipped. Final check: 176 passed, 1 failed. "every state of SP1" in Chrome 116 ran into its 30 s at a system load of 117. Alone it takes 6.4 to 8.4 s, 8 of 8 passed. The full run was repeated on the same build: 177 passed, 9 skipped. No limit was raised |
+| Real providers, real Ollama, nightly, performance, visual, Lighthouse, CI | | not run | No real service may be called. The others are not part of this task group |
+
+Two tests checked something before a made-up answer had arrived, one in `provider-settings.test.tsx` and one in `draft-tab.test.tsx`. Both wait for it now; the full suite with coverage then passed four times in a row.
+
+**Accessibility checks during a fade, fixed 2026-12-24**
+
+The conductor's full check failed once: `tests/e2e/gallery.spec.ts:70`, light, 320 px, Chromium, `color-contrast`. 60 of 60 repeats passed. The cause was the test: axe measured while parts of the page were still fading in after the load. Luddy's final colours are right, and nothing in `src` was changed.
+
+| Item | Result |
+|---|---|
+| Change | axe now runs in one place only, `tests/e2e/support/axe.ts`. Before that it waits until every transition and animation with an end is over, in all frames and open shadow roots, and looks again for new ones. Cancelled ones count as over, endless ones are ignored. The gallery did not wait before. The separate wait for the dialog's overlay is gone |
+| RED, fades slowed to 5% with the browser's own tools | The old way: `color-contrast: 25 elements` after the load, `6 elements` with the open dialog |
+| GREEN, same slowed fades | The new way finds nothing in both. A further test passed with a fade in a shadow root, one in a frame, one that starts after another, a cancelled one and an endless one. The temporary spec was removed |
+| "SP3 and every state of SP1" | It reached its 30 s in Chrome 116 at a load of 117. Now six tests, one for each state, with the same assertions: 6.8 to 9.0 s each in Chrome 116. No limit was raised |
+| Checks | Format, lint, types and build: exit 0. `playwright test`, all three projects, one run: 187 passed, 9 skipped, 0 failed. Unit tests were not run again, because only end-to-end tests changed |
+| Still long | "every state of ST1 and the forms of OB3" (`ai-services.spec.ts`) took 28.7 s in Chrome 116. It is marked `test.slow()`, so its limit is 90 s. Not changed |
+
 ## 3. Acceptance criteria status
 | Requirement | Criteria met? | Evidence |
 |---|---|---|
@@ -240,7 +297,9 @@ In the first full run the coverage step failed: a new test read the message abou
 | R-016, R-017, R-019, R-025, R-032 to R-034 | partial | Storage, vault, gate and change signal only: tests of T-016 to T-019. The screens and message handlers come with later tasks |
 | R-030 | partial | Build parts are validated, and left-out code is dropped: `src/shared/config/build-settings.test.ts`. A build without in-page mode has no trigger, card or font script (RS-21): `scripts/check-manifest.test.ts`. The screens come with later tasks |
 | R-014, R-023, R-027 | partial | Contract and texts only: `src/shared/messaging/contracts.test.ts`, `src/shared/i18n/en.test.ts` |
-| R-004, R-009, R-018 | partial | Pasted text only: `tests/e2e/slice.spec.ts`, on Chromium and Chrome 116. Selection from the page comes with T-042, replies with T-043, the page itself with T-059 to T-063 |
+| R-004, R-009, R-018 | partial | Pasted text only: `tests/e2e/slice.spec.ts`, on Chromium and Chrome 116. T-042 adds the selection and T-043 replies: `tests/e2e/drafting.spec.ts`. The click in the native menu cannot be tested; Chrome's event is sent in the worker. The page itself comes with T-059 to T-063 |
+| R-005, R-006, R-010, R-033 | in the panel | `draft-tab-states.test.tsx`, `draft-tab-actions.test.tsx`, `tests/e2e/drafting.spec.ts`. The in-page card comes with T-062 to T-066 |
+| R-019 to R-021, R-025 | in the app page | `tests/e2e/ai-services.spec.ts` and the tests of `src/features/providers`. No real provider or Ollama was called |
 | NR-013 | partial | Same spec: no request but one connection test and one draft request, and the LinkedIn page's DOM is unchanged |
 
 All other requirements: not started, or only prepared. The full table is filled in with T-087.
@@ -255,6 +314,7 @@ All other requirements: not started, or only prepared. The full table is filled 
 - T-025, seen on the real app page (consent, mode and voice) at the same sizes, light and dark. Fixed there: the page did not use Inter. All nine pages were checked with axe in both themes. Not looked at: forced colours.
 - T-026 to T-029, seen in Chromium: consent, mode and connect at 320, 768, 1024 and 1440 px, and the side panel page in a tab at 320, 400 and 560 px, light and dark. No sideways overflow. Not looked at: forced colours, and the page inside Chrome's own side panel.
 - T-031 to T-034, seen in Chromium: the panel page in a tab at 320, 400 and 560 px in the states Empty, Ready, Loading, Drafts and Error, also without text, cancelled, copied and with a failed copy; the last setup step with and without an AI at 320, 768, 1024 and 1440 px. Light and dark, after every transition had ended: no washed-out look was left. axe finds nothing in any theme. Pictures: `docs/reports/demo-m1/`. Not looked at: forced colours, and the picture inside Chrome's own side panel.
+- T-040 to T-044, seen in Chromium: the forms, the list of providers and its question at 320, 768, 1024 and 1440 px; the panel at 320, 400 and 560 px, empty, as a reply with a missing field and a long text, shortened, choosing a tone, with an error at a draft, with a gap, and with the three questions. Light and dark, after every transition. axe finds nothing in them. Not looked at: forced colours, and the panel inside Chrome's own side panel.
 - Visual regression: not run. It starts with T-077.
 
 ## 5. Deviations from spec
@@ -345,6 +405,20 @@ Nobody has approved these. They are listed for the conductor and the project own
 | Review M1 | `settings.use-provider` now refuses a provider that has not passed a test. End-to-end tests therefore run the connection test in their setup | An untested provider must not become active | not approved |
 | Review M1 | An entered key that failed its test stays in the vault, encrypted, until it is replaced, kept or deleted | The user can correct the model and test again without typing the key | not approved |
 | Review L3 | If settings and consent are both unreadable, `state.get` gives the reason `settings_and_consent_unreadable` | The panel must know whether the user has agreed | not approved |
+| T-040 | New message `settings.list-models`; `settings.get` also gives the place of each provider and what was only tried; `secret.set` carries the address (review M3) | The contract had no message for a list of models, and a key must not reach another address | not approved |
+| T-041 | `settings.remove-provider` has `onlyTried`; `secret.delete` deletes the saved and the tried key | A tried entry must be removable alone, and nothing may stay after "delete" | not approved |
+| T-041 | Badges: Cloud, On this device, Another computer, Not confirmed | "Local" only means "not cloud" | not approved |
+| T-042 | Text from a page waits in a record of its own, `incoming`, and not in the workspace. `workspace.get` gives both | In the workspace it would replace the drafts | not approved |
+| T-042 | At most 5 openings of the setup in a minute, for all pages together. An open setup tab is used again | The review asked for a limit; no document names a number | not approved |
+| T-042 | A selection replaces text that was typed in the panel, without a question. In a reply it goes into "Post text" | The user asked for it in that moment. The documents say nothing | not approved |
+| T-043 | Draft and adjust jobs carry `isPartKnown`. Without it the worker refuses text that it would have to cut (E14) | Text is never shortened without the notice | not approved |
+| T-043 | `state.get` gives the text budget and therefore asks Ollama for its model, with a limit of 2 s and without any text of the user | The notice must stand there before sending | not approved |
+| T-043 | Comments are separated by an empty line and sent with the role "Commenter" | Who wrote a pasted comment is not known | not approved |
+| T-043 | "Discard" keeps findings and text that waits | The question speaks of the drafts only | not approved |
+| T-044 | Draft jobs carry `replaces`. If edits were made elsewhere while a paid request ran, the new drafts are lost, not the edits | AC-006c | not approved |
+| T-044 | An adjusted draft counts as edited, and its first text is kept | "New drafts" must ask then too | not approved |
+| T-044 | One request at a time: while one draft is changed, "New drafts" and the other drafts' "Shorter" wait. Reading, typing and copying go on | AC-006 allows one busy row | not approved |
+| Security review H1 | A symbol or emoji directly before an address goes away with it. "e.g.co-founder" and a Korean sentence without a space after the dot become a gap | Removing an injected link matters more | not approved |
 
 ## 6. Known issues & risks
 - **Dependency audit: settled by an override.** `htmlparser2@10>domutils` is set to 4.1.2 in `pnpm-workspace.yaml`, with the six advisory IDs. htmlparser2 10 asked for domutils 3, so this pair is not tested by its makers. It runs only at build time, through `wxt > linkedom`. Remove it when linkedom uses a fixed version.
@@ -359,7 +433,7 @@ Nobody has approved these. They are listed for the conductor and the project own
 - `URL.canParse` does not exist in Chrome 116; use `parseAddress`. Neither the type check nor Node finds such a call, only `pnpm test:e2e:116` does.
 - **Open decision for the project owner: on which LinkedIn pages may Luddy work?** Architecture §7.1 rule 1 says "on a supported path", but no approved document lists the paths. Until then the gate refuses the private pages that it knows and accepts all others. The review names two more that may hold private messages and are still accepted: `/sales/chat` and `/mynetwork/invitation-manager/`. An allow-list was not invented.
 - The field `reason` of an error is free text in the form of a code word: 40 small letters, digits and `_`. A key of that form would pass. Proposal, not done because it changes the contract: a closed list `ERROR_REASONS` in `errors.ts`, like `POLICY_REASONS`, to which each task adds its words.
-- One-shot messages from a page have no rate limit (review finding L6); only jobs have one. To be settled with the handlers in T-042 and T-063.
+- One-shot messages from a page have no general rate limit (review finding L6). T-042 limits `page.open-setup`; the others follow with T-063.
 - Fixed with T-021 to T-025: `deleteSecret` now removes the session copy first and the record second, so a failed deletion never leaves a live key that the user cannot see.
 - Fixed with T-026: the privacy link in the footer leads to a page. Its text is a draft.
 - When a time limit ends, the job runner stops at once with E4. A research job that must keep partial results needs an earlier limit of its own.
@@ -369,15 +443,19 @@ Nobody has approved these. They are listed for the conductor and the project own
 - Fixed: "Service worker restarted" in Chrome 116. The fault was in the test harness, not in Luddy. Playwright hands out the worker of an old Chrome before its script has run, and a request made at that moment crashes the worker's process. An empty extension crashes too: 10 of 150 starts, Luddy 6 of 150. When the harness waits until the worker is `activated`: 0 of 150 for both. No retry was added and no limit raised. The wait asks the worker itself, so a crash should fail the test; this was not tried out with a crash made on purpose.
 - Tests drive `sidepanel.html` in a tab. One test writes drafts in Chrome's real side panel, on both browsers, by reaching into it from another page of the extension. Keyboard, focus, axe, widths and pictures are checked in the tab only.
 - When `sidepanel.html` runs in a tab, the active tab is that tab. Work that belongs to a LinkedIn tab is proven by unit test only.
-- The panel does not read a tab's work again when the user returns to the tab. This matters once the page can change it (T-042).
+- Fixed with T-042: the panel reads a tab's work again when the user returns to the tab. Typed text stays. The open row and an open question are forgotten, because only the active tab is drawn.
 - Fixed after the review (M3): a failed save of an edited draft was silent.
-- E11, E12 and E13 cannot name the address of a custom endpoint, because the public destination does not carry it (T-040).
+- E11, E12 and E13 cannot name the address of a custom endpoint in the panel, because the public destination does not carry it. Not changed with T-040.
 - `scripts/dev.mjs` cannot clean up after `kill -9`: its browser and the folder `luddy-dev-*` in the temporary folder may stay.
 - Playwright cannot press the buttons of Chrome's permission prompt. The request in the click, before any wait, is proven by unit test only.
 - In Chrome 116 up to half a second of typing in a draft can be lost if the panel closes while it has the focus, for example with a shortcut. In current Chromium it is stored.
 - All five adapters are proven against the mock only. No real provider and no real Ollama was called.
-- **Mandatory for T-043/T-044 (review M2):** new drafts replace edited ones without asking. R-006 (AC-006c) forbids that.
-- T-040: a key that failed its test is used again for the next test if no new key is entered. A settings page that offers "use the saved key" must take this into account, and must send `settings.save-provider` before each test.
-- Two setup pages at once: a key that one page saves while the test of the other page is ending can be kept with that test. The moment is a few milliseconds long.
+- Fixed with T-040 and the security review: a tried key is used again only when the screen says so, and two setup pages cannot mix their keys.
 - A key "only until Chrome closes" lies outside the database. If the worker ends between the two writes after a successful test, that key must be entered again.
 - If Chrome cannot name the active tab, the panel shows an error and drops its unsent text. The review did not name this case.
+- Open question (security review): when the probe for Ollama runs out of time, the test goes on, as RS-01 says. The reviewer would stop there. Not changed.
+- For T-051: a selection opens the view Draft. A selection that was refused does so too.
+- For T-056 and later: the worker cannot refuse a job from the panel beside private messages yet, because the page state is `unknown`. The panel already switches its buttons off for `messaging`.
+- For T-066: drafts made in the page must send the change signal, so that an open panel reads them.
+- For T-070: the writing samples go into the option `samples` of `useDraftWork`; the notice about left-out samples is ready.
+- For T-073: "delete everything" must include tried keys, tried configurations, and the session records `incoming:*` and `setup-openings`.

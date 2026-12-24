@@ -1,6 +1,6 @@
 /** Luddy's own pages, and what every test checks on them. */
-import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Page } from "@playwright/test";
+import { violationsOf } from "./axe";
 import { expect } from "./fixtures";
 
 export const PANEL_WIDTHS = [320, 400, 560];
@@ -23,22 +23,9 @@ export async function openPanelPage(context: BrowserContext, extensionId: string
   return page;
 }
 
-/** Colours fade for a moment after a change. axe and a picture must see the end of it. */
-export const settled = (page: Page) =>
-  page.evaluate(async () => {
-    await document.fonts.ready;
-    const ends = document
-      .getAnimations()
-      .filter(({ effect }) => effect?.getComputedTiming().endTime !== Infinity)
-      .map(({ finished }) => finished.catch(() => undefined));
-    await Promise.all(ends);
-  });
-
 /** Every rule of axe, not only the serious ones. */
 export async function problemsOf(page: Page): Promise<string[]> {
-  await settled(page);
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  return violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join(" ")}`);
+  return (await violationsOf(page)).map(({ text }) => text);
 }
 
 /** How far the page can be scrolled sideways, which must be 0. */

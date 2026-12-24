@@ -116,6 +116,19 @@ describe("workspace messages", () => {
     ).rejects.toMatchObject({ error: { code: "E9", reason: "unknown_draft" } });
   });
 
+  it("discard keeps what is not a draft: the question says that the drafts are deleted", async () => {
+    const source = { ...workspace.source, origin: "selection" as const, text: "Waiting" };
+    await session.putIncoming(TAB, { tab: "draft", source });
+
+    await handlers()["workspace.discard"]?.({
+      from: "panel",
+      message: { v: 1, type: "workspace.discard", tabId: TAB },
+    });
+
+    expect(await stored()).toEqual({ ...workspace, draftSet: null });
+    expect(await session.readIncoming(TAB)).toMatchObject({ source });
+  });
+
   it("discard removes the work of that tab only", async () => {
     await session.saveWorkspace(8, workspace);
 

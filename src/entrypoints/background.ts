@@ -3,6 +3,7 @@ import { consentWorker } from "@/features/consent/worker";
 import { draftingJobs, draftingWorker } from "@/features/drafting/worker";
 import { inPageWorker } from "@/features/in-page/worker";
 import { modeWorker } from "@/features/mode/worker";
+import { createSelectionMenu, registerSelectionMenu } from "@/features/panel/selection";
 import { panelWorker } from "@/features/panel/worker";
 import { privacyDataWorker } from "@/features/privacy-data/worker";
 import { currentDestination, providersJobs, providersWorker } from "@/features/providers/worker";
@@ -43,7 +44,7 @@ export default defineBackground(() => {
   const onWrite = async () => {
     await Promise.all([broadcast(), jobs.recheck()]);
   };
-  const session = createSessionStore(chrome.storage.session);
+  const session = createSessionStore(chrome.storage.session, { onIncoming: broadcast });
   const state = createStateRepository({ onWrite });
   const logger = createLogger({ state, session });
   const services: WorkerServices = {
@@ -53,11 +54,12 @@ export default defineBackground(() => {
     events: createWorkerEvents(() => void logger.log({ event: "subscriber_failed" })),
     logger,
   };
+  const openPanel = (tabId: number) => chrome.sidePanel.open({ tabId });
   const gate = createGate({
     ...services,
     extensionId: chrome.runtime.id,
     hasInPage: HAS_IN_PAGE,
-    openPanel: (tabId) => chrome.sidePanel.open({ tabId }),
+    openPanel,
     handlers: joinHandlers(FEATURES.map((feature) => feature(services))),
   });
 
@@ -77,7 +79,11 @@ export default defineBackground(() => {
     // Chrome keeps the channel open for the answer.
     return true;
   });
+  const useText = createSelectionMenu({ ...services, openPanel, hasInPage: HAS_IN_PAGE });
+  chrome.contextMenus.onClicked.addListener((click, tab) => void useText(click, tab));
   chrome.runtime.onInstalled.addListener(({ reason }) => {
+    // Chrome keeps the item while the worker sleeps, but not over an update.
+    registerSelectionMenu();
     if (reason === "install") void services.events.publish({ type: "extension.installed" });
   });
 });

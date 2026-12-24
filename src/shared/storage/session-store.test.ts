@@ -8,7 +8,7 @@ import {
 import type { Uuid } from "@/shared/lib/uuid";
 import type { Workspace } from "@/shared/messaging/contracts";
 import { StorageError } from "./database";
-import { createSessionStore, type Diagnostic } from "./session-store";
+import { createSessionStore, type Diagnostic, SETUP_OPENINGS_PER_MINUTE } from "./session-store";
 
 const drafts = (["insight", "question", "counterpoint"] as const).map((angle, index) => ({
   draftId: `draft-${index + 1}`,
@@ -213,6 +213,50 @@ describe("drafts from findings", () => {
   });
 });
 
+describe("text that waits for the panel", () => {
+  const { source } = workspaceFor("A selected text");
+  const waiting = async (tabId: number) => (await store.readIncoming(tabId))?.source?.text ?? null;
+
+  it("stands beside the work of its tab, and the newer one replaces the older", async () => {
+    await store.saveWorkspace(1, workspaceFor("post 1"));
+    await store.putIncoming(1, { tab: "draft", source });
+    await store.putIncoming(1, { tab: "research", source: { ...source, text: "Newer" } });
+
+    expect(await store.readIncoming(1)).toMatchObject({ tab: "research" });
+    expect(await waiting(1)).toBe("Newer");
+    expect(await waiting(2)).toBeNull();
+    expect(await textOf(1)).toBe("post 1");
+  });
+
+  it("goes when it was used, but not if another one has come since then", async () => {
+    await store.putIncoming(1, { tab: "draft", source });
+    const first = (await store.readIncoming(1))?.incomingId ?? "";
+    await store.putIncoming(1, { tab: "draft", source: { ...source, text: "Newer" } });
+    await store.dropIncoming(1, first);
+    expect(await waiting(1)).toBe("Newer");
+
+    await store.dropIncoming(1, (await store.readIncoming(1))?.incomingId ?? "");
+    expect(await waiting(1)).toBeNull();
+  });
+
+  it("goes with the work of the tab, and with the oldest tab when there are too many", async () => {
+    await store.putIncoming(1, { tab: "draft", source });
+    await store.discardWorkspace(1);
+    expect(await waiting(1)).toBeNull();
+
+    for (let tabId = 1; tabId <= WORKSPACES_MAX_COUNT + 1; tabId += 1) {
+      await store.putIncoming(tabId, { tab: "draft", source });
+    }
+    expect(await waiting(1)).toBeNull();
+    expect(await waiting(2)).toBe("A selected text");
+  });
+
+  it("is nothing if it is damaged", async () => {
+    await session.area.set({ "incoming:1": { source: 7 } });
+    expect(await store.readIncoming(1)).toBeNull();
+  });
+});
+
 describe("diagnostics", () => {
   it("keeps the last 50, with their time", async () => {
     const statuses = Array.from({ length: DIAGNOSTICS_MAX_COUNT + 2 }, (_, index) => 200 + index);
@@ -303,5 +347,18 @@ describe("jobs started by pages", () => {
 
     session.break();
     await expect(store.takePageJobSlot()).rejects.toThrow(StorageError);
+  });
+});
+
+describe("the setup opened by pages", () => {
+  it("has its own count, which a restart of the worker does not reset", async () => {
+    for (let turn = 0; turn < SETUP_OPENINGS_PER_MINUTE; turn += 1) {
+      store = createSessionStore(session.area);
+      expect(await store.takeSetupSlot()).toBe(true);
+    }
+    expect(await store.takeSetupSlot()).toBe(false);
+    expect(await store.takePageJobSlot()).toBe(true);
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await store.takeSetupSlot()).toBe(true);
   });
 });

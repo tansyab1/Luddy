@@ -282,7 +282,13 @@ describe("a key for this session only", () => {
 
     expect(await readKey()).toBe(KEY);
     expect(await rawRecords("vault")).toEqual({
-      [RECORD]: { schemaVersion: 1, id: ID, origin: OPENAI, keyMode: "session" },
+      [RECORD]: {
+        schemaVersion: 1,
+        id: ID,
+        origin: OPENAI,
+        keyMode: "session",
+        revision: expect.any(String) as string,
+      },
     });
   });
 
@@ -385,85 +391,6 @@ describe("describeSecret and deleteSecret", () => {
 
     await expect(vault.deleteSecret(ID)).rejects.toBeInstanceOf(StorageError);
 
-    expect(session.contents()).toEqual({});
-  });
-});
-
-describe("a key that is being tried", () => {
-  const nothingElse = () => Promise.resolve();
-  const tried = { ...stored, value: OTHER_KEY, origin: ELSEWHERE };
-  const readTrial = () =>
-    vault.trial.withSecret(ID, ELSEWHERE, (secret) => Promise.resolve(secret));
-
-  it.each(["stored", "session"] as const)("leaves the saved one alone (%s)", async (keyMode) => {
-    await vault.putSecret(ID, { ...stored, keyMode });
-    await vault.trial.putSecret(ID, { ...tried, keyMode });
-
-    expect(await readKey()).toBe(KEY);
-    expect(await readTrial()).toBe(OTHER_KEY);
-    expect(await onDisk()).not.toContain(OTHER_KEY);
-  });
-
-  it("goes only to its own origin", async () => {
-    await vault.trial.putSecret(ID, tried);
-
-    await expect(vault.trial.withSecret(ID, OPENAI, nothingElse)).rejects.toMatchObject({
-      reason: "wrong_origin",
-    });
-  });
-
-  it.each([
-    ["stored", "stored"],
-    ["stored", "session"],
-    ["session", "stored"],
-    ["session", "session"],
-  ] as const)("replaces a %s key by a %s one when it is kept", async (before, after) => {
-    await vault.putSecret(ID, { ...stored, keyMode: before });
-    await vault.trial.putSecret(ID, { ...tried, keyMode: after });
-    onWrite.mockClear();
-    await vault.keepTrial(ID, nothingElse);
-
-    expect(await readKey(ID, ELSEWHERE)).toBe(OTHER_KEY);
-    await expect(readKey()).rejects.toMatchObject({ reason: "wrong_origin" });
-    expect(await vault.describeSecret(ID)).toMatchObject({ keyMode: after });
-    expect(await vault.trial.describeSecret(ID)).toBeNull();
-    expect(Object.keys(session.contents())).toEqual(after === "session" ? [RECORD] : []);
-    expect(onWrite).toHaveBeenCalledOnce();
-  });
-
-  it("the saved key stays if there is none to keep", async () => {
-    await vault.putSecret(ID, forSession);
-    await vault.keepTrial(ID, nothingElse);
-
-    expect(await readKey()).toBe(KEY);
-  });
-
-  it("one that Chrome has forgotten does not replace the saved one", async () => {
-    await vault.putSecret(ID, stored);
-    await vault.trial.putSecret(ID, { ...tried, keyMode: "session" });
-    session.clear();
-    await vault.keepTrial(ID, nothingElse);
-
-    expect(await readKey()).toBe(KEY);
-    expect(await vault.trial.describeSecret(ID)).toBeNull();
-  });
-
-  it("is not kept if the provider cannot be changed with it", async () => {
-    await vault.putSecret(ID, stored);
-    await vault.trial.putSecret(ID, tried);
-    const failure = new StorageError("made up");
-
-    await expect(vault.keepTrial(ID, () => Promise.reject(failure))).rejects.toBe(failure);
-    expect(await readKey()).toBe(KEY);
-    expect(await readTrial()).toBe(OTHER_KEY);
-  });
-
-  it.each(["stored", "session"] as const)("is deleted with the saved one (%s)", async (keyMode) => {
-    await vault.putSecret(ID, stored);
-    await vault.trial.putSecret(ID, { ...tried, keyMode });
-    await vault.deleteSecret(ID);
-
-    expect(Object.keys(await rawRecords("vault"))).toEqual(["vault-key"]);
     expect(session.contents()).toEqual({});
   });
 });

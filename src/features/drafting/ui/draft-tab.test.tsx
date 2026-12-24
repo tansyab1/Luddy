@@ -51,8 +51,13 @@ const onOpenApp = vi.fn();
 const onStored = vi.fn();
 
 const Tab = ({ workspace }: { workspace: Workspace | null }) => {
-  const work = useDraftWork({ tabId: TAB, workspace, destination, onStored });
-  return <DraftTab work={work} destination={destination} onOpenApp={onOpenApp} />;
+  const work = useDraftWork({
+    ...{ tabId: TAB, workspace, destination, onStored },
+    incoming: null,
+    budget: { maxChars: 12_000, maxBytes: null },
+    isOff: false,
+  });
+  return <DraftTab work={work} destination={destination} page="unknown" onOpenApp={onOpenApp} />;
 };
 const show = (workspace: Workspace | null = null) =>
   render(<Tab workspace={workspace} />, { wrapper: StrictMode });
@@ -529,8 +534,9 @@ describe("errors", () => {
     expect(requestAccess).toHaveBeenCalledExactlyOnceWith({
       origins: ["https://api.openai.com/*"],
     });
+    // Chrome answers after the click.
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(requests).toHaveLength(1);
-    expect(screen.queryByRole("alert")).toBeNull();
     expect(document.activeElement).toBe(button("Draft comments"));
   });
 

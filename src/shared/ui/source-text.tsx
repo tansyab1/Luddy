@@ -1,5 +1,6 @@
 import { Info } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
+import { PASTED_TEXT_MAX_CHARS } from "@/shared/config/limits";
 import { common } from "@/shared/i18n/en/common";
 import { Alert } from "./alert";
 import { Button } from "./button";
@@ -19,6 +20,7 @@ type SourceField = Readonly<{
   label: string;
   value: string;
   error?: string;
+  help?: string;
   isOptional?: boolean;
 }>;
 
@@ -29,8 +31,10 @@ type SourceTextProps = Readonly<{
   /** The first field holds the main text. */
   fields: readonly [SourceField, ...SourceField[]];
   onFieldChange: (name: string, value: string) => void;
-  /** Shows two lines of the main text in place of the fields. */
+  /** Shows two lines of the text in place of the fields. */
   isFolded?: boolean;
+  /** The text that stands for all of it while it is folded. Without it, the main text. */
+  excerpt?: string;
   /** The user wants to change the text: unfold it. Focus moves by itself. */
   onEdit: () => void;
   /** LinkedIn shows only a part of the post. */
@@ -59,6 +63,21 @@ const TextNote = ({ id }: { id: string }) => (
   </div>
 );
 
+type FieldsProps = Pick<SourceTextProps, "fields" | "onFieldChange"> &
+  Readonly<{ firstRef: RefObject<HTMLTextAreaElement | null> }>;
+
+const Fields = ({ fields, onFieldChange, firstRef }: FieldsProps) =>
+  fields.map(({ name, label, value, error, help, isOptional = false }, index) => (
+    <Field key={name} {...{ label, error, isOptional }} description={help}>
+      <Textarea
+        ref={index === 0 ? firstRef : undefined}
+        value={value}
+        maxLength={PASTED_TEXT_MAX_CHARS}
+        onChange={(event) => onFieldChange(name, event.target.value)}
+      />
+    </Field>
+  ));
+
 /** The text that Luddy will use: an excerpt, or fields to fill. Order as in RS-08. */
 export function SourceText(props: SourceTextProps) {
   const { origin, fields, onFieldChange, noteId } = props;
@@ -81,17 +100,9 @@ export function SourceText(props: SourceTextProps) {
   return (
     <div className="flex flex-col gap-3">
       {isFolded ? (
-        <Excerpt onEdit={edit}>{fields[0].value}</Excerpt>
+        <Excerpt onEdit={edit}>{props.excerpt ?? fields[0].value}</Excerpt>
       ) : (
-        fields.map(({ name, label, value, error, isOptional }, index) => (
-          <Field key={name} label={label} error={error} isOptional={isOptional ?? false}>
-            <Textarea
-              ref={index === 0 ? firstField : undefined}
-              value={value}
-              onChange={(event) => onFieldChange(name, event.target.value)}
-            />
-          </Field>
-        ))
+        <Fields {...{ fields, onFieldChange }} firstRef={firstField} />
       )}
       {needsTextNote({ origin, isChanged }) && <TextNote id={noteId} />}
       {isShortened && <Alert variant="info">{text.visibleOnly}</Alert>}

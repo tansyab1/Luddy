@@ -1,5 +1,6 @@
 /** The first usable Luddy: from the install to a copied draft, in the real extension with the mock. */
 import type { Page } from "@playwright/test";
+import type { MockProvider } from "../mock-provider/server";
 import { DRAFTS, madeUpAnswer, requestName } from "../mock-provider/answers";
 import { LINKEDIN_ORIGIN } from "./support/hosts";
 import {
@@ -218,32 +219,51 @@ test("OB1 to OB4 fit and are accessible", { tag: "@a11y" }, async ({ context, pr
   await expectFitAndAccessible(page, PAGE_WIDTHS, "OB4");
 });
 
-test(
-  "SP3 and every state of SP1 fit and are accessible",
-  { tag: "@a11y" },
-  async ({ context, extensionId, provider, readyExtension }) => {
-    const panel = await openPanelPage(context, extensionId);
-    await expect(panel.getByRole("heading", { name: "Luddy is off." })).toBeVisible();
-    await expectFitAndAccessible(panel, PANEL_WIDTHS, "SP3");
-
-    await readyExtension({ mode: "side-panel", provider: "openai" });
-    await expect(postText(panel)).toBeVisible();
-    await expectFitAndAccessible(panel, PANEL_WIDTHS, "SP1 empty");
-    await press(panel, "Draft comments");
-    await expect(postText(panel)).toBeFocused();
-    await expectFitAndAccessible(panel, PANEL_WIDTHS, "SP1 without text");
-
-    provider.use({ kind: "never" }, { kind: "error", code: "E7" }, ANSWER);
-    await startDrafting(panel);
-    await expect(panel.getByRole("listitem")).toHaveCount(3);
-    await expectFitAndAccessible(panel, PANEL_WIDTHS, "SP1 loading");
-    await press(panel, "Cancel");
-    await press(panel, "Draft comments");
-    await expect(panel.getByRole("alert")).toContainText("OpenAI asks you to slow down.");
-    await expectFitAndAccessible(panel, PANEL_WIDTHS, "SP1 error");
-    await press(panel, "Try again");
-    await expect(drafts(panel)).toHaveCount(3);
-    await press(panel, "Copy");
-    await expectFitAndAccessible(panel, PANEL_WIDTHS, "SP1 drafts");
+type State = Readonly<{ panel: Page; provider: MockProvider; setUp: () => Promise<void> }>;
+const empty = async ({ panel, setUp }: State) => {
+  await setUp();
+  await expect(postText(panel)).toBeVisible();
+};
+const loading = async (state: State) => {
+  await empty(state);
+  state.provider.use({ kind: "never" }, { kind: "error", code: "E7" }, ANSWER);
+  await startDrafting(state.panel);
+  await expect(state.panel.getByRole("listitem")).toHaveCount(3);
+};
+const failed = async (state: State) => {
+  await loading(state);
+  await press(state.panel, "Cancel");
+  await press(state.panel, "Draft comments");
+  await expect(state.panel.getByRole("alert")).toContainText("OpenAI asks you to slow down.");
+};
+/** How each state is reached, in a panel that was opened before the setup. */
+const PANEL_STATES: Readonly<Record<string, (state: State) => Promise<void>>> = {
+  SP3: () => Promise.resolve(),
+  "SP1 empty": empty,
+  "SP1 without text": async (state) => {
+    await empty(state);
+    await press(state.panel, "Draft comments");
+    await expect(postText(state.panel)).toBeFocused();
   },
-);
+  "SP1 loading": loading,
+  "SP1 error": failed,
+  "SP1 drafts": async (state) => {
+    await failed(state);
+    await press(state.panel, "Try again");
+    await expect(drafts(state.panel)).toHaveCount(3);
+    await press(state.panel, "Copy");
+  },
+};
+for (const [name, reach] of Object.entries(PANEL_STATES)) {
+  test(
+    `${name} fits and is accessible`,
+    { tag: "@a11y" },
+    async ({ context, extensionId, provider, readyExtension }) => {
+      const panel = await openPanelPage(context, extensionId);
+      await expect(panel.getByRole("heading", { name: "Luddy is off." })).toBeVisible();
+      const setUp = () => readyExtension({ mode: "side-panel", provider: "openai" });
+      await reach({ panel, provider, setUp });
+      await expectFitAndAccessible(panel, PANEL_WIDTHS, name);
+    },
+  );
+}

@@ -128,6 +128,15 @@ describe("compatible: requests and events", () => {
     expect((await answerWith(events, {}, "")).text).toBe("the answer");
   });
 
+  it.each(["constructor", "__proto__", "toString"])(
+    "names the reason in Luddy's own words if the model ended with %s",
+    async (word) => {
+      await expect(answerWith([chunk({ content: "{}" }, word)])).rejects.toMatchObject({
+        error: { code: "E9", reason: "cut_off", provider: "compatible" },
+      });
+    },
+  );
+
   it.each([
     ["cut off", [chunk({ content: "{}" }, "length")], "E9"],
     ["filtered", [chunk({ content: "{}" }, "content_filter")], "E10"],
@@ -138,6 +147,8 @@ describe("compatible: requests and events", () => {
     ["of another shape", [{ made: "up" }], "E9"],
     ["an error", [{ error: { code: "context_length_exceeded" } }], "E14"],
     ["an error without a word", [{ error: "made up" }], "E9"],
+    ["ended with a name that objects have", [chunk({ content: "{}" }, "constructor")], "E9"],
+    ["ended with another such name", [chunk({ content: "{}" }, "__proto__")], "E9"],
   ])("an answer that is %s", async (_name, events, code) => {
     await expect(answerWith(events)).rejects.toMatchObject({
       error: { code, provider: "compatible" },

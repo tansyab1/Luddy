@@ -20,7 +20,7 @@ import type { CallContext, GenerateRequest, ModelInfo, ModelProvider } from "../
 import { testWith } from "./connection-request";
 import { createOllamaFacts, OLLAMA_RULES, ollamaUrl } from "./ollama-model-facts";
 import { instructionsWithShape, withoutCodeBlock } from "./prompt-format";
-import { createProviderCall, type ProviderFactory } from "./provider-call";
+import { createProviderCall, type ProviderDeps } from "./provider-call";
 
 const PROVIDER = "ollama";
 
@@ -89,7 +89,9 @@ function bodyFor(request: GenerateRequest, model: string, fact: ModelFact, conte
   };
 }
 
-export const ollama: ProviderFactory = (deps): ModelProvider => {
+export const ollama = (
+  deps: ProviderDeps,
+): ModelProvider & Required<Pick<ModelProvider, "listModels">> => {
   const generate: ModelProvider["generate"] = async (request, context) => {
     const fact = ollamaModelFact(context.model, await createOllamaFacts(deps).list(context));
     refuseOtherPlace(fact, context);

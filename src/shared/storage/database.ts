@@ -31,6 +31,10 @@ export class StorageError extends Error {
   }
 }
 
+/** What was tested is not what is being tried any more, so nothing of the test may be kept. */
+export const TRIAL_CHANGED = "TrialChanged";
+export const trialChanged = () => new StorageError(TRIAL_CHANGED);
+
 const settled = <T>(request: IDBRequest<T>) =>
   new Promise<T>((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);

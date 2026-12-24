@@ -1,22 +1,44 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { common } from "@/shared/i18n/en/common";
 import { providers } from "@/shared/i18n/en/providers";
 import type { ProviderType } from "@/shared/messaging/errors";
 import { Button } from "@/shared/ui/button";
 import { ConnectionResult, type Fix } from "./connection-result";
-import { type ConnectValues, ProviderFields } from "./provider-fields";
+import {
+  addressProblemOf,
+  type ConnectValues,
+  type FieldName,
+  type KnownKey,
+  originOf,
+  type Problem,
+  problemsOf,
+  trimmed,
+} from "./connect-values";
+import { ModelListField } from "./model-list-field";
+import { OriginFix } from "./origin-fix";
+import { ProviderFields } from "./provider-fields";
 import type { ProviderForm } from "./provider-forms";
 import type { useConnection } from "./use-connection";
+import { useModelList } from "./use-model-list";
 
 const text = providers.connect;
 
+type Place = "setup" | "row" | "list";
 type ConnectFormProps = Readonly<{
   provider: ProviderType;
   description: ProviderForm;
   form: UseFormReturn<ConnectValues>;
   control: ReturnType<typeof useConnection>;
+  knownKey: KnownKey | null;
+  /** A step of the setup, a row that already has a heading, or below the list of the settings. */
+  place: Place;
+  /** A provider that works becomes the active one. */
+  isForUse: boolean;
+  onDone: () => void;
   onSwitch: () => void;
+  /** The address turned out to be an Ollama. */
+  onSetUpOllama: (origin: string) => void;
 }>;
 
 /** The button, or what runs in its place. The focus goes along with what can be pressed. */
@@ -60,67 +82,153 @@ const TestControl = ({
   );
 };
 
-/** What "Test connection" does. Everything up to Chrome's question happens in the click itself. */
-function useStart({ provider, description: { baseUrl }, form, control }: ConnectFormProps) {
-  const [savedKeys, setSavedKeys] = useState<Partial<Record<ProviderType, string>>>({});
-  const savedKey = savedKeys[provider];
+/** Chrome asks the user only in the call of a click, so nothing may be waited for before this. */
+const requestAccess = (baseUrl: string) =>
+  chrome.permissions.request({ origins: [`${originOf(baseUrl)}/*`] });
 
-  /** False: something is missing. The first field with an error gets the focus. */
-  const isComplete = (key: string, model: string): boolean => {
-    const isKeyMissing = key === "" && savedKey === undefined;
-    const isModelMissing = model === "";
-    if (isModelMissing) form.setError(`${provider}.model`, { message: text.modelMissing });
-    if (isKeyMissing) form.setError(`${provider}.key`, { message: text.keyMissing });
-    if (isKeyMissing) form.setFocus(`${provider}.key`);
-    else if (isModelMissing) form.setFocus(`${provider}.model`);
-    return !isKeyMissing && !isModelMissing;
+/** What the buttons do. Everything up to Chrome's question happens in the click itself. */
+function useActions(props: ConnectFormProps, load: ReturnType<typeof useModelList>["load"]) {
+  const { provider, description, form, control, knownKey, isForUse } = props;
+
+  /** True: nothing is wrong. Otherwise the first field with an error gets the focus. */
+  const isFine = (problems: readonly Problem[]): boolean => {
+    for (const [name, message] of problems) form.setError(`${provider}.${name}`, { message });
+    const [first] = problems;
+    if (first) form.setFocus(`${provider}.${first[0]}`);
+    return !first;
   };
-  const start = () => {
-    const { key: typed, model: typedModel, keyMode } = form.getValues(provider);
-    const [value, model] = [typed.trim(), typedModel.trim()];
-    if (!isComplete(value, model)) return;
-    const onKeySaved = (last4: string) => {
-      setSavedKeys((saved) => ({ ...saved, [provider]: last4 }));
+  const test = () => {
+    const values = trimmed(form.getValues(provider));
+    if (!isFine(problemsOf(values, description, knownKey))) return;
+    const { model, baseUrl, key: value, keyMode } = values;
+    const onKeySaved = () => {
       // The worker has it now, so the page forgets it.
       form.setValue(`${provider}.key`, "");
     };
     const key = value === "" ? null : { value, keyMode };
-    // Chrome asks the user only in the call of a click, so nothing may be waited for before this.
-    const access = chrome.permissions.request({ origins: [`${new URL(baseUrl).origin}/*`] });
-    void control.connect({ provider, model, baseUrl, key, onKeySaved }, access);
+    void control.connect(
+      { provider, model, baseUrl, key, onKeySaved, isForUse },
+      requestAccess(baseUrl),
+    );
   };
-  return { savedKey, start };
+  const findModels = () => {
+    const baseUrl = form.getValues(provider).baseUrl.trim();
+    const problem = addressProblemOf(baseUrl);
+    if (isFine(problem ? [problem] : [])) load(baseUrl, requestAccess(baseUrl));
+  };
+  return { test, findModels };
 }
 
-/** The fields of one provider, and the test of its connection. */
-export function ConnectForm(props: ConnectFormProps) {
-  const { provider, description, form, control, onSwitch } = props;
-  const { connection, reset } = control;
-  const { savedKey, start } = useStart(props);
-  const isBusy = connection.status === "asking" || connection.status === "testing";
-  const { baseUrl } = description;
-  const fix = (what: Fix) => {
+/** The list that Ollama gives. It is asked for at once where no question to the user is needed. */
+function useOwnModels({ description: { hasModelList }, form }: ConnectFormProps) {
+  const models = useModelList();
+  const { loadIfAllowed } = models;
+  const { getValues } = form;
+  useEffect(() => {
+    if (hasModelList) void loadIfAllowed(getValues("ollama.baseUrl").trim());
+  }, [hasModelList, loadIfAllowed, getValues]);
+  return models;
+}
+
+/** The steps for an Ollama that refuses Luddy, open until something else is tested. */
+function useOriginFix({ control: { connection } }: ConnectFormProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [isOpen, setOpen] = useState(false);
+  const isRefused = connection.status === "failed" && connection.error.code === "E12";
+  useEffect(() => {
+    if (isOpen) heading.current?.focus();
+  }, [isOpen]);
+  const show = () => {
+    setOpen(true);
+    heading.current?.focus();
+  };
+  return { heading, isShown: isOpen && isRefused, show, hide: () => setOpen(false) };
+}
+
+/** The heading of its own stands between the choice and the fields. In a row there is one already. */
+const FormSection = ({
+  place,
+  name,
+  children,
+}: Readonly<{ place: Place; name: string; children: ReactNode }>) => {
+  const id = useId();
+  if (place === "row") {
+    return (
+      <section aria-label={name} className="flex flex-col gap-6">
+        {children}
+      </section>
+    );
+  }
+  const Heading = place === "setup" ? "h2" : "h3";
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-6 border-t border-border pt-6">
+      <Heading id={id} className="text-lg font-semibold">
+        {name}
+      </Heading>
+      {children}
+    </section>
+  );
+};
+
+/** What each button of a failure does. */
+function useFix(props: ConnectFormProps, start: () => void, showOrigin: () => void) {
+  const { provider, form, onSwitch, onSetUpOllama } = props;
+  return (what: Fix) => {
+    const { baseUrl } = trimmed(form.getValues(provider));
     if (what === "try-again") start();
     else if (what === "provider") onSwitch();
+    else if (what === "origin") showOrigin();
+    else if (what === "ollama") onSetUpOllama(originOf(baseUrl) ?? baseUrl);
     else form.setFocus(`${provider}.${what}`);
   };
+}
+
+/** The fields of one provider, and the test of its connection. Give it the provider as its key. */
+export function ConnectForm(props: ConnectFormProps) {
+  const { provider, description, form, control, knownKey, place } = props;
+  const { list, clear, load } = useOwnModels(props);
+  const { test, findModels } = useActions(props, load);
+  const origin = useOriginFix(props);
+  const { connection, reset } = control;
+  const isBusy = connection.status === "asking" || connection.status === "testing";
+  const { model, baseUrl } = trimmed(form.getValues(provider));
+  const hasModels = list.status === "ready" && list.models.length > 0;
+
+  const start = () => {
+    origin.hide();
+    test();
+  };
+  const edit = (field: FieldName) => {
+    reset();
+    if (field === "baseUrl") clear();
+  };
   return (
-    <section className="flex flex-col gap-6 border-t border-border pt-6">
-      <h2 className="text-lg font-semibold">{providers.names[provider]}</h2>
+    <FormSection place={place} name={providers.names[provider]}>
       <ProviderFields
-        key={provider}
-        {...{ provider, description, form, savedKey }}
+        {...{ provider, description, form, knownKey }}
+        hasMargin={place === "setup"}
         isDisabled={isBusy}
-        onEdit={reset}
+        onEdit={edit}
       />
+      {description.hasModelList && (
+        <ModelListField
+          {...{ form, list }}
+          isDisabled={isBusy}
+          onLoad={findModels}
+          onEdit={reset}
+        />
+      )}
       <ConnectionResult
         connection={connection}
-        tested={{ provider, model: form.getValues(provider).model.trim(), baseUrl }}
-        onFix={fix}
+        tested={{ provider, model, baseUrl }}
+        onFix={useFix(props, start, origin.show)}
+        doneLabel={place === "setup" ? common.buttons.continue : common.buttons.close}
+        onDone={props.onDone}
       />
-      {connection.status !== "connected" && (
+      {origin.isShown && <OriginFix headingRef={origin.heading} onTestAgain={start} />}
+      {connection.status !== "connected" && (hasModels || !description.hasModelList) && (
         <TestControl provider={provider} control={control} onStart={start} />
       )}
-    </section>
+    </FormSection>
   );
 }
