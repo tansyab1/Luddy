@@ -105,13 +105,13 @@
       ]
     },
     "implementation": {
-      "status": "in_progress",
+      "status": "failed",
       "approved": false,
       "approved_by": null,
       "approved_at": null,
       "approval_type": null,
       "gate_report": null,
-      "attempts": 0,
+      "attempts": 1,
       "artifacts": [],
       "evidence": []
     },
@@ -248,6 +248,13 @@
       "event": "completed",
       "stage": "specification",
       "evidence": "check specification: 4/4 ok; gate review 1 FAIL (4 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 4 minor); reviewer recomputed traceability, no cycles, no [P] overlaps; owner decisions R1, R6, Q7, Q8, C1, S1 remain open; report docs/reports/gates/specification.md"
+    },
+    {
+      "time": "2026-12-24T22:54:42+00:00",
+      "event": "failed",
+      "stage": "implementation",
+      "reason": "Gate FAIL: a model answer can change where a withheld address leads (withheld-links.ts:66-72); 211 of 212 deviations have no approver",
+      "attempts": 1
     }
   ]
 }
