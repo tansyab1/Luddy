@@ -1,19 +1,8 @@
-import { attribute, closest, contains, parentElement, some } from "./dom";
+import { idsOf, isNamed } from "./box-owner";
+import { closest, contains, some } from "./dom";
 import { ACTIONS, COMMENT_CANDIDATE, commentAround, isCommentOf, OPEN_CONTROL } from "./signals";
 
 const CONTROLS_MAX_COUNT = 100;
-const DEPTH_MAX = 200;
-
-/** Whether one of the page's IDs in `ids` is on the box or around it, within `limit`. */
-function isNamed(composer: Element, ids: readonly string[], limit: Element): boolean {
-  let one: Element | null = composer;
-  for (let depth = 0; one && one !== limit && depth < DEPTH_MAX; depth += 1) {
-    const id = attribute(one, "id");
-    if (id && ids.includes(id)) return true;
-    one = parentElement(one);
-  }
-  return false;
-}
 
 /**
  * The comment that a reply box answers, or null if that is not certain (AC-010b). An open Reply
@@ -27,7 +16,7 @@ export function replyTarget(post: Element, composer: Element): Element | null {
     .filter((button) => closest(button, ACTIONS))
     .map((button) => ({
       comment: commentAround(post, button),
-      ids: (attribute(button, "aria-controls") ?? "").split(/\s+/).filter(Boolean),
+      ids: idsOf(button),
     }));
 
   const naming = open.filter(({ ids }) => isNamed(composer, ids, post));

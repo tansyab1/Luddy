@@ -1,4 +1,5 @@
 import type { PageAdapter, Target } from "../../domain/page-adapter";
+import type { CardsOfPage, CardTrigger } from "../card/cards";
 import { insertAfter, isInPage, movesNothing, nextOf, parentOf } from "./elements";
 import { findSlot } from "./placement";
 import { isDarkAround } from "./theme";
@@ -9,11 +10,12 @@ const REINSERTIONS_MAX_COUNT = 10;
 
 export type Options = Readonly<{
   adapter: PageAdapter;
-  onToggle: (target: Target, isOpen: boolean) => void;
+  cards: CardsOfPage;
 }>;
 type Trigger = {
   target: Target;
   readonly view: TriggerView;
+  readonly forCard: CardTrigger;
   /** What the trigger stands after, or null while it is not in the page. */
   anchor: Element | null;
   isOpen: boolean;
@@ -38,32 +40,71 @@ function show(adapter: PageAdapter, trigger: Trigger): void {
   );
   let isInside = false;
   // The rules of the page can depend on what follows what, so inserting can move something.
-  const isStill = movesNothing(around, () => {
-    if (next !== host) insertAfter(anchor, host);
-    isInside = view.place(slot, isDarkAround(anchor));
-  });
-  if (isStill && isInside) trigger.anchor = anchor;
+  const isStill = () =>
+    movesNothing(around, () => {
+      if (nextOf(anchor) !== host) insertAfter(anchor, host);
+      isInside = view.place(slot, isDarkAround(anchor));
+    });
+  const isPlaced = () => {
+    if (isStill()) return true;
+    // Chrome can scroll between the two looks, for example when a card above folds. So try again,
+    // from the start if the trigger is new. One that stands already stays, and keeps the focus.
+    if (next !== host) host.remove();
+    return isStill();
+  };
+  if (isPlaced() && isInside) trigger.anchor = anchor;
   else host.remove();
 }
 
+const setOpen = (trigger: Trigger, isOpen: boolean) => {
+  trigger.isOpen = isOpen;
+  trigger.view.setOpen(isOpen);
+};
+
+/** By the trigger, or because its post is gone. */
+const fold = (cards: CardsOfPage, trigger: Trigger) => {
+  if (!trigger.isOpen) return;
+  setOpen(trigger, false);
+  cards.fold(trigger.target);
+};
+
+/** The page can use an element again for another post. Its card must not go with it. */
+const aimAt = (cards: CardsOfPage, trigger: Trigger, target: Target) => {
+  const isOther = trigger.target.identity !== target.identity;
+  if (isOther) fold(cards, trigger);
+  trigger.target = target;
+  if (isOther) trigger.view.setKept(cards.hasDrafts(target));
+};
+
 /** The triggers of one post: its own, and one for each open reply box. */
-export function createPostTriggers({ adapter, onToggle }: Options, post: Element) {
+export function createPostTriggers({ adapter, cards }: Options, post: Element) {
   const triggers = new Map<Key, Trigger>();
 
   const toggle = (key: Key) => {
     const trigger = triggers.get(key);
     // The address can have changed a moment ago, before Luddy has looked again.
     if (!trigger || adapter.classifyPage() === "messaging") return;
-    trigger.isOpen = !trigger.isOpen;
-    trigger.view.setOpen(trigger.isOpen);
-    onToggle(trigger.target, trigger.isOpen);
+    if (trigger.isOpen) return fold(cards, trigger);
+    setOpen(trigger, true);
+    cards.open(trigger.target, trigger.forCard);
   };
   const add = (key: Key, target: Target): Trigger | null => {
     const view = createTriggerView({ kind: target.kind, onActivate: () => toggle(key) });
     if (!view) return null;
-    const trigger = { target, view, anchor: null, isOpen: false, reinsertions: 0 };
+    const { host, focus, setKept } = view;
+    const forCard = { host, focus, setKept, fold: () => setOpen(trigger, false) };
+    const trigger: Trigger = {
+      ...{ target, view, forCard },
+      ...{ anchor: null, isOpen: false, reinsertions: 0 },
+    };
+    setKept(cards.hasDrafts(target));
     triggers.set(key, trigger);
     return trigger;
+  };
+  const drop = (key: Key, trigger: Trigger) => {
+    fold(cards, trigger);
+    trigger.view.host.remove();
+    triggers.delete(key);
   };
   return {
     update: () => {
@@ -71,21 +112,17 @@ export function createPostTriggers({ adapter, onToggle }: Options, post: Element
       for (const target of adapter.findTargets(post)) {
         targets.set(target.kind === "post" ? "post" : target.composer, target);
       }
-      for (const [key, { view }] of triggers) {
-        if (targets.has(key)) continue;
-        view.host.remove();
-        triggers.delete(key);
-      }
+      for (const [key, trigger] of [...triggers]) if (!targets.has(key)) drop(key, trigger);
       for (const [key, target] of targets) {
         const trigger = triggers.get(key) ?? add(key, target);
         if (!trigger) continue;
-        trigger.target = target;
+        aimAt(cards, trigger, target);
         show(adapter, trigger);
+        if (trigger.isOpen) cards.follow(target, trigger.forCard);
       }
     },
     remove: () => {
-      for (const { view } of triggers.values()) view.host.remove();
-      triggers.clear();
+      for (const [key, trigger] of [...triggers]) drop(key, trigger);
     },
   };
 }

@@ -8,10 +8,22 @@ import {
   RELEASE_CHANNEL,
   SEARCH_SERVICE_IDS,
 } from "./build-parts";
-import { compileTimeConstants, readBuildSettings, versionName } from "./build-settings";
+import {
+  compileTimeConstants,
+  readBuildSettings,
+  searchServicesLine,
+  versionName,
+} from "./build-settings";
 
 const ALL_PARTS = { searchServices: ["tavily"], gemini: true, inPage: true };
 const PRIVACY_POLICY = "https://luddy.invalid/privacy";
+
+it("a build says in words which search services it holds", () => {
+  const said = (env: Record<string, string>) =>
+    searchServicesLine(readBuildSettings({ mode: "production", env }));
+  expect(said({ LUDDY_SEARCH_SERVICES: "tavily" })).toBe("Search services in this build: tavily");
+  expect(said({})).toBe("Search services in this build: none");
+});
 
 describe("readBuildSettings", () => {
   it.each(["dev", "e2e"])("includes every part in %s", (mode) => {

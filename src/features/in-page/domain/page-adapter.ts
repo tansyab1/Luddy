@@ -7,11 +7,22 @@ import type { PostContext } from "@/shared/messaging/contracts";
  */
 export type PageKind = "feed" | "post" | "messaging" | "unknown";
 
-/** Where one trigger belongs: a post with or without its open comment box, or an open reply box. */
+/**
+ * Where one trigger belongs: a post with or without its open comment box, or an open reply box.
+ *
+ * `identity` is what the page called it when it was found, because a page can use an element again
+ * for another post. Null: the page has no name for it. Then it can be read, but nothing is inserted.
+ */
 export type Target =
-  | Readonly<{ kind: "post"; post: Element; composer: Element | null }>
+  | Readonly<{ kind: "post"; post: Element; composer: Element | null; identity: string | null }>
   /** `comment` holds the box. Which comment is answered is decided when the post is read. */
-  | Readonly<{ kind: "reply"; post: Element; composer: Element; comment: Element }>;
+  | Readonly<{
+      kind: "reply";
+      post: Element;
+      composer: Element;
+      comment: Element;
+      identity: string;
+    }>;
 
 /** `uncertain`: a reply, but nobody can tell to which comment. The user must say so (AC-010b). */
 export type Reading = Readonly<{
@@ -21,7 +32,7 @@ export type Reading = Readonly<{
 
 export type ComposerState =
   | Readonly<{ state: "empty" | "has-text"; box: HTMLElement }>
-  /** `unclear`: several boxes could be the one, so none is used. */
+  /** `unclear`: several boxes could be the one, or one could belong to something else. None is used. */
   | Readonly<{ state: "closed" | "unclear" }>;
 
 /** `fill` is for an empty box. It fails with `has-text` rather than touch the user's words. */
@@ -58,8 +69,20 @@ export type PageAdapter = Readonly<{
   findTargets: (post: Element) => readonly Target[];
   /** Null if there is nothing to go by. `own` is Luddy's element, which takes no space. */
   findRoom: (target: Target, own: Element | null) => Room | null;
+  /**
+   * The card becomes the next element after this one: below the box, or below what the post shows.
+   * Null: the target has no such place.
+   */
+  findCardPlace: (target: Target) => Element | null;
+  /** How far a bar at the top of the window covers the page. Null: not known. */
+  topInset: () => number | null;
   /** Only after the user has activated Luddy. Null if the target is gone. */
   readPost: (target: Target) => Reading | null;
+  /**
+   * Only after the user has chosen "Use selection". Empty if nothing in the public part of this post is
+   * selected.
+   */
+  readSelection: (target: Target) => string;
   /** Only after the user has activated Luddy: it reads whether the box has text. */
   findComposer: (target: Target) => ComposerState;
   /** Only after the user has chosen Insert. It never opens, sends or scrolls anything. */

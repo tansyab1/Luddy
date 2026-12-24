@@ -4,6 +4,7 @@
  */
 import { defineUnlistedScript } from "wxt/utils/define-unlisted-script";
 import { linkedInAdapter } from "@/features/in-page/infrastructure/linkedin/adapter";
+import { createCards } from "@/features/in-page/ui/card/cards";
 import { startTriggers } from "@/features/in-page/ui/trigger/triggers";
 import { ask, onStateChanged } from "@/shared/messaging/client";
 
@@ -11,33 +12,24 @@ declare global {
   var luddyTriggers: { stop: () => void } | undefined;
 }
 
-/**
- * The worker refuses by policy without consent, in the other mode and on private pages (AC-002a).
- * Any other refusal is about what the card would show, not about the trigger.
- */
-async function mayRun(): Promise<boolean> {
-  const answer = await ask("page.view-state", {});
-  if (answer.ok) return true;
-  const { code, reason } = answer.error;
-  return code !== "policy" && reason !== "worker_unavailable";
-}
+/** Only if the worker says so. Without consent, in the other mode or without an answer: no (AC-002a). */
+const mayRun = async () => (await ask("page.view-state", {})).ok;
 
 export default defineUnlistedScript(() => {
   if (window.top !== window) return;
   // Started twice, for example by a second registration: the later one takes over.
-  globalThis.luddyTriggers?.stop();
-  const triggers = startTriggers({
-    adapter: linkedInAdapter,
-    mayRun,
-    // T-061 opens the card here.
-    onToggle: () => undefined,
-    isCurrent: () => Boolean(chrome.runtime?.id),
-  });
+  // The page can have an element with this ID, which then stands in its place.
+  if (typeof globalThis.luddyTriggers?.stop === "function") globalThis.luddyTriggers.stop();
+  const isCurrent = () => Boolean(chrome.runtime?.id);
+  const activate = async () => (await ask("page.activate", {})).ok;
+  const cards = createCards({ adapter: linkedInAdapter, activate, isCurrent });
+  const triggers = startTriggers({ adapter: linkedInAdapter, mayRun, cards, isCurrent });
   const stopListening = onStateChanged(triggers.refresh);
   globalThis.luddyTriggers = {
     stop: () => {
       stopListening();
       triggers.stop();
+      cards.clear();
     },
   };
 });

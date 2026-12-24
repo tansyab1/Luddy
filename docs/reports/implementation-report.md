@@ -6,7 +6,7 @@
 | Commit range | Not known yet: the conductor commits. Filled in with T-087 |
 | CI run | Not run. CI needs a push to GitHub by the project owner |
 
-This report grows with each task. So far it covers T-001 to T-059, the review of T-026 to T-034, the security review of T-035 to T-039, the review of T-040 to T-044 and the review of T-045 to T-049.
+This report grows with each task. So far it covers T-001 to T-064, the review of T-026 to T-034, the security review of T-035 to T-039, the review of T-040 to T-044, the review of T-045 to T-049, the security review of T-050 to T-054 and the review of T-055 to T-059.
 
 ## 1. Task status
 No pull requests exist, so the PR column says "none". Every test file named here was run and seen to fail before the code was written.
@@ -77,9 +77,42 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-057 | R-002, R-003, R-010, NR-009, NR-125 | done | none | `read-post.test.ts`: 1 file failed, module missing; then `2 failed \| 46 passed` | `48 passed`. Clamped text: `insert.spec.ts` in the browser |
 | T-058 | R-007, R-008, R-009, NR-015, NR-105 | done | none | `composer.test.ts`: 1 file failed, module missing. `insert.spec.ts` was first run after the code: `2 failed \| 11 passed`, both faults of the test and the fixture | `composer.test.ts` 31 passed; `insert.spec.ts` 13 passed in each of Chromium and Chrome 116 |
 | T-059 | R-001, R-002, NR-001, NR-004, NR-104 | done; card and registration come with T-060 and T-061 | none | `vitest run src/features/in-page/ui`: 3 files failed, modules missing. `trigger.spec.ts` was first run after the code: `4 failed \| 5 passed`, two of them real faults (dark colours, overlap) | Unit: 40 cases in 3 files. `trigger.spec.ts` 10 passed in each of Chromium and Chrome 116 |
+| T-060 | R-001, R-017, R-032 | done; the open-card part of AC-017d comes with T-066 | none | Registration module missing; `mode/worker.test.ts` 3 failed; wiring 3 failed; `mode-settings.test.tsx` 13 failed; `without-in-page.test.ts` 1 failed | Mode, texts and wiring passed; `trigger.spec.ts`, `app-page.spec.ts` and `onboarding.spec.ts` 23 passed. Removing `HAS_IN_PAGE &&` makes a test fail |
+| T-061 | R-002, R-028, NR-004, NR-104 | done | none | `cards`, `activate`, `font`, `card-place` tests: modules missing; trigger tests 8 failed \| 39 passed; `card-frame.spec.ts` "grows above" 1 failed; two trigger tests 2 failed \| 48 passed | Unit in `src/features/in-page` passed; `card-frame.spec.ts` 6 passed |
+| T-062 | R-003 to R-006, R-028 | done | none | `tests/wiring/drafting.test.ts` 2 failed \| 5 passed; `card.test.tsx`: module missing (30 tests) | `src/features` and wiring 1722 passed; `card-insert.spec.ts` shows it in the browser |
+| T-063 | R-007, R-009 | done | none | `card-insert.test.tsx` 18 failed \| 2 passed (with T-064); page limit 4 failed \| 839 passed. The browser tests were first run after the code: 2 failed, both faults of the test (an unclear locator) | Unit passed; `card-insert.spec.ts` 7 passed |
+| T-064 | R-010 | done | none | See T-063; "one endless sign" 1 failed | Unit passed; `card-reply.spec.ts` 2 passed |
 | Review of T-040 to T-044 | R-006, R-019 | done | none | See the table "Review of T-040 to T-044" below | See the same table |
 | Security review of T-035 to T-039 | AC-005d, AC-006c, SR-9, SR-11, SR-21 | done | none | See the table "Security review of T-035 to T-039" below | See the same table |
 | Unstable test, `finish-setup.test.tsx` | T-033 | fixed | none | Failed once under load in the batch before: it checked a call without waiting | It waits for the call. No time limit was changed |
+
+### Review of T-055 to T-059
+
+Each finding got its failing test first. RED: `24 failed | 377 passed`, and 1 more for a name without a post text. GREEN: `401 passed`, `insert.spec.ts` 15 passed, `trigger.spec.ts` 11 passed. The harmful structures are in the made-up pages. Removing a rule again (H1 by three rules, L1, L2, L3) makes a test fail each time.
+
+| Finding | What was done |
+| --- | --- |
+| H1: a reply box counted as the box of the post | One helper (`box-owner.ts`) for finding and inserting. A box is not the post's if it is inside anything with either sign of a comment, if a button in a comment controls it, or if it stands after a comment |
+| M1: a reused element kept its old target | The target holds `data-urn` or `data-id` and compares it. Another identity folds the card, and the drafts stay with the old one. An element without an identity can be read, but nothing is inserted: Copy is offered |
+| M2: a name or headline could be sent as the post's text | The place relative to header and actions decides. If nothing decides, there is no text and the user is sent to the side panel |
+| M3: hidden text was read | Left out: off-screen, size 0, `content-visibility`, empty clipped boxes, `clip-path`, transparent colour. Known limits: text in the colour of its background, covered text, masks, filters and unusual shapes. "Show text to send" shows exactly what is sent |
+| M4: any single editor counted as the comment box | A second sign is needed: the Comment button that controls it, or a place right after the actions. Otherwise the answer is "unclear" |
+| L1 to L3, limits in `room.ts` | Blocks in private parts are dropped; both missing tests are there; `luddyTriggers` must be a function; lines and parts are capped |
+
+### Security review of T-050 to T-054
+
+RED: `9 failed | 1059 passed`. GREEN: `3435 passed` in the same and all neighbouring folders.
+
+| Finding | What was done |
+| --- | --- |
+| H1: one endless sign as a title lost a paid run | The title is cut before the fallback to the host. "Check this claim" failed in the same way (confirmed by a failing test) and is fixed with it. A query is cut before it is judged |
+| Same pattern elsewhere | Every use of `cutAt` was read. Fixed: page excerpts, "Use selection" in the card (failing test), and comments in `withinContract` (no test of its own). Harmless: `selection.ts` checks after cutting, `tavily.ts` cuts what is short already, the page adapter cuts by code units and so never to nothing. Left: a post that is one sign of more than 12,000 units is cut to an empty text in the prompt; nothing is lost, but the request is useless |
+| M1: research on one comment stayed under drafts for another | `isSameText` compares post and comment. There is one copy now, in `src/shared/messaging/same-text.ts` |
+| L1: the notice changed or did nothing when the service changed | The question closes, and the focus goes to the start button. If the worker itself asked, the notice closes only when there is no search left: a changed service is the reason why it asks |
+| L2: "Research again" can replace verdicts with claims only | **Open point, code unchanged.** AC-014d says that a failed search shows claims only, without an exception for an earlier result. Keeping the earlier verdicts needs a change of the requirement |
+| L3: an old result came back | Once the store has had a result, whatever it holds later is newer. Comparing the texts only, as proposed, would hide a new result until the store has answered |
+| L4: a plain production build can hold Tavily | Each build now prints "Search services in this build: …". The switch is unchanged. **Open point for the owner:** should a production build without a channel refuse `LUDDY_SEARCH_SERVICES`? |
+| Missing tests | A hostile page on the "Check this claim" path, and hostile words in a stopped result. Both passed at once |
 
 ### Review of T-045 to T-049
 
@@ -241,6 +274,11 @@ What Chrome fills in `sender`, read with a small test extension. Messages and po
 | T-057 | `src/features/in-page/infrastructure/linkedin/{text,parts,reply-target,read-post}.ts` |
 | T-058 | `src/features/in-page/infrastructure/linkedin/composer.ts`, `tests/e2e/insert.spec.ts`, `tests/e2e/support/{bundle,page-code,page-code-entry,worker-code}.ts` |
 | T-059 | `src/entrypoints/trigger.ts`, `src/features/in-page/ui/trigger/*`, `src/features/in-page/infrastructure/linkedin/room.ts`, `src/shared/i18n/en/in-page.ts`, `tests/e2e/trigger.spec.ts`, `tests/e2e/support/in-page.ts` |
+| T-060 | `src/features/in-page/application/trigger-registration.ts`, `src/features/mode/worker.ts`, `src/features/mode/ui/*`, `src/shared/config/linkedin-access.ts`, `src/shared/messaging/broadcast.ts` |
+| T-061 | `src/features/in-page/application/activate.ts`, `src/features/in-page/ui/{isolated.ts,card/{card-page,frame,cards,font}.ts,card/mount-card.tsx}`, `infrastructure/linkedin/{card-place,selection}.ts`, `src/entrypoints/{card.tsx,font.ts}`, `tests/e2e/card-frame.spec.ts` |
+| T-062 | `src/features/in-page/application/view-state.ts`, `src/features/in-page/ui/card/{card,card-drafts,card-error,sent-text,use-view-state,use-ways-out}.*`, `src/features/drafting/ui/*`, `tests/setup/card.tsx` |
+| T-063 | `src/features/in-page/ui/card/use-insertion.tsx`, `src/shared/ui/{inline-question,draft-actions,draft-ledger}.tsx`, `src/shared/messaging/{page-rate,gate}.ts`, `tests/e2e/card-insert.spec.ts` |
+| T-064 | `src/features/in-page/ui/card/reply-target.tsx`, `tests/e2e/card-reply.spec.ts` |
 | Review of T-040 to T-044 | `src/features/providers/application/{in-turn,manage,remove}.ts`, `src/shared/ui/{draft-actions,draft-ledger}.tsx` |
 | Security review | `drafting/domain/{web-addresses,answers,text}.ts`, `src/shared/storage/{vault,database,state-repository}.ts`, `providers/application/{manage,connection-test}.ts`, `infrastructure/compatible.ts`, `vault-trial.test.ts`, `web-addresses.test.ts` |
 
@@ -383,6 +421,14 @@ The conductor's full check failed once: `tests/e2e/gallery.spec.ts:70`, light, 3
 - `untilActivated` failed once before this batch (Chrome 116, `side-panel.spec.ts`: "installing" after the 5 s of `expect.poll`). Luddy has no `install` listener, no `waitUntil` and no `skipWaiting`. Measured in Chrome 116, 12 starts each: 49 to 56 ms with Luddy, 16 to 21 ms with an empty extension; with 24 busy processes 33 to 74 ms and 2 to 24 ms. So Luddy adds about 35 ms, not seconds. A slow start of the browser under load is likely but **not proven**, and the failure was not reproduced. The wait now ends with the test's own 30 s; no limit was raised and there are no retries.
 - **Not run:** anything on the real LinkedIn. Nothing here shows that the adapter works there (open risk C1).
 
+**State after T-060 to T-064, 2026-12-24**
+
+- One full check (`check.sh impl-064-final`, second run): build, manifest, size, audit, tokens, secrets, format, types, lint, unit, coverage and end-to-end exit 0. Unit: `132 passed` files, `4223 passed | 11 skipped`. Coverage: 96.89% of lines, 92.28% of branches. End-to-end: `376 passed | 9 skipped`.
+- The first full check of this batch failed with 4 end-to-end tests: `security-core.spec.ts` took "no handler yet" as the sign that the gate had let `page.view-state` through. T-062 brought the handler, so the test now expects its real answer.
+- Size (gzip): trigger 18.88 of 25 kB, card 117.55 of 150 kB, font 183.25 of 200 kB, service worker 77.63 of 120 kB, side panel 159.67 of 300 kB, app page 158.97 of 300 kB.
+- Screenshots of the card at 280, 400 and 560 px in light, dark and right-to-left, before and with drafts, and 12 other states in light, were made and looked at. They showed two faults that no test had found: a trigger vanished when a card above it folded, and triggers stayed behind when something above them grew. Both have tests now.
+- **Not run:** the real LinkedIn, a real provider, a real screen reader, taking the access away in Chrome's own settings (unit and wiring tests only), and "Read again" after LinkedIn's "see more" in a browser (unit test only).
+
 ## 3. Acceptance criteria status
 | Requirement | Criteria met? | Evidence |
 |---|---|---|
@@ -395,8 +441,8 @@ The conductor's full check failed once: `tests/e2e/gallery.spec.ts:70`, light, 3
 | R-019 to R-021, R-025 | in the app page | `tests/e2e/ai-services.spec.ts` and the tests of `src/features/providers`. No real provider or Ollama was called |
 | R-011 to R-015 | worker only | `src/features/research/application`, `tests/contract/{native-search,search-services}.test.ts`, `tests/wiring/research.test.ts`. The screens come with T-050 to T-052. No real provider or search service was called |
 | NR-013 | partial | Same spec: no request but one connection test and one draft request, and the LinkedIn page's DOM is unchanged |
-| R-001, R-002, NR-104, NR-106 | on made-up pages only | `tests/e2e/trigger.spec.ts`, `src/features/in-page/ui/trigger/*.test.ts`. The script is not registered before T-060, so the tests start it |
-| R-003, R-007, R-010, NR-125 | adapter only, on made-up pages | `read-post.test.ts`, `composer.test.ts`, `tests/e2e/insert.spec.ts`. The card comes with T-061 to T-066 |
+| R-001, R-002, NR-104, NR-106 | on made-up pages only | `tests/e2e/trigger.spec.ts`, `src/features/in-page/ui/trigger/*.test.ts`. Chrome starts the registered script |
+| R-003, R-005, R-007, R-009, R-010, R-028, NR-125 | on made-up pages only | `read-post.test.ts`, `composer.test.ts`, `src/features/in-page/ui/card/*.test.*`, `tests/e2e/{insert,card-frame,card-insert,card-reply}.spec.ts` |
 
 All other requirements: not started, or only prepared. The full table is filled in with T-087.
 
@@ -546,6 +592,16 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-059 | A `ResizeObserver` on posts, beside structure and visibility | Without it a trigger could cover something after a change of width. It reads sizes only | not approved |
 | T-059 | No `aria-controls`, and no "Luddy, drafts kept" look | There is no card and there are no kept drafts yet: T-061, T-062 and T-065 | not approved |
 | T-059 | Luddy's tokens are on an element inside the shadow root, not on `:host` | Rules of the page for the host win against `:host`, so its own `--primary` would change Luddy's colours | not approved |
+| T-060 | A failed removal of the access shows E9 with the reason `access_kept` | The design has no text for it | not approved |
+| T-061 | The trigger is moved with `translate` from its natural place and has no `left` or `top` | It then stays with its post when something above grows. It has no event of its own to react to | not approved |
+| T-062 | `page.view-state` can ask Ollama for up to 2 s before a trigger shows | The destination line must say where the text goes | not approved |
+| T-062 | An open card listens to `visibilitychange` of the page, and React adds `selectionchange` | RS-03 asks for a new look when the tab comes back; design-system §8 wants no listeners on the page. No text is read by either | not approved |
+| T-062 | New texts: page not loaded, no answer, panel not opened, post gone, edits in another card, "Show text to send" and "Hide text to send" | The design names no words for these states | not approved |
+| T-062 | No Discard button in the card | The drafts belong to the tab, and the side panel has it | not approved |
+| T-062 | Edited drafts of card A stay in the memory of the page after card B replaced the stored set | They are never lost without a question, but they are gone after a reload, and the card says "not saved" | not approved |
+| T-063 | The limit for page messages (240 a minute for a tab, 1,200 for all) is counted in memory and leaves no note in the diagnostics | The side panel opens only if nothing is waited for before. A flood would fill the diagnostics. A worker that starts again counts from zero | not approved |
+| T-064 | The visible word is "Change"; its accessible name is "Change comment" | The destination line has a "Change" too | not approved |
+| Security review L1, L3 | Not done exactly as the finding proposed | See the table "Security review of T-050 to T-054" | not approved |
 
 ## 6. Known issues & risks
 - **Dependency audit: settled by an override.** `htmlparser2@10>domutils` is set to 4.1.2 in `pnpm-workspace.yaml`, with the six advisory IDs. htmlparser2 10 asked for domutils 3, so this pair is not tested by its makers. It runs only at build time, through `wxt > linkedom`. Remove it when linkedom uses a fixed version.
@@ -560,7 +616,7 @@ Nobody has approved these. They are listed for the conductor and the project own
 - `URL.canParse` does not exist in Chrome 116; use `parseAddress`. Neither the type check nor Node finds such a call, only `pnpm test:e2e:116` does.
 - **Open decision for the project owner: on which LinkedIn pages may Luddy work?** Architecture §7.1 rule 1 says "on a supported path", but no approved document lists the paths. Until then the gate refuses the private pages that it knows and accepts all others. The review names two more that may hold private messages and are still accepted: `/sales/chat` and `/mynetwork/invitation-manager/`. An allow-list was not invented.
 - The field `reason` of an error is free text in the form of a code word: 40 small letters, digits and `_`. A key of that form would pass. Proposal, not done because it changes the contract: a closed list `ERROR_REASONS` in `errors.ts`, like `POLICY_REASONS`, to which each task adds its words.
-- One-shot messages from a page have no general rate limit (review finding L6). T-042 limits `page.open-setup`; the others follow with T-063.
+- Fixed with T-063: messages from a page have a limit in the worker, for each tab and for all tabs (review finding L6).
 - Fixed with T-021 to T-025: `deleteSecret` now removes the session copy first and the record second, so a failed deletion never leaves a live key that the user cannot see.
 - Fixed with T-026: the privacy link in the footer leads to a page. Its text is a draft.
 - When a time limit ends, the job runner stops at once with E4. A research job that must keep partial results needs an earlier limit of its own.
@@ -610,3 +666,8 @@ Nobody has approved these. They are listed for the conductor and the project own
 - For T-066: `classifyPage` calls a page with changed markup `feed` with no posts. "Not recognised" is therefore `unknown`, or no posts.
 - **Text selected in the floating message window is still accepted by the worker** (known since T-040 to T-044). Smallest safe design, not built: on a right-click the page script checks only whether the ends of the selection lie inside `MESSAGES` of `signals.ts`, and tells the worker yes or no without any text. The worker then refuses the selection. It works only in in-page mode, so side-panel-only mode keeps the gap.
 - The build prints "Unknown at rule: @theme" for the trigger, because `tokens.in-page.css` holds that Tailwind rule. Browsers ignore it.
+- **For the check of the real markup (C1).** It must answer: (H1) Is a reply box inside its comment, beside it, or tied to it by `aria-controls`? Do comments have the role `article` and an address of their own? Does the box of the post stand above or below the comments? (M1) Do posts and comments have `data-urn` or `data-id`, and does it change when an element is used again? Without one Luddy never inserts. (M2) Is the author's header one group, apart from headline and text? Can a post have several `dir` blocks? A lone headline above a post without text cannot be told from a text; the excerpt shows it. (M4) Is Comment the second action, and does it say `aria-expanded` or `aria-controls`? Which other forms ("Send", "Repost") appear in a post, and can one stand below the actions while Comment is open? That last case is a known remaining risk.
+- For T-065: an edit in one card makes another card ask before new drafts replace it. One open card for each tab is built (`cards.ts`); the test over several tabs is not. After an update of the extension an open card stays until the page is loaded again.
+- For T-066: the card opens the side panel with its text, but has no Research button. The open-card part of AC-017d is to be tested.
+- For T-067: "Read again" needs a made-up "see more" that opens.
+- For T-071 and T-073: `consent.withdraw` still has no handler. When it gets one, it should probably also clear `searchNoticeAcceptedFor`.

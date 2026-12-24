@@ -16,7 +16,7 @@ import type { AppError } from "@/shared/messaging/errors";
 import { createFakePort } from "./fake-port";
 
 export const TAB = 7;
-const destination: Destination = {
+export const destination: Destination = {
   destinationId: "shown",
   providerLabel: "OpenAI",
   model: "model-a",

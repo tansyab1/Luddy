@@ -133,6 +133,32 @@ for (const [kind, reason] of [
   });
 }
 
+test("a box that may belong to a comment or another form gets nothing", async ({ context }) => {
+  const page = await context.newPage();
+  await show(page, "unclear-boxes");
+  const before = await page.content();
+
+  for (const words of ["beside its comment", "no address", "no role", "below the", "A form to"]) {
+    expect(await insert(page, words, "x", "fill"), words).toEqual({ ok: false, reason: "unclear" });
+  }
+
+  expect(await page.content()).toBe(before);
+});
+
+test("words that nobody can see are not read (NR-107)", async ({ context }) => {
+  const page = await context.newPage();
+  await show(page, "hidden-words");
+  const text = await page.evaluate(() => {
+    const { linkedInAdapter: adapter } = luddyPageCode;
+    const [post] = adapter.findPosts();
+    const [target] = post ? adapter.findTargets(post) : [];
+    return target ? adapter.readPost(target)?.source.text : null;
+  });
+
+  // A hidden block still ends the line, as in the text that Chrome copies.
+  expect(text).toMatch(/^You can see this\.\s+And this\.$/);
+});
+
 test("a closed box stays closed", async ({ context }) => {
   const page = await context.newPage();
   await show(page, "single-post");

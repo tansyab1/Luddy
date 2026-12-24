@@ -11,9 +11,6 @@ import type { JobFindings, JobState } from "@/shared/messaging/use-job";
 export type ShownResult = Readonly<{ source: PostContext; research: ResearchResult }>;
 type Checked = Extract<JobResult, { kind: "check-claim" }>;
 
-export const isSameText = (one: PostContext, other: PostContext): boolean =>
-  one.text === other.text && (one.target?.text ?? null) === (other.target?.text ?? null);
-
 /** The text that is researched: the post, or the comment if the post is not visible. */
 export const researchedText = ({ text, target }: PostContext): string =>
   text || (target?.text ?? "");
@@ -52,14 +49,17 @@ export function withChecked(shown: ShownResult, job: JobState): ShownResult {
   };
 }
 
-/** The newer one of the last job and the store. `seen` is what the store had when the job began. */
+/**
+ * The newer one of the last job and the store. `seen` is what the store had when the job began.
+ * `hasArrived`: the store has had this result already, so whatever it has now is newer.
+ */
 export function shownResult(
   workspace: Workspace | null,
   fromJob: ShownResult | null,
-  seen: Workspace | null,
+  { seen, hasArrived }: Readonly<{ seen: Workspace | null; hasArrived: boolean }>,
 ): ShownResult | null {
   const stored = storedResult(workspace);
-  if (!fromJob) return stored;
+  if (!fromJob || hasArrived) return stored;
   const id = stored?.research.researchId;
   const isNews = id !== seen?.research?.researchId || workspace?.source.text !== seen?.source.text;
   return isNews ? stored : fromJob;

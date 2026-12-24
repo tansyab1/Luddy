@@ -39,6 +39,14 @@ export const CLASS = {
   modal: "v6n2m",
   hidden: "z9x3l",
   dark: "u7q5a",
+  away: "k2v8r",
+  tiny: "j6b3f",
+  clear: "y1m7c",
+  unpainted: "p4d9n",
+  cutOut: "i8s2w",
+  onePixel: "r5x6t",
+  noWidth: "e3g8h",
+  shifted: "o9l1a",
 } as const;
 
 const link = (person: Person, content: string, extra = "") =>
@@ -161,6 +169,13 @@ export const chatWindow = (text: string): string => `
       <button type="submit">Send</button>
     </form>
   </div>`;
+
+const HIDDEN = ["away", "tiny", "clear", "unpainted", "cutOut", "onePixel", "noWidth", "shifted"];
+/** Words that nobody sees, each hidden in another way. */
+export const hiddenWords = (words: string): string =>
+  HIDDEN.map((way) => `<span class="${CLASS[way as keyof typeof CLASS]}">${words}</span>`).join(
+    " ",
+  );
 
 type DocumentOptions = Readonly<{ title: string; main: string; beside?: string; isDark?: boolean }>;
 export const htmlDocument = ({ title, main, beside = "", isDark }: DocumentOptions): string =>

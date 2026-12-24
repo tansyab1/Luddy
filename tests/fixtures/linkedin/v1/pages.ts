@@ -7,7 +7,11 @@ import {
   CLASS,
   comment,
   commentBox,
+  header,
+  hiddenWords,
   htmlDocument,
+  MARKER_HEADLINE,
+  PEOPLE,
   picture,
   post,
   postContent,
@@ -91,6 +95,21 @@ const containers = [280, 288, 400, 560]
   )
   .join("");
 
+/** Posts that leave 280, 400 and 560 px for a card. */
+const cardWidths = (dir: "ltr" | "rtl") =>
+  [306, 426, 586]
+    .map(
+      (width, index) =>
+        `<div data-width="${width}" dir="${dir}">${post({
+          id: 421 + index,
+          dir,
+          text:
+            dir === "rtl" ? "الفرق الصغيرة تطلق منتجاتها أكثر." : "Small teams ship more often.",
+          box: box(),
+        })}</div>`,
+    )
+    .join("");
+
 /** Only the look is left. One post kept its role, and the other one its address of a post. */
 const changedMarkup = `
   <section class="${CLASS.post}">${postContent({ id: 501, text: "No signal at all." }).replaceAll('role="group"', "")}</section>
@@ -140,6 +159,65 @@ const manyComments = post({
   ).join(""),
 });
 
+/**
+ * Boxes that are not the post's own comment box, or that nobody can tell. In the first three the
+ * comment around the reply box is not recognised.
+ */
+const reply = comment({ id: 21, person: "second", text: "A comment.", opens: "reply-21" });
+const replyForm = commentBox({ label: "Add a reply", id: "reply-21" });
+const insideReply = comment({ id: 22, person: "second", text: "A comment.", inside: replyForm });
+const unclearBoxes = [
+  post({ id: 611, text: "The reply box is beside its comment.", comments: reply + replyForm }),
+  post({
+    id: 612,
+    text: "The comment has no address.",
+    comments: insideReply.replace(/ data-id="[^"]*"/, ""),
+  }),
+  post({
+    id: 613,
+    text: "The comment has no role.",
+    comments: insideReply.replace("<article", "<div").replace(/<\/article>$/, "</div>"),
+  }),
+  post({ id: 614, text: "The box is below the comments.", comments: insideReply + box() }).replace(
+    replyForm,
+    "",
+  ),
+  `${post({ id: 615, text: "A form to send the post to somebody." }).replace(
+    /<\/article>$/,
+    `<form action="/send" aria-label="Send to a connection"><textarea class="${CLASS.editor}" aria-label="Add a note"></textarea></form></article>`,
+  )}`,
+];
+/** The Comment button names the box, wherever it is. */
+const namedBox = post({
+  id: 616,
+  text: "The Comment button names the box below the comments.",
+  comments: comment({ id: 23, person: "second", text: "A comment." }) + box({ id: "own-box" }),
+}).replace(">Comment</button>", ` aria-controls="own-box">Comment</button>`);
+
+/** The details about the author are no group, or they come without a link. */
+const flat = (id: number, details: string) =>
+  post({ id, text: "The words of the post." }).replace(header("author"), details);
+const { name: NAME, path: PATH } = PEOPLE.author;
+const picturedLink = `<a href="${PATH}"><img src="/__picture.svg" width="40" height="40" alt=""></a>`;
+const nameLink = `<div><a href="${PATH}"><span dir="ltr">${NAME}</span></a></div>`;
+const headline = `<div><span dir="ltr">${MARKER_HEADLINE}</span></div>`;
+const flatHeaders = [
+  flat(621, picturedLink + nameLink + headline),
+  flat(622, `${picturedLink}<div><span dir="ltr">${NAME}</span></div>`),
+  flat(623, `<div>${picturedLink}${nameLink}</div>${headline}`),
+  // Without any text of the author, only the details are left.
+  post({ id: 624, text: null, media: picture }).replace(
+    header("author"),
+    `${picturedLink}<div><span dir="ltr">${NAME}</span></div>`,
+  ),
+];
+
+const hidden = post({ id: 631, text: `You can see this. ${hiddenWords(HIDDEN_WORDS)} And this.` });
+const privateInside = post({ id: 641, text: "Words of the post." }).replace(
+  `<div class="${CLASS.body}">`,
+  `<div role="log" aria-label="Messages"><p dir="ltr">${PRIVATE_WORDS}</p></div><div class="${CLASS.body}">`,
+);
+
 const messages = `
   <div aria-label="Messaging">${chatWindow(PRIVATE_WORDS)}</div>`;
 const dialog = `
@@ -166,6 +244,11 @@ export const PAGES = {
   }),
   comments: variant("comments", POSTS.comments),
   "unclear-threads": variant("unclear-threads", unclearThreads),
+  "unclear-boxes": variant("unclear-boxes", unclearBoxes.join("")),
+  "named-box": variant("named-box", namedBox),
+  "flat-headers": variant("flat-headers", flatHeaders.join("")),
+  "hidden-words": variant("hidden-words", hidden),
+  "private-inside": variant("private-inside", privateInside),
   "many-comments": variant("many-comments", manyComments),
   "open-boxes": variant("open-boxes", POSTS.first + POSTS.empty + POSTS.filled),
   shortened: variant("shortened", POSTS.shortened),
@@ -180,6 +263,9 @@ export const PAGES = {
   dark: variant("dark", POSTS.first + POSTS.empty + POSTS.comments, { isDark: true }),
   editors: variant("editors", editors),
   containers: variant("containers", containers),
+  "card-widths": variant("card-widths", cardWidths("ltr")),
+  "card-widths-dark": variant("card-widths-dark", cardWidths("ltr"), { isDark: true }),
+  "card-widths-rtl": variant("card-widths-rtl", cardWidths("rtl")),
   "no-space": variant(
     "no-space",
     post({ id: 801, text: "No free space.", isSpread: true }).replace(

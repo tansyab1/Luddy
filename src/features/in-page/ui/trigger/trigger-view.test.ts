@@ -70,6 +70,16 @@ describe("the trigger", () => {
     expect(button.getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("says that drafts are kept, but only while the card is closed", () => {
+    const { button, view } = create();
+    view.setKept(true);
+    expect(button.getAttribute("aria-label")).toBe("Luddy, drafts kept");
+    expect(button.textContent).toBe("Luddy, drafts kept");
+    view.setOpen(true);
+    expect(button.getAttribute("aria-label")).toBe("Luddy: open for this post");
+    expect(button.textContent).toBe("Luddy");
+  });
+
   it("hides its inside from the page in every build but the one for tests (NR-104)", () => {
     for (const mode of ["production", "beta", "dev"]) {
       build.mode = mode;

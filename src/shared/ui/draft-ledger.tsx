@@ -8,7 +8,13 @@ import type { Draft, DraftChange } from "@/shared/messaging/contracts";
 import { Accordion } from "./accordion";
 import { FieldError } from "./field";
 import { Textarea } from "./textarea";
-import { Adjusting, DraftActions, DraftResult, type Surface } from "./draft-actions";
+import {
+  Adjusting,
+  DraftActions,
+  DraftResult,
+  type InsertAction,
+  type Surface,
+} from "./draft-actions";
 import { DraftRowContext } from "./draft-row";
 import { FillInNotice } from "./fill-in-notice";
 import { InlineQuestion } from "./inline-question";
@@ -38,6 +44,16 @@ export type DraftAdjusting = Readonly<{
 }>;
 
 type Field = RefObject<HTMLTextAreaElement | null>;
+
+/** What the way into the comment box needs to know of an open draft. */
+export type InsertDraft = Readonly<{ text: string; hasGap: boolean; goToGap: () => void }>;
+/** `below`: a question or a message about it. */
+export type UseInsertion = (draft: InsertDraft) => Readonly<{
+  action: InsertAction | null;
+  button?: RefObject<HTMLButtonElement | null>;
+  below: ReactNode;
+}>;
+const useNoInsertion: UseInsertion = () => ({ action: null, below: null });
 
 function useCopy(field: Field, onCopied: () => void) {
   // An object, so that copying twice starts the time again.
@@ -73,6 +89,7 @@ type OpenDraftProps = Readonly<{
   surface: Surface;
   adjusting: DraftAdjusting;
   planRef: FocusPlan;
+  useInsertion?: UseInsertion | undefined;
   onEdit: (text: string) => void;
   onCopied: () => void;
 }>;
@@ -171,17 +188,15 @@ const Cancelled = () => (
 );
 
 /** What stands in an open row. A model wrote the text, so it is only ever shown as text. */
-const OpenDraft = (props: OpenDraftProps) => {
+const OpenDraft = ({ useInsertion = useNoInsertion, ...props }: OpenDraftProps) => {
   const { draft, surface, adjusting, planRef } = props;
   const { draftId } = draft;
   const field = useRef<HTMLTextAreaElement>(null);
   const text = draft.editedText ?? draft.text;
-  const { button, start, question, status, reset, gaps, goToGap } = useGuardedCopy(
-    text,
-    field,
-    props.onCopied,
-  );
-  const copying = { status, reset, gaps, goToGap };
+  const { button, start, question, ...copying } = useGuardedCopy(text, field, props.onCopied);
+  const { status, gaps, goToGap } = copying;
+  const hasGap = isFilled(gaps);
+  const { action, button: insertButton, below } = useInsertion({ text, hasGap, goToGap });
   const kind = adjusting.last?.draftId === draftId ? adjusting.last.kind : null;
   const isBusy = kind !== null && adjusting.isBusy;
   const notice = kind !== null && !isBusy ? adjusting.notice : null;
@@ -197,7 +212,8 @@ const OpenDraft = (props: OpenDraftProps) => {
         <Adjusting kind={kind} planRef={planRef} onCancel={adjusting.cancel} />
       ) : (
         <DraftActions
-          {...{ surface, planRef }}
+          {...{ surface, planRef, insertButton }}
+          insertion={action}
           copyButton={button}
           isEmpty={text.trim() === ""}
           isBlocked={adjusting.isBlocked || adjusting.isBusy}
@@ -209,6 +225,7 @@ const OpenDraft = (props: OpenDraftProps) => {
         />
       )}
       {question}
+      {below}
       <DraftResult
         copied={status === "copied" ? drafting.copied[surface] : null}
         adjusted={adjusting.adjusted.get(draftId) ?? null}
@@ -228,13 +245,15 @@ type DraftLedgerProps = Readonly<{
   adjusting: DraftAdjusting;
   onEdit: (draftId: string, text: string) => void;
   onCopied: () => void;
+  /** Only in LinkedIn's page. It must stay the same function. */
+  useInsertion?: UseInsertion;
   /** What concerns all drafts, for example "New drafts". */
   footer?: ReactNode;
 }>;
 
 /** Three drafts, of which one is open. Give it the ID of the set as `key`. */
 export function DraftLedger(props: DraftLedgerProps) {
-  const { surface, drafts, unsaved, adjusting, onEdit, onCopied, footer } = props;
+  const { surface, drafts, unsaved, adjusting, onEdit, onCopied, footer, useInsertion } = props;
   const [openId, setOpenId] = useState(drafts[0]?.draftId ?? "");
   const planRef = useFocusPlan();
   const items = drafts.map((draft) => ({
@@ -243,7 +262,7 @@ export function DraftLedger(props: DraftLedgerProps) {
     preview: draft.editedText ?? draft.text,
     content: (
       <OpenDraft
-        {...{ draft, surface, adjusting, planRef, onCopied }}
+        {...{ draft, surface, adjusting, planRef, onCopied, useInsertion }}
         isUnsaved={unsaved.has(draft.draftId)}
         onEdit={(text) => onEdit(draft.draftId, text)}
       />
@@ -251,7 +270,14 @@ export function DraftLedger(props: DraftLedgerProps) {
   }));
   return (
     <div className="flex flex-col gap-3">
-      <Accordion items={items} value={openId} onValueChange={setOpenId} headingLevel={3} />
+      <Accordion
+        items={items}
+        value={openId}
+        onValueChange={setOpenId}
+        headingLevel={3}
+        // The card itself is the container there, and it is wider than this list.
+        {...(surface === "page" && { className: "@container-normal" })}
+      />
       {footer}
       <p className="text-xs text-muted-foreground">{common.neverPosts}</p>
     </div>

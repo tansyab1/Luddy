@@ -69,6 +69,11 @@ describe("findPosts on every made-up page", () => {
     "single-post": 1,
     comments: 1,
     "unclear-threads": 2,
+    "unclear-boxes": 5,
+    "named-box": 1,
+    "flat-headers": 4,
+    "hidden-words": 1,
+    "private-inside": 1,
     "many-comments": 1,
     "open-boxes": 3,
     shortened: 1,
@@ -83,6 +88,9 @@ describe("findPosts on every made-up page", () => {
     dark: 3,
     editors: 6,
     containers: 8,
+    "card-widths": 3,
+    "card-widths-dark": 3,
+    "card-widths-rtl": 3,
     "no-space": 1,
   };
 
@@ -187,33 +195,77 @@ describe("findTargets", () => {
     ]);
   });
 
+  it("never takes a box for the post's that could be another one (C1)", () => {
+    expect(targetsOf("unclear-boxes")).toEqual(Array(5).fill([["post", undefined]]));
+  });
+
+  it("takes the box that the Comment button names, also below the comments", () => {
+    expect(targetsOf("named-box")).toEqual([[["post", "Add a comment"]]]);
+  });
+
+  it("knows the box without an English label, by the open Comment button above it", () => {
+    expect(targetsOf("rtl")).toEqual([[["post", "أضف تعليقًا"]]]);
+    document.querySelector("[role=group] [aria-expanded]")?.setAttribute("aria-expanded", "false");
+    expect(posts().map((post) => findTargets(post)[0]?.composer)).toEqual([null]);
+  });
+
   it("gives a post without an open box no composer", () => {
     expect(targetsOf("single-post")).toEqual([[["post", undefined]]]);
   });
 
+  /** Here a box would be the post's by its place and its label. */
+  const postWith = (html: string) =>
+    `<article data-urn="urn:li:activity:1"><a href="/in/marker-testa-1/"></a><div role="group"><button></button><button></button><button></button></div>${html}</article>`;
+
+  it("takes a labelled box right after the actions", () => {
+    inMain(postWith(`<form><textarea aria-label="Comment"></textarea></form>`));
+    expect(posts().flatMap(findTargets)[0]?.composer?.localName).toBe("textarea");
+  });
+
   it("does not choose between two boxes that could be the post's", () => {
-    const box = `<form><div role="textbox" contenteditable="true" aria-label="x"></div></form>`;
-    inMain(`<article data-urn="urn:li:activity:1">${box}${box}</article>`);
+    const box = `<form><div role="textbox" contenteditable="true" aria-label="comment"></div></form>`;
+    inMain(postWith(box + box));
     const [post] = posts();
-    expect(post && findTargets(post)).toEqual([{ kind: "post", post, composer: null }]);
+    expect(post && findTargets(post)).toMatchObject([{ kind: "post", composer: null }]);
+  });
+
+  it("a post keeps its address as its identity, and so does a comment", () => {
+    open("comments");
+    expect(posts().flatMap(findTargets)).toMatchObject([
+      { kind: "post", identity: "urn:li:activity:108" },
+      { kind: "reply", identity: "urn:li:activity:108 urn:li:comment:(activity:1,2)" },
+    ]);
+    inMain(
+      `<article><a href="/in/marker-testa-1/"></a><div role="group">${"<button></button>".repeat(3)}</div></article>`,
+    );
+    expect(posts().flatMap(findTargets)).toMatchObject([{ identity: null }]);
   });
 
   it.each([
-    ["hidden", `<div hidden><textarea aria-label="x"></textarea></div>`],
-    ["read-only", `<form><textarea aria-label="x" readonly></textarea></form>`],
-    ["disabled", `<form><textarea aria-label="x" disabled></textarea></form>`],
-    ["not editable", `<form><div role="textbox" contenteditable="false"></div></form>`],
-    ["editable, but no text box", `<form><div contenteditable="true"></div></form>`],
+    ["hidden", `<div hidden><textarea aria-label="comment"></textarea></div>`],
+    ["read-only", `<form><textarea aria-label="comment" readonly></textarea></form>`],
+    ["disabled", `<form><textarea aria-label="comment" disabled></textarea></form>`],
+    [
+      "not editable",
+      `<form><div role="textbox" contenteditable="false" aria-label="comment"></div></form>`,
+    ],
+    [
+      "editable, but no text box",
+      `<form><div contenteditable="true" aria-label="comment"></div></form>`,
+    ],
     ["a text box without form or label", `<div role="textbox" contenteditable="true"></div>`],
-    ["a message box", `<form aria-label="Message"><textarea aria-label="x"></textarea></form>`],
+    [
+      "a message box",
+      `<form aria-label="Message"><textarea aria-label="comment"></textarea></form>`,
+    ],
     [
       "in a post inside the post",
-      `<article data-urn="urn:li:activity:2"><form><textarea aria-label="x"></textarea></form></article>`,
+      `<article data-urn="urn:li:activity:2"><form><textarea aria-label="comment"></textarea></form></article>`,
     ],
   ])("ignores a box that is %s", (_, html) => {
-    inMain(`<article data-urn="urn:li:activity:1">${html}</article>`);
+    inMain(postWith(html));
     const [post] = posts();
-    expect(post && findTargets(post)).toEqual([{ kind: "post", post, composer: null }]);
+    expect(post && findTargets(post)).toMatchObject([{ kind: "post", composer: null }]);
   });
 
   it("gives nothing for a post that is gone or is none any more", () => {

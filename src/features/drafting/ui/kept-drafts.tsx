@@ -25,6 +25,7 @@ function useDiscard({ tabId, drafts, onStored }: DraftWork, onDiscarded: () => v
   };
   const failedId = `discard-failed-${tabId}`;
   const discard = async () => {
+    if (tabId === null) return;
     const { ok } = await ask("workspace.discard", { tabId });
     if (!ok) return setFailed(true);
     drafts.clear();
@@ -158,7 +159,7 @@ export function KeptDrafts(props: KeptDraftsProps) {
         unsaved={drafts.unsaved}
         adjusting={adjustingOf(props)}
         onEdit={drafts.edit}
-        onCopied={drafts.reportCopy}
+        onCopied={() => drafts.reportUse("copy")}
         footer={<Footer {...props} />}
       />
     </section>

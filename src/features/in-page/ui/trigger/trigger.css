@@ -53,6 +53,18 @@ circle {
 .compact span {
   display: none;
 }
+/* Drafts wait. The full form says it in words. */
+.compact.kept::after {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--background);
+  border-radius: 9999px;
+  background: var(--primary);
+  content: "";
+}
 @media (prefers-reduced-motion: reduce) {
   button {
     transition: none;

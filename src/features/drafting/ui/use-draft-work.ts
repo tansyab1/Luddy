@@ -12,12 +12,14 @@ import { type JobState, useJob } from "@/shared/messaging/use-job";
 import { fitSource } from "../domain/fit-source";
 import { withinContract } from "./source-fields";
 import { type Adjustment, textOf, useDraftSet } from "./use-draft-set";
+import { ofTab } from "./use-edit-saver";
 import { useSource } from "./use-source";
 
 const NO_SAMPLES: readonly string[] = [];
 
 type Options = Readonly<{
-  tabId: number;
+  /** Null in LinkedIn's page: there Chrome names the tab. */
+  tabId: number | null;
   /** What the worker has stored for this browser tab. */
   workspace: Workspace | null;
   /** Text that has come for this tab and waits. */
@@ -31,6 +33,11 @@ type Options = Readonly<{
   isOff: boolean;
   /** Research is working on this text, so another one must wait. */
   isTextInUse?: boolean;
+  /**
+   * For a surface that does not follow the store: the set that was made last in this tab. The user can
+   * give up its edits, although they are not on this screen.
+   */
+  latestSetId?: () => string | null;
   /** What is stored has changed, or must be read again. */
   onStored: () => void;
 }>;
@@ -89,29 +96,39 @@ function useDraftJob(onStored: () => void) {
   return { state, start, cancel, sent, setSent };
 }
 
+const draftRequest = ({ options, text, isPartKnown }: Parts, source: PostContext) => {
+  const { tabId, destination } = options;
+  const { destinationId } = destination;
+  const { task } = text.fields;
+  return { kind: "draft", task, ...ofTab(tabId), destinationId, source, isPartKnown } as const;
+};
+
+/** The set whose edits the user can still give up. Never the same one twice: then it is another one. */
+function otherSetId({ latestSetId }: Options, shownId: string | undefined, givenUp: string | null) {
+  const latest = latestSetId?.() ?? shownId ?? null;
+  return latest === givenUp ? null : latest;
+}
+
 /** Sends for new drafts. Edits are never replaced without a question (AC-006c). */
 function useDrafting(job: ReturnType<typeof useDraftJob>, parts: Parts) {
-  const { options, text, drafts, isPartKnown, isAdjusting } = parts;
-  const { tabId, destination, isOff } = options;
+  const { options, text, drafts, isAdjusting } = parts;
+  const { isOff } = options;
   const { set } = drafts;
   const [solved, setSolved] = useState<AppError | null>(null);
   const [askedFor, setAskedFor] = useState<string | null>(null);
+  const [givenUp, setGivenUp] = useState<string | null>(null);
   const { status } = job.state;
   const last = errorOf(job.state);
   const isUnknownEdit = last !== solved && isAboutEdits(last);
 
   const send = (replaces?: string) => {
     const source = withinContract(text.source);
-    const { destinationId } = destination;
-    const { task } = text.fields;
     setAskedFor(null);
     setSolved(null);
+    setGivenUp(replaces ?? null);
     job.setSent(source);
     text.fold();
-    job.start({
-      ...{ kind: "draft", task, tabId, destinationId, source, isPartKnown },
-      ...(replaces !== undefined && { replaces }),
-    });
+    job.start({ ...draftRequest(parts, source), ...(replaces !== undefined && { replaces }) });
   };
   const start = (): "sent" | "missing" | "asking" | "off" => {
     if (isOff || isAdjusting) return "off";
@@ -127,14 +144,18 @@ function useDrafting(job: ReturnType<typeof useDraftJob>, parts: Parts) {
     setAskedFor(null);
     if (isUnknownEdit) setSolved(last);
   };
+  const other = isUnknownEdit ? otherSetId(options, set?.setId, givenUp) : null;
   const replace = () => {
-    if (set && !isOff && text.check()) send(set.setId);
+    const replaced = isUnknownEdit ? other : (set?.setId ?? null);
+    if (replaced !== null && !isOff && text.check()) send(replaced);
   };
-  const isAsked = askedFor === set?.setId || isUnknownEdit;
+  const isAsked = isUnknownEdit ? other !== null : set !== null && askedFor === set.setId;
   return {
     status: isUnknownEdit ? "idle" : status,
     error: last === solved || isUnknownEdit ? null : last,
-    question: { isAsking: set !== null && status !== "running" && isAsked, keep, replace },
+    question: { isAsking: status !== "running" && isAsked, keep, replace },
+    /** Edits stand in the way that this screen cannot show or give up. */
+    isBlockedByEdits: isUnknownEdit && other === null,
     start,
     solve: () => setSolved(last),
   } as const;
@@ -156,7 +177,7 @@ function adjustingWith(job: AdjustJob, last: Adjustment | null, parts: Parts) {
     const { tabId, destination } = options;
     const { destinationId } = destination;
     const { source } = set;
-    const base = { kind: "adjust", tabId, destinationId, source, isPartKnown } as const;
+    const base = { kind: "adjust", ...ofTab(tabId), destinationId, source, isPartKnown } as const;
     job.start({ ...base, draftId, text: before, change: wanted });
     return { draftId, change: wanted, before };
   };

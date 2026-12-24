@@ -10,6 +10,7 @@ import {
 import type { Draft, PostContext, Workspace } from "@/shared/messaging/contracts";
 import { AppFailure, type ProviderType } from "@/shared/messaging/errors";
 import type { JobContext, JobHandlers } from "@/shared/messaging/jobs";
+import { isSameText } from "@/shared/messaging/same-text";
 import type { SessionStore } from "@/shared/storage/session-store";
 import { adjustedAnswer, draftsAnswer } from "../domain/answers";
 import { draftBudget } from "../domain/draft-budget";
@@ -140,7 +141,7 @@ const createDraft =
             drafts: drafts.map((one) => ({ ...one, editedText: null })),
           },
           // Research about another post would stand below the wrong text.
-          research: earlier?.source.text === source.text ? earlier.research : null,
+          research: earlier && isSameText(earlier.source, source) ? earlier.research : null,
         };
       });
       if (incoming) await session.dropIncoming(tabId, incoming.incomingId);

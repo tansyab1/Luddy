@@ -48,6 +48,8 @@ const rawAnalysis = z.object({
 });
 
 const HAS_WORD = /[\p{L}\p{N}]/u;
+/** Cut before anything is decided about it: one endless sign is cut to nothing. */
+const queryOf = (text: string) => cutAt(cleanQuery(text), SEARCH_QUERY_MAX_CHARS);
 const isFirst = (claim: FoundClaim, index: number, all: readonly FoundClaim[]) =>
   all.findIndex(({ text }) => text.toLowerCase() === claim.text.toLowerCase()) === index;
 
@@ -64,11 +66,10 @@ export function analysisAnswer(source: string): z.ZodType<Analysis> {
       opinions: opinions.map(lineOf).filter(Boolean).slice(0, OPINIONS_MAX_COUNT),
       claims: claims
         .map(({ text, query }) => ({ text: cutAt(lineOf(text), CLAIM_MAX_CHARS), query }))
-        .map(({ text, query }) => ({ text, query: cleanQuery(lineOf(query)) || cleanQuery(text) }))
+        .map(({ text, query }) => ({ text, query: queryOf(lineOf(query)) || queryOf(text) }))
         .filter(({ text, query }) => text !== "" && HAS_WORD.test(query))
         .filter(isFirst)
-        .slice(0, CLAIMS_MAX_COUNT)
-        .map(({ text, query }) => ({ text, query: cutAt(query, SEARCH_QUERY_MAX_CHARS) })),
+        .slice(0, CLAIMS_MAX_COUNT),
     }))
     .pipe(
       z.object({

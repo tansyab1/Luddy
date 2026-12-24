@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import type { PageName } from "../fixtures/linkedin/v1/pages";
 import { settled, violationsOf } from "./support/axe";
 import {
+  openBare,
   openLinkedIn,
   openWithTrigger,
   overlaps,
@@ -10,7 +11,9 @@ import {
   textReads,
   triggersIn,
 } from "./support/in-page";
+import { problemsOf } from "./support/screens";
 import { expect, test } from "./support/setup";
+import { stopWorker } from "./support/worker-code";
 
 const POST = "Luddy: open for this post";
 const REPLY = "Luddy: open for this reply";
@@ -40,7 +43,7 @@ test("one trigger for each post and reply box, in free space, and nothing moves 
     ["rtl", 1, 0],
     ["dialog", 2, 0],
   ] satisfies [PageName, number, number][]) {
-    const page = await openLinkedIn({ context }, name);
+    const page = await openBare({ context, worker }, name);
     const before = await layout(page);
     const height = await page.evaluate(() => document.documentElement.scrollHeight);
     await startTrigger(worker, page);
@@ -114,28 +117,35 @@ for (const name of ["messaging", "message-window", "advertisement"] as const) {
   });
 }
 
-test("side-panel-only mode shows nothing, and a change of mode works in an open tab (AC-002a)", async ({
+test("Chrome starts the trigger in in-page mode only, and a change works in an open tab (AC-002a, AC-017c)", async ({
   readyExtension,
   context,
-  worker,
   extensionId,
 }) => {
   await readyExtension(IN_PAGE);
-  const page = await openWithTrigger({ context, worker }, "open-boxes");
+  const page = await openLinkedIn({ context }, "open-boxes");
   await expect(triggersIn(page)).toHaveCount(3);
   const app = await context.newPage();
-  await app.goto(`chrome-extension://${extensionId}/app.html#/data`);
-  const setMode = (mode: string) =>
-    app.evaluate((mode) => chrome.runtime.sendMessage({ v: 1, type: "mode.set", mode }), mode);
+  await app.goto(`chrome-extension://${extensionId}/app.html#/appearance`);
+  const change = async (name: string) => {
+    await app.getByRole("radio", { name }).click();
+    await app.getByRole("button", { name: "Save choice" }).click();
+    await expect(app.getByRole("status")).toHaveText("Saved.");
+  };
 
-  await setMode("side-panel");
-
+  await change("Side panel only");
   await expect(page.locator("luddy-trigger")).toHaveCount(0);
-  await setMode("in-page");
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Made-up feed" })).toBeVisible();
+  await change("In LinkedIn's page");
+  // This page was loaded without the script. Only a reload brings the trigger (OB4).
+  await stopWorker(context, app);
+  await page.reload();
   await expect(page.locator("luddy-trigger")).toHaveCount(3);
+  expect(await problemsOf(app)).toEqual([]);
 });
 
-test("only a real click or key opens, and no text is read before or by it (NR-104, NR-106)", async ({
+test("only a real click or key opens, and no text is read before that (NR-104, NR-106)", async ({
   readyExtension,
   context,
   worker,
@@ -152,6 +162,7 @@ test("only a real click or key opens, and no text is read before or by it (NR-10
   });
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   const scroll = await page.evaluate(() => scrollY);
+  expect(await textReads(worker, page)).toEqual([]);
 
   await trigger.click();
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -161,7 +172,7 @@ test("only a real click or key opens, and no text is read before or by it (NR-10
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
 
   expect(await page.evaluate(() => scrollY)).toBe(scroll);
-  expect(await textReads(worker, page)).toEqual([]);
+  expect(await textReads(worker, page)).not.toEqual([]);
   expect(linkedin.activations()).toEqual([]);
 });
 
@@ -205,9 +216,12 @@ test("the look: rules of the page change nothing, and axe finds nothing", async 
     ["dark", "dark"],
     ["rtl", "light"],
   ] as const) {
-    const page = await openLinkedIn({ context }, name);
+    const page = await openBare({ context, worker }, name);
     // The page has a strict policy, so its rules come as a constructed sheet.
+    await expect(page.locator("luddy-trigger")).toHaveCount(0);
     await page.evaluate(() => {
+      // An element with the name of Luddy's own variable must not stop it.
+      document.querySelector("h1")?.setAttribute("id", "luddyTriggers");
       const sheet = new CSSStyleSheet();
       sheet.replaceSync(`
         luddy-trigger { display: block !important; position: static !important; --primary: lime;
@@ -238,7 +252,7 @@ test("in a page that runs from right to left it stands at the left end", async (
   worker,
 }) => {
   await readyExtension(IN_PAGE);
-  const page = await openLinkedIn({ context }, "rtl");
+  const page = await openBare({ context, worker }, "rtl");
   await page.evaluate(() => (document.documentElement.dir = "rtl"));
   await startTrigger(worker, page);
   const trigger = page.locator("luddy-trigger");

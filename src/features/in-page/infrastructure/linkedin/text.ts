@@ -2,6 +2,9 @@
  * The words that a person sees in an element, as plain text. Hidden parts are left out, and so is
  * everything that the page cuts off below a clamp (R-003). The amount of work is limited, whatever
  * the page puts there.
+ *
+ * KNOWN LIMIT: words in the colour of their background, below another element, behind a mask or a
+ * filter, or cut out by an unusual shape count as seen. The card shows the text before it is sent.
  */
 import {
   attribute,
@@ -10,6 +13,7 @@ import {
   heightsOf,
   matches,
   nextSibling,
+  parentElement,
   tagName,
   textLength,
   textStart,
@@ -75,6 +79,26 @@ function createLines() {
   };
 }
 
+/** The part of the page in which something can be seen. Without edges: nothing cuts it off. */
+export type Area = Readonly<{ left: number; top: number; right: number; bottom: number }>;
+const EVERYWHERE: Area = { left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity };
+
+const overlapOf = (one: Area, other: Area): Area => ({
+  left: Math.max(one.left, other.left),
+  top: Math.max(one.top, other.top),
+  right: Math.min(one.right, other.right),
+  bottom: Math.min(one.bottom, other.bottom),
+});
+
+/** Whether something of the text is in the area. A sliver of a pixel is no text that a person reads. */
+function isInArea(text: CharacterData, area: Area): boolean {
+  if (area.left === -Infinity) return true;
+  const range = new Range();
+  range.selectNodeContents(text);
+  const { left, right, top, bottom } = overlapOf(range.getBoundingClientRect(), area);
+  return right - left > ROUNDING_PX && bottom - top > ROUNDING_PX;
+}
+
 /** How many characters of a text end above `bottom`. */
 function shownLength(text: CharacterData, bottom: number): number {
   const range = new Range();
@@ -93,17 +117,70 @@ function shownLength(text: CharacterData, bottom: number): number {
   return low;
 }
 
-type Place = Readonly<{ depth: number; bottom: number; isPreformatted: boolean }>;
+type Place = Readonly<{
+  depth: number;
+  area: Area;
+  isPreformatted: boolean;
+  /** Letters without a size or a colour. A part inside can have its own again. */
+  isBlank: boolean;
+}>;
 type Step = Readonly<{ node: Node; place: Place }> | "end of block";
 
-const isGone = ({ display, visibility, opacity }: CSSStyleDeclaration) =>
-  display === "none" || visibility === "hidden" || opacity === "0";
+const FAINT_OPACITY = 0.05;
+/** Half from each side, or a shape without a size, leaves nothing. */
+const CUT_AWAY = /^(?:inset\((?:[5-9]\d|\d{3,})(?:\.\d+)?%|(?:circle|ellipse)\(0(?!\.))/;
+const CLEAR = /^(?:transparent$|rgba\(.*, 0\)$)/;
 
-/** The lower edge of what is shown, if the page cuts the element off. */
-export function clampOf(element: Element, { overflowY } = getComputedStyle(element)): number {
-  if (overflowY !== "hidden" && overflowY !== "clip") return Infinity;
+function isGone(style: CSSStyleDeclaration): boolean {
+  const { display, visibility, opacity, clipPath = "", clip = "" } = style;
+  return (
+    display === "none" ||
+    ["hidden", "collapse"].includes(visibility) ||
+    (opacity !== "" && Number(opacity) < FAINT_OPACITY) ||
+    style.getPropertyValue("content-visibility") === "hidden" ||
+    CUT_AWAY.test(clipPath) ||
+    // Only used to hide words from the eyes, and only with a position out of the flow.
+    (clip.startsWith("rect") && ["absolute", "fixed"].includes(style.position))
+  );
+}
+
+const isBlank = (style: CSSStyleDeclaration) =>
+  parseFloat(style.fontSize) === 0 ||
+  CLEAR.test(style.color) ||
+  CLEAR.test(style.getPropertyValue("-webkit-text-fill-color"));
+
+const cutsOff = (overflow: string) => overflow === "hidden" || overflow === "clip";
+
+/** What is shown inside an element, if the page cuts it off. */
+function areaOf(element: Element, style: CSSStyleDeclaration): Area {
+  const { overflowX, overflowY, display } = style;
+  if (display === "inline" || !(cutsOff(overflowX) || cutsOff(overflowY))) return EVERYWHERE;
   const { shown, whole } = heightsOf(element);
-  return whole > shown + ROUNDING_PX ? boxOf(element).bottom : Infinity;
+  const box = boxOf(element);
+  const isMeasured = box.width > 0 || box.height > 0 || whole > 0;
+  return {
+    ...EVERYWHERE,
+    ...(cutsOff(overflowX) && isMeasured && { left: box.left, right: box.right }),
+    ...(cutsOff(overflowY) && whole > shown + ROUNDING_PX && { bottom: box.bottom }),
+  };
+}
+
+const NOWHERE: Area = { left: 0, top: 0, right: 0, bottom: 0 };
+
+/** Where words of a block can be seen: inside the post, and inside everything between the two. */
+export function areaAround(holder: Element, block: Element): Area {
+  const { left, top, right, bottom, width } = boxOf(holder);
+  // Without a layout nothing can be measured, and then only styles count.
+  let area = width > 0 ? { left, top, right, bottom } : EVERYWHERE;
+  let one = parentElement(block);
+  for (let depth = 0; one && depth < DEPTH_MAX; depth += 1) {
+    const style = getComputedStyle(one);
+    if (isGone(style)) return NOWHERE;
+    area = overlapOf(area, areaOf(one, style));
+    if (one === holder) break;
+    one = parentElement(one);
+  }
+  return area;
 }
 
 /** What one reading has so far. It lives only as long as the call of `readText`. */
@@ -114,7 +191,10 @@ type Progress = {
   isCut: boolean;
 };
 
-function readWords(progress: Progress, node: CharacterData, { bottom, isPreformatted }: Place) {
+function readWords(progress: Progress, node: CharacterData, place: Place) {
+  const { area, isPreformatted } = place;
+  if (place.isBlank || !isInArea(node, area)) return;
+  const { bottom } = area;
   const whole = textLength(node);
   const shown = bottom === Infinity ? whole : shownLength(node, bottom);
   const words = textStart(node, Math.min(shown, progress.charsLeft));
@@ -141,22 +221,23 @@ function enter(progress: Progress, element: Element, place: Place): void {
   }
   const child = firstChild(element);
   if (!child) return;
-  const clamp = clampOf(element, style);
   if (place.depth >= DEPTH_MAX) {
     progress.isCut = true;
     return;
   }
   const inside = {
     depth: place.depth + 1,
-    bottom: Math.min(place.bottom, clamp),
+    area: overlapOf(place.area, areaOf(element, style)),
     isPreformatted: /^(?:pre|break-spaces)/.test(style.whiteSpace),
+    isBlank: isBlank(style),
   };
   steps.push({ node: child, place: inside });
 }
 
-/** `bottom` is the lower edge of what is shown, if something around the element cuts it off. */
-export function readText(root: Element, maxChars: number, bottom = Infinity): PlainText {
-  const start = { node: root, place: { depth: 0, bottom, isPreformatted: false } };
+/** `area` is where words can be seen, if something around the element cuts them off. */
+export function readText(root: Element, maxChars: number, area = EVERYWHERE): PlainText {
+  const place = { depth: 0, area, isPreformatted: false, isBlank: false };
+  const start = { node: root, place };
   const progress: Progress = {
     lines: createLines(),
     steps: [start],

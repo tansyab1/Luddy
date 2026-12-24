@@ -8,6 +8,7 @@ import { createStateRepository } from "@/shared/storage/state-repository";
 import { createVault } from "@/shared/storage/vault";
 import { ANALYSIS, madeUpAnswer } from "../mock-provider/answers";
 import { openai } from "../mock-provider/formats/openai";
+import { accessEvents, noScripts } from "../setup/chrome-in-page";
 import { createFakePort } from "../setup/fake-port";
 import { useEmptyDatabase } from "../setup/indexed-db";
 import { createFakeSessionArea } from "../setup/session-area";
@@ -94,7 +95,8 @@ beforeEach(async () => {
       onMessage: { addListener: vi.fn() },
       onInstalled: { addListener: vi.fn() },
     },
-    permissions: { contains: () => Promise.resolve(true) },
+    permissions: { contains: () => Promise.resolve(true), ...accessEvents },
+    scripting: noScripts,
     storage: { session: area },
     tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
     contextMenus: { onClicked: { addListener: vi.fn() } },

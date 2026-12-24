@@ -1,11 +1,9 @@
 import { HAS_GEMINI, HAS_IN_PAGE, SEARCH_SERVICE_IDS } from "@/shared/config/build-parts";
-import { draftBudget } from "@/features/drafting/domain/draft-budget";
+import { budgetFor } from "@/features/drafting/application/budget-for";
 import { activeDestination } from "@/features/providers/application/stored-destination";
 import type { ReadModelFact } from "@/features/providers/infrastructure/ollama-model-facts";
 import { contextSizeReader, modelFactReader } from "@/features/providers/worker";
 import { publicDestination } from "@/features/providers/domain/destination";
-import { LOCAL_CONTEXT_TOKENS } from "@/shared/config/limits";
-import { timeLimit } from "@/shared/config/time-limits";
 import type { PublicState } from "@/shared/messaging/contracts";
 import { AppFailure } from "@/shared/messaging/errors";
 import type { FeatureWorker, WorkerServices } from "@/shared/messaging/gate";
@@ -18,16 +16,6 @@ type Readers = Readonly<{
   readModelFact: ReadModelFact;
   contextSizeOf: ReturnType<typeof contextSizeReader>;
 }>;
-type Place = NonNullable<Awaited<ReturnType<typeof activeDestination>>["place"]>;
-
-/**
- * For the notice before sending. If Ollama does not answer, Luddy assumes its own limit. The job asks
- * again, and refuses if it would have to leave out more than the notice said.
- */
-async function budgetFor(place: Place, contextSizeOf: Readers["contextSizeOf"]) {
-  const signal = AbortSignal.timeout(timeLimit("LOCAL_CHECK_TIMEOUT_MS"));
-  return draftBudget(await contextSizeOf({ ...place, signal }).catch(() => LOCAL_CONTEXT_TOKENS));
-}
 
 /** What the screens may know. A choice that this build does not have counts as not made (AC-030d). */
 async function publicState(

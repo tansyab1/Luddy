@@ -7,6 +7,7 @@ import { createStateRepository } from "@/shared/storage/state-repository";
 import { createVault } from "@/shared/storage/vault";
 import { storedDestination } from "@/features/providers/application/stored-destination";
 import { openai } from "../mock-provider/formats/openai";
+import { accessEvents, noScripts } from "../setup/chrome-in-page";
 import { createFakePort } from "../setup/fake-port";
 import { useEmptyDatabase } from "../setup/indexed-db";
 import { createFakeSessionArea } from "../setup/session-area";
@@ -97,8 +98,13 @@ async function draft(): Promise<JobEvent> {
     return last;
   });
 }
-const ask = (fields: object) =>
-  new Promise((resolve) => message.mock.lastCall?.[0]({ v: 1, ...fields }, sender, resolve));
+const ask = (fields: object, from = sender) =>
+  new Promise((resolve) => message.mock.lastCall?.[0]({ v: 1, ...fields }, from, resolve));
+const PAGE = "https://www.linkedin.com";
+const page = {
+  ...{ id: "luddy", origin: PAGE, url: `${PAGE}/feed/`, frameId: 0 },
+  tab: { id: TAB, url: `${PAGE}/feed/` },
+} as chrome.runtime.MessageSender;
 
 beforeEach(async () => {
   useEmptyDatabase();
@@ -114,7 +120,8 @@ beforeEach(async () => {
       onMessage: { addListener: message },
       onInstalled: { addListener: vi.fn() },
     },
-    permissions: { contains: () => Promise.resolve(true) },
+    permissions: { contains: () => Promise.resolve(true), ...accessEvents },
+    scripting: noScripts,
     storage: { session: area },
     tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
     contextMenus: { onClicked: { addListener: vi.fn() } },
@@ -162,5 +169,49 @@ describe("drafting in the worker", () => {
       error: { code: "policy", reason: "consent_missing" },
     });
     expect(network).not.toHaveBeenCalled();
+  });
+});
+
+describe("what the card in LinkedIn's page learns (R-020)", () => {
+  const viewState = () => ask({ type: "page.view-state" }, page);
+  const inPage = () => state.updateSettings({ mode: "in-page" });
+
+  it("the destination and the budget, and no key, endpoint path or voice", async () => {
+    await agree();
+    await inPage();
+    const answer = await viewState();
+    expect(answer).toEqual({
+      ...{ v: 1, ok: true },
+      data: {
+        destination: {
+          destinationId: expect.any(String) as string,
+          ...{ providerLabel: "OpenAI", model: "model-a", icon: "cloud" },
+          draftText: expect.stringContaining("OpenAI, model-a") as string,
+          researchText: expect.any(String) as string,
+        },
+        textBudget: { maxChars: expect.any(Number) as number, maxBytes: null },
+        pendingIntentId: null,
+      },
+    });
+    expect(JSON.stringify(answer)).not.toMatch(/made-up-words|wxyz|\/v1|voice|sample/i);
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("nothing to send to, as long as no provider is connected", async () => {
+    await agree();
+    await inPage();
+    await state.updateSettings({ activeProvider: null });
+    expect(await viewState()).toMatchObject({
+      ok: true,
+      data: { destination: null, textBudget: null },
+    });
+  });
+
+  it.each([
+    ["consent", inPage, "consent_missing"],
+    ["in-page mode", agree, "mode_off"],
+  ])("nothing without %s (AC-002b)", async (_, prepare, reason) => {
+    await prepare();
+    expect(await viewState()).toMatchObject({ ok: false, error: { code: "policy", reason } });
   });
 });

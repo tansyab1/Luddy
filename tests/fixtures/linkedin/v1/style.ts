@@ -12,6 +12,9 @@ a { color: inherit; }
 .${CLASS.bar} { position: sticky; top: 0; z-index: 10; display: flex; gap: 12px; padding: 10px; background: #fff; }
 .${CLASS.main} { width: 560px; margin: 0 0 0 40px; }
 [data-width="280"] { width: 280px; }
+[data-width="306"] { width: 306px; }
+[data-width="426"] { width: 426px; }
+[data-width="586"] { width: 586px; }
 [data-width="288"] { width: 288px; }
 [data-width="400"] { width: 400px; }
 [data-width="560"] { width: 560px; }
@@ -36,6 +39,14 @@ a { color: inherit; }
 .${CLASS.main} .${CLASS.chat} { position: static; width: auto; }
 .${CLASS.modal} { position: fixed; inset: 40px auto auto 80px; width: 480px; z-index: 20; padding: 12px; background: #fff; border: 2px solid #555; }
 [hidden] { display: none; }
+.${CLASS.away} { position: absolute; left: -9999px; }
+.${CLASS.tiny} { font-size: 0; }
+.${CLASS.clear} { color: transparent; }
+.${CLASS.unpainted} { display: inline-block; content-visibility: hidden; }
+.${CLASS.cutOut} { clip-path: inset(100%); }
+.${CLASS.onePixel} { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.${CLASS.noWidth} { display: inline-block; width: 0; overflow: hidden; white-space: nowrap; }
+.${CLASS.shifted} { display: inline-block; transform: translateX(-9999px); }
 html.${CLASS.dark} body { background: #101214; color: #eee; }
 html.${CLASS.dark} :is(.${CLASS.bar}, .${CLASS.post}) { background: #1c2024; border-color: #444; }
 html.${CLASS.dark} button { background: #343a40; }

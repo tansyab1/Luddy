@@ -385,6 +385,11 @@ export function ResearchTab(props: ResearchTabProps) {
     if (outcome === "missing") focusLater("textarea");
   };
   const isNotice = work.question?.kind === "notice";
+  const { isOutdated } = work;
+  useLayoutEffect(() => {
+    const hasLostFocus = document.activeElement === document.body;
+    if (isOutdated && hasLostFocus) view.current?.querySelector<HTMLElement>(START)?.focus();
+  }, [isOutdated, view]);
   return (
     <div ref={view} className="flex flex-col gap-4">
       <h2 className="text-xl font-semibold text-balance">{text.title}</h2>

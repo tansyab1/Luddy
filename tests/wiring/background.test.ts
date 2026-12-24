@@ -38,7 +38,12 @@ const listeners = {
   message: vi.fn(),
   installed: vi.fn<(listener: (details: { reason: string }) => void) => void>(),
   menu: vi.fn(),
+  accessRemoved: vi.fn<(listener: () => void) => void>(),
 };
+let registered: readonly { id: string }[] = [];
+let hasAccess = true;
+const signals: unknown[] = [];
+const LINKEDIN_TAB = 5;
 const create = vi.fn();
 const removeAll = vi.fn((done: () => void) => done());
 const setPanelBehavior = vi.fn(() => Promise.resolve());
@@ -92,6 +97,9 @@ async function startJob() {
 beforeEach(() => {
   useEmptyDatabase();
   Object.assign(worker, { services: null, sent: null });
+  registered = [];
+  hasAccess = true;
+  signals.length = 0;
   vi.stubGlobal("chrome", {
     runtime: {
       id: "luddy",
@@ -101,7 +109,31 @@ beforeEach(() => {
       onInstalled: { addListener: listeners.installed },
     },
     storage: { session: createFakeSessionArea().area },
-    tabs: { query: () => Promise.resolve([]), sendMessage },
+    tabs: {
+      // As in Chrome: without access to LinkedIn no address is known, so no tab fits.
+      query: (filter: object) =>
+        Promise.resolve(hasAccess || !("url" in filter) ? [{ id: LINKEDIN_TAB }] : []),
+      sendMessage: (tabId: number, message: unknown) => {
+        signals.push([tabId, message, registered.length]);
+        return Promise.resolve();
+      },
+    },
+    permissions: {
+      contains: () => Promise.resolve(hasAccess),
+      onAdded: { addListener: vi.fn() },
+      onRemoved: { addListener: listeners.accessRemoved },
+    },
+    scripting: {
+      getRegisteredContentScripts: () => Promise.resolve(registered),
+      registerContentScripts: (scripts: { id: string }[]) => {
+        registered = scripts;
+        return Promise.resolve();
+      },
+      unregisterContentScripts: () => {
+        registered = [];
+        return Promise.resolve();
+      },
+    },
     contextMenus: { onClicked: { addListener: listeners.menu }, create, removeAll },
     sidePanel: { open: vi.fn(), setPanelBehavior },
   });
@@ -213,5 +245,41 @@ describe("a running job", () => {
     await services().vault.deleteSecret("provider:openai");
 
     expect(sendMessage).toHaveBeenCalledExactlyOnceWith({ v: 1, type: "state.changed" });
+  });
+});
+
+describe("the trigger script in LinkedIn's pages (AC-017c)", () => {
+  const SIGNAL = { v: 1, type: "state.changed" };
+  const turnOn = async () => {
+    const { state } = services();
+    await state.saveConsent({ version: DISCLOSURE_VERSION, agreedAt: "2026-12-24T10:00:00.000Z" });
+    await state.updateSettings({ mode: "in-page" });
+    await vi.waitFor(() => expect(registered).toHaveLength(1));
+    signals.length = 0;
+  };
+
+  it("is registered when the worker starts, if in-page mode is on and Chrome has forgotten it", async () => {
+    await turnOn();
+    registered = [];
+    void background.main();
+
+    await vi.waitFor(() => expect(registered).toHaveLength(1));
+  });
+
+  it("goes when consent is withdrawn, after the open pages have the signal", async () => {
+    await turnOn();
+    await services().state.deleteConsent();
+
+    await vi.waitFor(() => expect(registered).toEqual([]));
+    expect(signals).toEqual([[LINKEDIN_TAB, SIGNAL, 1]]);
+  });
+
+  it("goes when access is taken back in Chrome, and open pages still learn of it", async () => {
+    await turnOn();
+    hasAccess = false;
+    listeners.accessRemoved.mock.lastCall?.[0]();
+
+    await vi.waitFor(() => expect(registered).toEqual([]));
+    expect(signals).toEqual([[LINKEDIN_TAB, SIGNAL, 1]]);
   });
 });

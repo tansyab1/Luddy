@@ -20,8 +20,7 @@ import {
   textStart,
   valueOf,
 } from "./dom";
-import { editorsOf, isStillPost, isStillReply } from "./find-posts";
-import { commentAround } from "./signals";
+import { isStillThere, ownBoxOf } from "./find-posts";
 
 const NODES_MAX_COUNT = 20_000;
 const CHARS_MAX_COUNT = 100_000;
@@ -92,15 +91,12 @@ const stateOf = (box: Element): ComposerState =>
 
 /** Looks again each time: since the target was found, the page can have changed everything. */
 export function findComposer(target: Target): ComposerState {
-  if (target.kind === "reply") {
-    return isStillReply(target) ? stateOf(target.composer) : { state: "closed" };
-  }
-  const { post } = target;
-  if (!isStillPost(post)) return { state: "closed" };
-  const own = editorsOf(post).filter((editor) => !commentAround(post, editor));
-  const [box, other] = own;
-  if (!box) return { state: "closed" };
-  return other ? { state: "unclear" } : stateOf(box);
+  if (!isStillThere(target)) return { state: "closed" };
+  if (target.kind === "reply") return stateOf(target.composer);
+  const box = ownBoxOf(target.post);
+  if (box === "closed") return { state: "closed" };
+  // Without an identity the page could show another post here by now, and nobody would notice.
+  return box === "unclear" || target.identity === null ? { state: "unclear" } : stateOf(box);
 }
 
 const hasFocus = (box: Element) => {

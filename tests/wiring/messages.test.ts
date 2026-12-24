@@ -4,6 +4,7 @@ import background from "@/entrypoints/background";
 import { DISCLOSURE_VERSION } from "@/shared/config/disclosure";
 import { createStateRepository } from "@/shared/storage/state-repository";
 import { createVault } from "@/shared/storage/vault";
+import { accessEvents, noScripts } from "../setup/chrome-in-page";
 import { useEmptyDatabase } from "../setup/indexed-db";
 import { createFakeSessionArea } from "../setup/session-area";
 
@@ -74,7 +75,8 @@ beforeEach(async () => {
       onInstalled: { addListener: vi.fn() },
     },
     contextMenus: { onClicked: { addListener: menu } },
-    permissions: { contains: () => Promise.resolve(true), remove: removeAccess },
+    permissions: { contains: () => Promise.resolve(true), remove: removeAccess, ...accessEvents },
+    scripting: noScripts,
     storage: { session: createFakeSessionArea().area },
     tabs: { query: () => Promise.resolve([]), sendMessage: noWrite, create: createTab },
     sidePanel: { open: openPanel, setPanelBehavior: noWrite },

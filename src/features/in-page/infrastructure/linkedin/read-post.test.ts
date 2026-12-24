@@ -8,6 +8,7 @@ import {
   MARKER_NAMES,
   PAGES,
   type PageName,
+  HIDDEN_WORDS,
   PEOPLE,
   PRIVATE_WORDS,
 } from "../../../../../tests/fixtures/linkedin/v1/pages";
@@ -136,9 +137,47 @@ describe("text of a post in other forms", () => {
     expect(textOf(`<span style="white-space: pre-wrap">One\nTwo</span>`)).toBe("One\nTwo");
   });
 
-  it("says so if a second block of text is left out", () => {
-    const reading = readBody(`<p dir="ltr">First block.</p><p dir="ltr">Second block.</p>`);
-    expect(reading?.source).toMatchObject({ text: "First block.", isShortened: true });
+  it("without a decision between two blocks there is no text", () => {
+    const reading = readBody(`<p dir="ltr">A headline.</p><p dir="ltr">The post.</p>`);
+    expect(reading?.source.text).toBe("");
+    const together = `<div><span dir="ltr">A headline.</span><div><p dir="ltr">The post.</p></div></div>`;
+    expect(readBody(together)?.source.text).toBe("");
+  });
+
+  it("the page's own control for more text decides which block it is", () => {
+    const more = `<button aria-expanded="false">...see more</button>`;
+    const body = `<p dir="ltr">A headline.</p><div><p dir="ltr">The post.</p>${more}</div>`;
+    expect(readBody(body)?.source).toMatchObject({ text: "The post.", isShortened: true });
+  });
+
+  it.each([
+    [
+      "paragraphs side by side",
+      `<div><p dir="ltr">Words.</p><p dir="ltr">More.</p></div>`,
+      "Words.\nMore.",
+    ],
+    [
+      "a link card",
+      `<p dir="ltr">Words.</p><div><a href="https://example.invalid/"><span dir="ltr">A title</span></a></div>`,
+      "Words.",
+    ],
+    [
+      "a shared post",
+      `<p dir="ltr">Words.</p><article data-urn="urn:li:activity:2"><span dir="ltr">Quoted.</span></article>`,
+      "Words.",
+    ],
+    [
+      "a shared post around which there is more",
+      `<p dir="ltr">Words.</p><div><article data-urn="urn:li:activity:2"><span dir="ltr">Quoted.</span></article></div>`,
+      "Words.",
+    ],
+    [
+      "a picture with a title",
+      `<p dir="ltr">Words.</p><figure><img src="/x" alt=""><figcaption dir="ltr">A title</figcaption></figure>`,
+      "Words.",
+    ],
+  ])("%s: the text of the post is clear", (_, body, text) => {
+    expect(readBody(body)?.source.text).toBe(text);
   });
 
   it("finds the text also beside the actions in one part", () => {
@@ -191,6 +230,62 @@ describe("names and profile links stay in the page (NR-125)", () => {
     const reading = readPost(targetOf("post"));
     expect(reading?.source.text).toBe("Words.");
     for (const name of MARKER_NAMES) expect(JSON.stringify(reading)).not.toContain(name);
+  });
+});
+
+it("details of the author that are no group are never taken for the text (NR-125)", () => {
+  show(PAGES["flat-headers"].html);
+  const readings = targets().map((target) => JSON.stringify(readPost(target)?.source));
+  expect(readings).toHaveLength(4);
+  for (const words of readings) {
+    expect(words).toContain(`"text":""`);
+    for (const marker of [...MARKER_NAMES, MARKER_HEADLINE]) expect(words).not.toContain(marker);
+  }
+});
+
+it("a name beside a picture in a group is not taken for the text either", () => {
+  const picture = `<div><a href="/in/marker-testa-1/"><img src="/x" alt=""></a></div>`;
+  const html = `${picture}<div dir="ltr">${PEOPLE.author.name}</div>${bar}`;
+  show(`<main><article data-urn="urn:li:activity:1">${html}</article></main>`);
+  expect(readPost(targetOf("post"))?.source.text).toBe("");
+});
+
+describe("private messages in the middle of a post", () => {
+  it("are not the text, also if they come first", () => {
+    expect(read("private-inside").source.text).toBe("Words of the post.");
+  });
+
+  it("are no words of a text or a comment around them", () => {
+    const log = `<span role="log">${PRIVATE_WORDS}</span>`;
+    const window = `<div role="dialog">${commentBy(1, "second", PRIVATE_WORDS)}</div>`;
+    const reading = readBody(`<p dir="ltr">Words ${log} here.</p>`, window);
+    expect(reading?.source).toMatchObject({ text: "Words here.", comments: [] });
+    // Not even the name beside a private message is looked at.
+    const readsWith = (rest: string) => {
+      takeTextReads();
+      readBody(`<p dir="ltr">Words.</p>`, rest);
+      return takeTextReads().length;
+    };
+    expect(readsWith(window)).toBe(readsWith(""));
+  });
+});
+
+describe("words that nobody sees", () => {
+  it.each([
+    "font-size: 0",
+    "color: transparent",
+    "color: rgba(0, 0, 0, 0)",
+    "clip-path: inset(100%)",
+    "clip-path: circle(0)",
+    "position: absolute; clip: rect(0px, 0px, 0px, 0px)",
+    "opacity: 0.01",
+  ])("%s", (style) => {
+    expect(textOf(`Seen <span style="${style}">${HIDDEN_WORDS}</span> words`)).toBe("Seen words");
+  });
+
+  it("a part can be shown again inside a part with font size 0", () => {
+    const inner = `<span style="font-size: 14px">Seen</span>`;
+    expect(textOf(`<span style="font-size: 0">not ${inner}</span>`)).toBe("Seen");
   });
 });
 

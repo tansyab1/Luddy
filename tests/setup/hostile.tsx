@@ -21,6 +21,7 @@ import { show as showDrafts, source, TAB } from "./draft-tab";
 import { createFakePort } from "./fake-port";
 import { useEmptyDatabase } from "./indexed-db";
 import { NATIVE, showResearch, TAVILY } from "./research-tab";
+import { accessEvents, noScripts } from "./chrome-in-page";
 import { createFakeSessionArea } from "./session-area";
 
 const MODELS = {
@@ -44,6 +45,8 @@ type Pages = MockAnswer["sources"];
 export type Attack = Readonly<{
   /** `service`: the search goes to a search service and not to the provider's own search. */
   kind: "comment" | "reply" | "claims-only" | "search" | "service";
+  /** The user presses "Check this claim" for this claim of an earlier result. */
+  waiting?: Readonly<{ text: string; query: string }>;
   /** `openai` if it is left out. */
   provider?: "openai" | "anthropic";
   source?: Partial<PostContext>;
@@ -90,7 +93,8 @@ async function prepareWorker({ provider: type = "openai" }: Attack) {
       onMessage: { addListener: vi.fn() },
       onInstalled: { addListener: vi.fn() },
     },
-    permissions: { contains: () => Promise.resolve(true) },
+    permissions: { contains: () => Promise.resolve(true), ...accessEvents },
+    scripting: noScripts,
     storage: { session: area },
     tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
     contextMenus: { onClicked: { addListener: vi.fn() } },
@@ -108,6 +112,17 @@ async function prepareWorker({ provider: type = "openai" }: Attack) {
   await state.saveConsent({ version: DISCLOSURE_VERSION, agreedAt: "2026-12-24T10:00:00.000Z" });
 }
 
+const CHECK = { kind: "check-claim", researchId: "research-1", claimId: "waiting" } as const;
+const storeWaiting = (waiting: NonNullable<Attack["waiting"]>, asked: PostContext) =>
+  createSessionStore(area).saveWorkspace(TAB, {
+    ...{ task: "comment", source: asked, draftSet: null },
+    research: {
+      ...{ mode: "search", researchId: CHECK.researchId, summary: "A summary.", opinions: [] },
+      ...{ inputShortened: false, usage: { aiRequests: 1, searches: 0 } },
+      claims: [{ claimId: CHECK.claimId, status: "not-checked", ...waiting }],
+    },
+  });
+
 const fieldsOf = ({ kind }: Attack) =>
   kind === "comment" || kind === "reply"
     ? { kind: "draft", task: kind }
@@ -120,9 +135,9 @@ async function lastEventOf(attack: Attack): Promise<JobEvent> {
   screen.onMessage.addListener((event: JobEvent) => void events.push(event));
   connect.mock.lastCall?.[0](worker);
   screen.postMessage({
-    ...{ v: 1, requestId: "request-1", tabId: TAB, ...fieldsOf(attack) },
+    ...{ v: 1, requestId: "request-1", tabId: TAB },
     destinationId: line.isReady ? line.destinationId : "none",
-    source: source(attack.source),
+    ...(attack.waiting ? CHECK : { ...fieldsOf(attack), source: source(attack.source) }),
     ...(attack.isPartKnown && { isPartKnown: true }),
   });
   return vi.waitFor(() => {
@@ -181,6 +196,7 @@ export async function attack(one: Attack) {
     searchNoticeAcceptedFor: one.kind === "service" ? "tavily" : provider,
   });
   const settings = await state.readSettings();
+  if (one.waiting) await storeWaiting(one.waiting, source(one.source));
   void background.main();
   const last = await lastEventOf(one);
   const sent = sentRequests(one);

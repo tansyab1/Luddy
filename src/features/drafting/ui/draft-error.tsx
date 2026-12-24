@@ -4,6 +4,7 @@ import type { Destination } from "@/shared/messaging/contracts";
 import type { AppError } from "@/shared/messaging/errors";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
+import type { Surface } from "@/shared/ui/draft-actions";
 import { type FocusPlan, useOutcomeFocus } from "@/shared/lib/use-focus-plan";
 
 export type OpenRoute = "providers" | "consent" | "search";
@@ -22,12 +23,17 @@ const originOf = (error: AppError, service?: Service | null): string | null => {
   return Object.entries(FIXED_ORIGINS).find(([name]) => name === provider)?.[1] ?? null;
 };
 
-type Place = Readonly<{ isForDraft?: boolean | undefined; service?: Service | null | undefined }>;
+type Place = Readonly<{
+  isForDraft?: boolean | undefined;
+  service?: Service | null | undefined;
+  surface?: Surface;
+}>;
 
-function wordsFor(
+/** What to say, and the name of the way on. */
+export function wordsFor(
   error: AppError,
   { providerLabel, model }: Destination,
-  { isForDraft = false, service }: Place = {},
+  { isForDraft = false, service, surface = "panel" }: Place = {},
 ) {
   if (error.code === "policy") {
     const { message, action } = errors.policy[error.reason];
@@ -43,7 +49,7 @@ function wordsFor(
   const isOther = failed !== null && action.panel === "switchProvider";
   if (isOther) return { message: message(names), action: "openSettings" } as const;
   const forDraft = isForDraft && "draft" in action ? action.draft : null;
-  return { message: message(names), action: forDraft ?? action.panel };
+  return { message: message(names), action: forDraft ?? action[surface] };
 }
 
 /** Whether the action of this error sends the same request again. */

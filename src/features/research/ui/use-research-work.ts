@@ -11,9 +11,10 @@ import type {
   Workspace,
 } from "@/shared/messaging/contracts";
 import type { AppError } from "@/shared/messaging/errors";
+import { isSameText } from "@/shared/messaging/same-text";
 import { type JobState, useJob } from "@/shared/messaging/use-job";
 import { fitResearchWithin } from "../domain/research-text";
-import { inTextOrder, isSameText, newResult, shownResult, withChecked } from "./findings";
+import { inTextOrder, newResult, shownResult, withChecked } from "./findings";
 
 /** The two jobs of this view. The draft work must know of them: they use the same text. */
 export function useResearchJobs() {
@@ -97,6 +98,8 @@ function useSending(options: Options) {
 
 /** What must be answered before something is sent. */
 type Question = Readonly<{ kind: "edits" }> | Readonly<{ kind: "notice"; request: Request }>;
+/** The notice is about one service. */
+type Asked = Question & Readonly<{ service: SearchingService | null }>;
 
 type Accepting =
   Readonly<{ status: "idle" | "busy" }> | Readonly<{ status: "failed"; error: AppError }>;
@@ -116,8 +119,8 @@ function useAccepting() {
 type Sending = ReturnType<typeof useSending>;
 
 /** The questions, and the last errors until the user has dealt with them. */
-function useQuestions({ jobs, draftWork }: Options, { sent, checked }: Sending) {
-  const [asked, setAsked] = useState<Question | null>(null);
+function useQuestions({ jobs, draftWork, search }: Options, { sent, checked }: Sending) {
+  const [asked, setAsked] = useState<Asked | null>(null);
   const [solved, setSolved] = useState<readonly (AppError | null)[]>([]);
   const [isMissing, setMissing] = useState(false);
   const accepting = useAccepting();
@@ -131,14 +134,23 @@ function useQuestions({ jobs, draftWork }: Options, { sent, checked }: Sending) 
     : hasEdits
       ? { kind: "edits" }
       : null;
+  const isOutdated = (one: Question | null, service = search.service) =>
+    one?.kind === "notice" && (service === null || service !== search.service);
+  const [mine, theirs] = [
+    isOutdated(asked, asked?.service) ? null : asked,
+    isOutdated(fromWorker) ? null : fromWorker,
+  ];
   const failed = accepting.state.status === "failed" ? accepting.state.error : null;
   const close = () => {
     setAsked(null);
     setSolved(errors);
   };
   return {
-    ...{ accepting, isMissing, setMissing, ask: setAsked, close },
-    question: jobs.isRunning || jobs.isChecking ? null : (asked ?? fromWorker),
+    ...{ accepting, isMissing, setMissing, close },
+    ask: (one: Question) => setAsked({ ...one, service: search.service }),
+    /** The notice has gone because the search has changed. */
+    isOutdated: asked !== null && mine === null,
+    question: jobs.isRunning || jobs.isChecking ? null : (mine ?? theirs),
     error: failed ?? (isAboutNotice(open) || isAboutEdits(open) ? null : open),
     /** The user has removed the cause, or tries again. */
     solve: () => {
@@ -207,7 +219,14 @@ function useShown(options: Options, sent: Sent | null, hasError: boolean) {
   /** The result, or the run, for which the user has opened the text. */
   const [openedFor, setOpenedFor] = useState<Sent | string | null>(null);
   const fromJob = newResult(state, sent?.source ?? null);
-  const result = shownResult(workspace, fromJob, sent?.seen ?? null);
+  /** The last result of this screen that the store has had. */
+  const [arrived, setArrived] = useState<string | null>(null);
+  const jobId = fromJob?.research.researchId ?? null;
+  const hasArrived = jobId !== null && jobId === arrived;
+  if (jobId !== null && !hasArrived && workspace?.research?.researchId === jobId) {
+    setArrived(jobId);
+  }
+  const result = shownResult(workspace, fromJob, { seen: sent?.seen ?? null, hasArrived });
   const shown = result && withChecked(result, jobs.one.state);
   const isCancelled = state.status === "cancelled";
   const place = jobs.isRunning ? sent : (shown?.research.researchId ?? null);

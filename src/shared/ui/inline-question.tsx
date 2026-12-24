@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { useEscape } from "@/shared/lib/use-escape";
 import { Button } from "./button";
 
@@ -13,11 +13,10 @@ type InlineQuestionProps = Readonly<{
   onEscape: () => void;
 }>;
 
-/**
- * Asks at the place where something would be lost. No dialog and no portal, so it also works inside
- * LinkedIn's page. It takes the focus when it appears.
- */
-export function InlineQuestion({ question, keep, proceed, onEscape }: InlineQuestionProps) {
+type FrameProps = Pick<InlineQuestionProps, "question" | "onEscape"> &
+  Readonly<{ children: ReactNode }>;
+
+const QuestionFrame = ({ question, onEscape, children }: FrameProps) => {
   const id = useId();
   const text = useRef<HTMLParagraphElement>(null);
   useEffect(() => text.current?.focus(), []);
@@ -33,14 +32,36 @@ export function InlineQuestion({ question, keep, proceed, onEscape }: InlineQues
       <p ref={text} id={id} tabIndex={-1} className="font-semibold outline-none">
         {question}
       </p>
-      <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={keep.onChoose}>
-          {keep.label}
-        </Button>
-        <Button size="sm" variant="outline" onClick={proceed.onChoose}>
-          {proceed.label}
-        </Button>
-      </div>
+      <div className="flex flex-wrap gap-2">{children}</div>
     </div>
   );
-}
+};
+
+/**
+ * Asks at the place where something would be lost. No dialog and no portal, so it also works inside
+ * LinkedIn's page. It takes the focus when it appears.
+ */
+export const InlineQuestion = ({ keep, proceed, ...frame }: InlineQuestionProps) => (
+  <QuestionFrame {...frame}>
+    <Button size="sm" onClick={keep.onChoose}>
+      {keep.label}
+    </Button>
+    <Button size="sm" variant="outline" onClick={proceed.onChoose}>
+      {proceed.label}
+    </Button>
+  </QuestionFrame>
+);
+
+type InlineChoicesProps = Pick<InlineQuestionProps, "question" | "onEscape"> &
+  Readonly<{ choices: readonly Choice[] }>;
+
+/** The same with any number of answers, of which none is suggested. */
+export const InlineChoices = ({ choices, ...frame }: InlineChoicesProps) => (
+  <QuestionFrame {...frame}>
+    {choices.map(({ label, onChoose }) => (
+      <Button key={label} size="sm" variant="outline" onClick={onChoose}>
+        {label}
+      </Button>
+    ))}
+  </QuestionFrame>
+);

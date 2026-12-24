@@ -9,8 +9,11 @@ declare const luddyTestCode: WorkerCode;
 const KEY = "made-up-words-for-a-test-wxyz";
 const PRIVATE_TEXT = "made-up private text";
 const refusal = (reason: string) => ({ v: 1, ok: false, error: { code: "policy", reason } });
-/** The gate let the message through, and the task that brings its handler is not done yet. */
-const passed = { v: 1, ok: false, error: { code: "E9", reason: "not_available" } };
+/** The answer to `page.view-state` when every check has said yes and no provider is set up. */
+const passed = {
+  ...{ v: 1, ok: true },
+  data: { destination: null, textBudget: null, pendingIntentId: null },
+};
 
 const openApp = async (context: BrowserContext, extensionId: string) => {
   const page = await context.newPage();

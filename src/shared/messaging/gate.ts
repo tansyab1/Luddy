@@ -1,7 +1,8 @@
 /**
  * The one place that decides whether a message or a job may run (architecture §7.1). It refuses
  * unless every check says yes, in this order: sender, schema, consent, mode, page limit. Consent and
- * mode are read from the database each time, and what cannot be read counts as no.
+ * mode are read from the database each time, and what cannot be read counts as no. A page that sends
+ * too many messages is refused right after its sender is known.
  */
 import type { z } from "zod";
 import type { Logger } from "@/shared/lib/logger";
@@ -23,6 +24,7 @@ import {
   type Sender,
 } from "./contracts";
 import { type AppError, appError, AppFailure, type PolicyReason } from "./errors";
+import { createPageRate } from "./page-rate";
 import type { WorkerEvents } from "./worker-events";
 
 const LINKEDIN_ORIGIN = "https://www.linkedin.com";
@@ -244,24 +246,35 @@ async function decideJob(
   return isFree ? job : "rate_limited";
 }
 
+/** No note about it in the diagnostics: a flood would fill them. */
+function createFloodCheck() {
+  const take = createPageRate();
+  return (caller: AnyCaller) => caller.from === "page" && !take(caller.tabId);
+}
+
+/** Fails if Chrome refuses, whether it says so at once or later. */
+const opener = (openPanel: Options["openPanel"]) => async (tabId: number) => {
+  await openPanel(tabId);
+  return true;
+};
+
 export function createGate(options: Options) {
   const { extensionId, openPanel, logger, handlers } = options;
   const checks = createChecks(options);
+  const isTooMuch = createFloodCheck();
 
   const refuse = async (reason: PolicyReason) => {
     await logger.log({ event: "message_refused", code: reason });
     return refusedWith(policy(reason));
   };
-  const open = async (tabId: number) => {
-    await openPanel(tabId);
-    return true;
-  };
+  const open = opener(openPanel);
 
   return {
     /** Answers a one-shot message. It never fails. */
     answer: async (message: unknown, sender: chrome.runtime.MessageSender): Promise<Answer> => {
       const caller = callerOf(sender, extensionId);
       if (typeof caller === "string") return refuse(caller);
+      if (isTooMuch(caller)) return refusedWith(policy("rate_limited"));
       const checked = checkMessage(message, caller.from);
       if (!checked) return refuse("invalid_request");
       const early = checks.callerRefusal(caller);

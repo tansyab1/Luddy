@@ -2,9 +2,16 @@
 /** When triggers come, move and go. The page and its layout are made up; the browser tests are real. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PageAdapter, PageKind, Target } from "../../domain/page-adapter";
+import type { CardsOfPage } from "../card/cards";
 import { startTriggers } from "./triggers";
 
-type ViewStub = { host: HTMLElement; kind: string; activate: () => void; isOpen: boolean };
+type ViewStub = {
+  host: HTMLElement;
+  kind: string;
+  activate: () => void;
+  isOpen: boolean;
+  isKept: boolean;
+};
 const made = vi.hoisted(() => ({ views: [] as ViewStub[], fits: true }));
 vi.mock("./trigger-view", () => ({
   createTriggerView: ({ kind, onActivate }: { kind: string; onActivate: () => void }) => {
@@ -13,8 +20,11 @@ vi.mock("./trigger-view", () => ({
       kind,
       activate: onActivate,
       isOpen: false,
+      isKept: false,
       place: () => made.fits,
       setOpen: (isOpen: boolean) => (view.isOpen = isOpen),
+      setKept: (isKept: boolean) => (view.isKept = isKept),
+      focus: () => undefined,
     };
     made.views.push(view);
     return view;
@@ -27,6 +37,14 @@ let near: (post: Element, isNear?: boolean) => void;
 let stop: () => void;
 const disconnected: string[] = [];
 
+const cards = {
+  open: vi.fn<CardsOfPage["open"]>(),
+  fold: vi.fn<CardsOfPage["fold"]>(),
+  follow: vi.fn<CardsOfPage["follow"]>(),
+  hasDrafts: vi.fn(() => false),
+  clear: vi.fn(),
+};
+
 /** `<p>` is a post, `<q>` its open box, and `<s>` an open reply box. */
 const adapter = {
   version: "test",
@@ -37,9 +55,9 @@ const adapter = {
     for (const post of document.querySelectorAll("p")) yield post;
   },
   findTargets: vi.fn((post: Element): readonly Target[] => [
-    { kind: "post", post, composer: post.querySelector("q") },
+    { kind: "post", post, composer: post.querySelector("q"), identity: post.id || null },
     ...[...post.querySelectorAll("s")].map(
-      (composer) => ({ kind: "reply", post, composer, comment: post }) as const,
+      (composer) => ({ kind: "reply", post, composer, comment: post, identity: "" }) as const,
     ),
   ]),
   findRoom: vi.fn((target: Target) =>
@@ -50,6 +68,9 @@ const adapter = {
   readPost: vi.fn(),
   findComposer: vi.fn(),
   insert: vi.fn(),
+  findCardPlace: vi.fn(),
+  topInset: vi.fn(),
+  readSelection: vi.fn(),
 } satisfies PageAdapter;
 
 const shown = () => made.views.filter(({ host }) => host.isConnected);
@@ -64,11 +85,10 @@ async function start(html: string, mayRun: () => Promise<boolean> = () => Promis
   document.body.replaceChildren(
     ...new DOMParser().parseFromString(html, "text/html").body.childNodes,
   );
-  const onToggle = vi.fn();
-  const triggers = startTriggers({ adapter, mayRun, onToggle });
+  const triggers = startTriggers({ adapter, mayRun, cards });
   stop = triggers.stop;
   await allNear();
-  return { ...triggers, onToggle };
+  return triggers;
 }
 
 beforeEach(() => {
@@ -184,6 +204,41 @@ describe("one trigger for each target (AC-001a)", () => {
     expect(shown()).toHaveLength(0);
   });
 
+  /** The page is where `topAt` says, by how often its place was asked for. */
+  const placedBy = (topAt: (read: number) => number) => {
+    let read = 0;
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, topAt((read += 1)), 100, 20),
+    );
+  };
+  const change = async () => {
+    document.body.append(document.createElement("div"));
+    await settle();
+  };
+
+  it("stays if the page only scrolls while Luddy measures, and is not taken out for it", async () => {
+    await start("<p></p>");
+    const [trigger] = shown();
+    const remove = vi.spyOn(trigger?.host as Element, "remove");
+    placedBy((read) => (read <= 2 ? 0 : -400));
+    await change();
+    expect(shown()).toEqual([trigger]);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("comes in although the page scrolls just then", async () => {
+    placedBy((read) => (read <= 2 ? 0 : -400));
+    await start("<p></p>");
+    expect(shown()).toHaveLength(1);
+  });
+
+  it("does not stand where it moves the page's own things", async () => {
+    placedBy(() => (made.views.some(({ host }) => host.isConnected) ? 30 : 0));
+    await start("<p></p>");
+    expect(made.views).toHaveLength(1);
+    expect(shown()).toHaveLength(0);
+  });
+
   it("does not wake itself up", async () => {
     await start("<p></p>");
     adapter.findTargets.mockClear();
@@ -265,25 +320,86 @@ describe("only while the worker allows it (AC-002a)", () => {
 });
 
 describe("activation", () => {
+  const openFirst = async (html = '<p id="one"></p>') => {
+    await start(html);
+    shown()[0]?.activate();
+    return document.querySelector("p") as HTMLElement;
+  };
+
   it("opens and closes, and names the target", async () => {
-    const { onToggle } = await start("<p><q></q></p>");
+    await openFirst("<p><q></q></p>");
     const [view] = shown();
-    view?.activate();
+    const target = { kind: "post", composer: document.querySelector("q") };
     expect(view?.isOpen).toBe(true);
-    expect(onToggle).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kind: "post", composer: document.querySelector("q") }),
-      true,
+    expect(cards.open).toHaveBeenLastCalledWith(
+      expect.objectContaining(target),
+      expect.objectContaining({ host: view?.host }),
     );
     view?.activate();
     expect(view?.isOpen).toBe(false);
-    expect(onToggle).toHaveBeenLastCalledWith(expect.anything(), false);
+    expect(cards.fold).toHaveBeenLastCalledWith(expect.objectContaining(target));
+  });
+
+  it("a card that closes by itself folds its trigger", async () => {
+    await openFirst();
+    cards.open.mock.lastCall?.[1].fold();
+    expect(shown()[0]?.isOpen).toBe(false);
+    expect(cards.fold).not.toHaveBeenCalled();
+  });
+
+  it("folds when its post goes", async () => {
+    const post = await openFirst();
+    post.remove();
+    await settle();
+    expect(cards.fold).toHaveBeenCalledWith(expect.objectContaining({ identity: "one" }));
+  });
+
+  it("folds when the page uses the element for another post", async () => {
+    const post = await openFirst();
+    post.id = "another";
+    post.append(document.createElement("div"));
+    await settle();
+    expect(cards.fold).toHaveBeenCalledWith(expect.objectContaining({ identity: "one" }));
+    expect(shown()[0]?.isOpen).toBe(false);
+    shown()[0]?.activate();
+    expect(cards.open).toHaveBeenLastCalledWith(
+      expect.objectContaining({ identity: "another" }),
+      expect.anything(),
+    );
+  });
+
+  it("tells the open card what its trigger stands for now", async () => {
+    const post = await openFirst();
+    const box = document.createElement("q");
+    post.append(box);
+    await settle();
+    expect(cards.follow).toHaveBeenLastCalledWith(
+      expect.objectContaining({ composer: box }),
+      cards.open.mock.lastCall?.[1],
+    );
+  });
+
+  it("a trigger that comes back knows that drafts wait for its post", async () => {
+    cards.hasDrafts.mockReturnValueOnce(true);
+    await start("<p></p>");
+    expect(shown()[0]?.isKept).toBe(true);
+  });
+
+  it("all cards go when Luddy is turned off", async () => {
+    let isAllowed = true;
+    const { refresh } = await start("<p></p>", () => Promise.resolve(isAllowed));
+    expect(cards.clear).not.toHaveBeenCalled();
+    isAllowed = false;
+    refresh();
+    await settle();
+    expect(cards.clear).toHaveBeenCalled();
   });
 
   it("does nothing if the address has become a private one a moment before", async () => {
-    const { onToggle } = await start("<p></p>");
+    await start("<p></p>");
     kind = "messaging";
     shown()[0]?.activate();
-    expect(onToggle).not.toHaveBeenCalled();
+    expect(cards.open).not.toHaveBeenCalled();
   });
 
   it("reads nothing by itself (NR-106)", async () => {

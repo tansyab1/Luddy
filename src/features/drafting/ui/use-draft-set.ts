@@ -3,7 +3,7 @@ import { ask } from "@/shared/messaging/client";
 import type { DraftChange, PostContext, Workspace } from "@/shared/messaging/contracts";
 import type { JobState } from "@/shared/messaging/use-job";
 import type { ShownDraft } from "@/shared/ui/draft-ledger";
-import { useEditSaver } from "./use-edit-saver";
+import { ofTab, useEditSaver } from "./use-edit-saver";
 
 type DraftSet = Readonly<{
   setId: string;
@@ -52,7 +52,7 @@ export const textOf = ({ text, editedText }: ShownDraft): string => editedText ?
 const isEdited = (draft: ShownDraft) => textOf(draft) !== draft.text;
 
 type Sources = Readonly<{
-  tabId: number;
+  tabId: number | null;
   workspace: Workspace | null;
   draftJob: JobState;
   /** The text of the last draft job. */
@@ -129,11 +129,11 @@ export function useDraftSet(sources: Sources) {
     if (last) edit(draftId, last.before);
   };
   /** Only counted. Nothing on the screen depends on the answer. */
-  const reportCopy = () => {
-    if (set) void ask("draft.used", { tabId, setId: set.setId, how: "copy" });
+  const reportUse = (how: "copy" | "insert") => {
+    if (set) void ask("draft.used", { ...ofTab(tabId), setId: set.setId, how });
   };
   return {
-    ...{ set, unsaved, edit, undo, reportCopy },
+    ...{ set, unsaved, edit, undo, reportUse },
     hasEdits: set?.drafts.some(isEdited) ?? false,
     adjusted: new Map([...undos].map(([draftId, { kind }]) => [draftId, kind])),
     /** Before a request that changes a stored draft, so that no older text arrives after it. */

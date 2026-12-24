@@ -21,11 +21,12 @@ import {
   BUTTON,
   CLOSED_CONTROL,
   isDirectly,
+  isPrivate,
   MEDIA,
   PROFILE_LINK,
   TEXT_BLOCK,
 } from "./signals";
-import { clampOf, cutAt, type PlainText, readText } from "./text";
+import { areaAround, cutAt, type PlainText, readText } from "./text";
 
 const SEARCH_MAX_COUNT = 50;
 const PARTS_MAX_COUNT = 200;
@@ -68,10 +69,12 @@ function partsBetween(start: Element, end: Element): Element[] | null {
   return null;
 }
 
+export const actionsOf = (holder: Element) => ownFirst(holder, ACTIONS);
+
 /** Null if the author or the actions cannot be found. */
 export function frameOf(holder: Element): Frame | null {
   const link = ownFirst(holder, PROFILE_LINK);
-  const actions = ownFirst(holder, ACTIONS);
+  const actions = actionsOf(holder);
   if (!link || !actions || contains(actions, link)) return null;
   let header = link;
   for (let depth = 0; depth < DEPTH_MAX; depth += 1) {
@@ -92,15 +95,16 @@ const within = (part: Element, selector: string, max = SEARCH_MAX_COUNT) => [
   ...some(part, selector, max),
 ];
 
-const NOT_TEXT_AROUND = `${BUTTON},form,[contenteditable]`;
-const isInControl = (part: Element, element: Element) => {
-  const control = closest(element, NOT_TEXT_AROUND);
-  return control !== null && contains(part, control);
+const isInside = (part: Element, element: Element, selector: string) => {
+  const around = closest(element, selector);
+  return around !== null && contains(part, around);
 };
 
 /** The outermost ones only. */
 const blocksIn = (part: Element) => {
-  const blocks = within(part, TEXT_BLOCK).filter((one) => !isInControl(part, one));
+  const blocks = within(part, TEXT_BLOCK).filter(
+    (one) => !isInside(part, one, `${BUTTON},form,[contenteditable]`) && !isPrivate(one),
+  );
   return blocks.filter((one) => !blocks.some((other) => other !== one && contains(other, one)));
 };
 
@@ -131,16 +135,26 @@ const hasMoreControl = (part: Element) =>
     MORE_LABEL.test(readText(button, LABEL_MAX_CHARS).text),
   );
 
-/** The lowest place that the page shows of a block, from everything around it in the post. */
-function clampAround(holder: Element, block: Element): number {
-  let bottom = Infinity;
-  let one = parentElement(block);
-  for (let depth = 0; one && depth < DEPTH_MAX; depth += 1) {
-    bottom = Math.min(bottom, clampOf(one));
-    if (one === holder) break;
-    one = parentElement(one);
-  }
-  return bottom;
+/** The blocks that could be words of the author: not a link card, a caption or a quoted post. */
+const wordsIn = (holder: Element, part: Element) =>
+  blocksIn(part).filter(
+    (one) => isShown(one) && isDirectly(holder, one) && !isInside(part, one, `a,${MEDIA}`),
+  );
+
+const haveOneParent = ([first, ...others]: readonly Element[]) =>
+  others.every((one) => first && parentElement(one) === parentElement(first));
+
+/**
+ * The part with the text, or null if nothing decides which one it is: a name or a headline would look
+ * the same, and must not be sent (NR-125). The page's own control for the rest of a text decides.
+ * Without it, there must be one candidate, below a group with the name of the author.
+ */
+function bodyOf(holder: Element, header: Element, parts: readonly Element[]): Element | null {
+  const candidates = parts.filter((part) => haveOneParent(wordsIn(holder, part)));
+  const decided = candidates.filter(hasMoreControl);
+  if (decided.length > 0) return decided.length === 1 ? (decided[0] ?? null) : null;
+  const isGroup = !matches(header, PROFILE_LINK) && readText(header, LABEL_MAX_CHARS).text !== "";
+  return isGroup && parts.length === 1 ? (candidates[0] ?? null) : null;
 }
 
 export type Parts = Readonly<{
@@ -157,8 +171,11 @@ export function readParts(holder: Element, maxChars: number): Parts | null {
   const { header, between } = frame;
   const shown = between.filter(isShown);
   const others = shown.filter((part) => !isAboutPerson(part));
-  const bodies = others.filter((part) => blocksIn(part).some(isShown));
-  const [part] = bodies;
+  const part = bodyOf(
+    holder,
+    header,
+    others.filter((one) => wordsIn(holder, one).length > 0),
+  );
   const before = part ? shown.slice(0, shown.indexOf(part)) : [];
   const nearest = [header, ...before.filter(isAboutPerson)].at(-1) ?? header;
   const author = within(nearest, PROFILE_LINK)[0];
@@ -166,17 +183,13 @@ export function readParts(holder: Element, maxChars: number): Parts | null {
   const hasMedia = others.some((one) => within(one, MEDIA).some(isPicture));
   if (!part) return { author, body: { text: "", isCut: false }, hasMedia };
 
-  const texts = blocksIn(part)
-    .filter(isShown)
-    .map((block) => readText(block, maxChars, clampAround(holder, block)));
+  const texts = wordsIn(holder, part).map((block) =>
+    readText(block, maxChars, areaAround(holder, block)),
+  );
   const text = texts
     .map((one) => one.text)
     .filter(Boolean)
     .join("\n");
-  const isCut =
-    texts.some((one) => one.isCut) ||
-    bodies.length > 1 ||
-    text.length > maxChars ||
-    hasMoreControl(part);
+  const isCut = texts.some((one) => one.isCut) || text.length > maxChars || hasMoreControl(part);
   return { author, body: { text: cutAt(text, maxChars).trimEnd(), isCut }, hasMedia };
 }

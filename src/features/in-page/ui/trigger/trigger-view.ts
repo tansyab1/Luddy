@@ -1,112 +1,118 @@
-/**
- * The one control that Luddy adds to the page, without a framework or a font (NFR-1). The page can
- * see that the element is there. It can neither look inside nor activate it (NR-104).
- */
-import { BUILD_MODE } from "@/shared/config/build-parts";
+/** The one control that Luddy adds to the page, without a framework or a font (NFR-1). */
 import { inPage } from "@/shared/i18n/en/in-page";
-import tokens from "@/shared/styles/tokens.in-page.css?inline";
+import { createIsolated, createMark, setStyle, sheetOf } from "../isolated";
 import type { Slot } from "./placement";
 import css from "./trigger.css?inline";
 
 const TAG = "luddy-trigger";
 const ROUNDING_PX = 1;
-/** Nothing of these is for the page. Its own handlers would take them for clicks on the post. */
-const KEPT_EVENTS = [
-  ..."click auxclick dblclick contextmenu mousedown mouseup".split(" "),
-  ..."pointerdown pointerup touchstart touchend keydown keypress keyup".split(" "),
-];
 
 export type TriggerView = Readonly<{
   host: HTMLElement;
   /** The host must be in the page. False if the trigger does not end up inside the free place. */
   place: (slot: Slot, isDark: boolean) => boolean;
   setOpen: (isOpen: boolean) => void;
+  /** Drafts wait behind this trigger. */
+  setKept: (isKept: boolean) => void;
+  focus: () => void;
 }>;
 type Options = Readonly<{ kind: "post" | "reply"; onActivate: () => void }>;
 
 let styles: CSSStyleSheet | undefined;
-/**
- * The tokens are on an element inside, not on the host: rules of the page for the host would win
- * against `:host`, so a page with its own `--primary` would change Luddy's colours.
- */
-function sharedStyles(): CSSStyleSheet {
-  if (!styles) {
-    styles = new CSSStyleSheet();
-    styles.replaceSync(tokens.replace(/:host(?:\(([^)]*)\))?/g, ".tokens$1") + css);
-  }
-  return styles;
-}
 
-function createMark(): Element {
-  const draw = (name: string, attributes: Readonly<Record<string, string>>) => {
-    const shape = document.createElementNS("http://www.w3.org/2000/svg", name);
-    for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
-    return shape;
-  };
-  const mark = draw("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
-  mark.append(
-    draw("rect", { width: "24", height: "24", rx: "5" }),
-    draw("path", { d: "M8 5.5v12h7.5" }),
-    draw("circle", { cx: "16", cy: "7", r: "2" }),
-  );
-  return mark;
-}
-
-function createButton({ kind, onActivate }: Options): HTMLButtonElement {
+function createButton({ onActivate }: Options): HTMLButtonElement {
   const button = document.createElement("button");
-  const word = document.createElement("span");
-  word.textContent = inPage.trigger.label;
   button.type = "button";
-  button.setAttribute("aria-label", inPage.trigger[kind]);
   button.setAttribute("aria-expanded", "false");
-  button.append(createMark(), word);
+  button.append(createMark(), document.createElement("span"));
   button.addEventListener("click", (event) => {
     if (event.isTrusted) onActivate();
   });
   return button;
 }
 
-/** Out of the flow, so it moves nothing. No rule of the page is stronger than these. */
-const setStyle = (host: HTMLElement, values: Readonly<Record<string, string>>) => {
-  for (const [name, value] of Object.entries(values)) {
-    host.style.setProperty(name, value, "important");
-  }
-};
+/**
+ * Without `left` and `top` the trigger stands where it would be without `position`: right after its
+ * neighbour. It is moved from there, so it stays with its post when something above that grows.
+ */
+function moveTo(host: HTMLElement, place: Readonly<{ left: number; top: number }>): void {
+  setStyle(host, { translate: "none" });
+  const start = host.getBoundingClientRect();
+  setStyle(host, { translate: `${place.left - start.left}px ${place.top - start.top}px` });
+}
+
+/** What the button says, in words that fit into its place. */
+function createLabel(host: HTMLElement, button: HTMLButtonElement, kind: Options["kind"]) {
+  let slot: Slot | null = null;
+  let [isOpen, isKept] = [false, false];
+  const widthOf = () => host.getBoundingClientRect().width;
+  const setLabel = () => {
+    const { label, kept } = inPage.trigger;
+    const isWaiting = isKept && !isOpen;
+    button.setAttribute("aria-label", isWaiting ? kept : inPage.trigger[kind]);
+    button.lastElementChild?.replaceChildren(isWaiting ? kept : label);
+    button.className = slot?.form ?? "";
+    // The longer words may need more than the free place.
+    if (slot && widthOf() > slot.right - slot.left) button.className = "compact";
+    button.classList.toggle("kept", isWaiting);
+  };
+  /** The trigger stays at its end of the place when its words change. */
+  const change = () => {
+    const { left, right, top } = host.getBoundingClientRect();
+    setLabel();
+    if (!slot) return;
+    const { width } = host.getBoundingClientRect();
+    moveTo(host, { left: slot.isAtLeft ? left : right - width, top });
+  };
+  return {
+    placeIn: (next: Slot) => {
+      slot = next;
+      setLabel();
+    },
+    setOpen: (next: boolean) => {
+      isOpen = next;
+      if (isKept) change();
+    },
+    setKept: (next: boolean) => {
+      isKept = next;
+      change();
+    },
+  };
+}
 
 /** Null if the page has made the element its own. */
 export function createTriggerView(options: Options): TriggerView | null {
-  const host = document.createElement(TAG);
-  let root: ShadowRoot;
-  try {
-    root = host.attachShadow({ mode: BUILD_MODE === "e2e" ? "open" : "closed" });
-  } catch {
-    return null;
-  }
+  styles ??= sheetOf(css);
+  const isolated = createIsolated(TAG, styles);
+  if (!isolated) return null;
+  const { host, inside } = isolated;
+  // Out of the flow, so it moves nothing.
   setStyle(host, { all: "initial", position: "absolute", contain: "layout style", "z-index": "0" });
-  root.adoptedStyleSheets = [sharedStyles()];
-  const inside = document.createElement("div");
-  inside.className = "tokens";
   const button = createButton(options);
   inside.append(button);
-  root.append(inside);
-  for (const type of KEPT_EVENTS) {
-    root.addEventListener(type, (event) => event.stopPropagation());
-  }
 
-  const place = (slot: Slot, isDark: boolean) => {
-    inside.dataset.theme = isDark ? "dark" : "light";
-    button.className = slot.form;
-    setStyle(host, { left: "0px", top: "0px" });
-    const start = host.getBoundingClientRect();
-    const left = slot.isAtLeft ? slot.left : slot.right - start.width;
-    setStyle(host, { left: `${left - start.left}px`, top: `${slot.top - start.top}px` });
-    const end = host.getBoundingClientRect();
-    return (
-      end.left >= slot.left - ROUNDING_PX &&
-      end.right <= slot.right + ROUNDING_PX &&
-      Math.abs(end.top - slot.top) <= ROUNDING_PX
-    );
+  const label = createLabel(host, button, options.kind);
+  label.setKept(false);
+
+  return {
+    host,
+    place: (next, isDark) => {
+      inside.dataset.theme = isDark ? "dark" : "light";
+      label.placeIn(next);
+      const { width } = host.getBoundingClientRect();
+      moveTo(host, { left: next.isAtLeft ? next.left : next.right - width, top: next.top });
+      const end = host.getBoundingClientRect();
+      return (
+        end.left >= next.left - ROUNDING_PX &&
+        end.right <= next.right + ROUNDING_PX &&
+        Math.abs(end.top - next.top) <= ROUNDING_PX
+      );
+    },
+    setOpen: (isOpen) => {
+      button.setAttribute("aria-expanded", String(isOpen));
+      label.setOpen(isOpen);
+    },
+    setKept: label.setKept,
+    focus: () => button.focus(),
   };
-  const setOpen = (isOpen: boolean) => button.setAttribute("aria-expanded", String(isOpen));
-  return { host, place, setOpen };
 }

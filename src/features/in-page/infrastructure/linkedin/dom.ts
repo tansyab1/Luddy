@@ -36,6 +36,10 @@ export function some(root: Element | Document, selector: string, max: number): E
 // Position in the tree
 export const contains = (outer: Node, inner: Node) =>
   call(Node.prototype, "contains", outer, inner) as boolean;
+/** In the order of the page. An element does not come before what it holds. */
+export const isBefore = (one: Node, other: Node) =>
+  (call(Node.prototype, "compareDocumentPosition", one, other) as number) ===
+  Node.DOCUMENT_POSITION_FOLLOWING;
 export const isConnected = (node: Node) => read(Node.prototype, "isConnected", node) as boolean;
 export const firstChild = (node: Node) => read(Node.prototype, "firstChild", node) as Node | null;
 export const nextSibling = (node: Node) => read(Node.prototype, "nextSibling", node) as Node | null;
@@ -72,6 +76,9 @@ export const isShown = (element: Element) =>
   }) as boolean;
 export const boxOf = (element: Element) =>
   call(Element.prototype, "getBoundingClientRect", element) as DOMRect;
+/** What a person sees at this point of the window. */
+export const elementAt = (x: number, y: number) =>
+  call(Document.prototype, "elementFromPoint", document, x, y) as Element | null;
 
 // The only two things that the adapter does to the page (R-007)
 export const activeElement = () =>

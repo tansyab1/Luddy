@@ -9,23 +9,18 @@ import { ask } from "@/shared/messaging/client";
 import { goToConsentIfMissing, goToNextStep } from "@/shared/messaging/setup-navigation";
 import { Alert } from "@/shared/ui/alert";
 import { Button } from "@/shared/ui/button";
-import { FieldError } from "@/shared/ui/field";
-import { RadioGroup } from "@/shared/ui/radio-group";
 import { StepHeader } from "@/shared/ui/step-header";
+import { focusChoice, type Mode, ModeChoice } from "./mode-choice";
 
-type Mode = "in-page" | "side-panel";
 type Status = "idle" | "nothing-chosen" | "asking" | "denied" | "saving" | "not-saved";
-
-const OPTIONS = () => [
-  ...(HAS_IN_PAGE ? [{ value: "in-page", ...inPage.mode }] : []),
-  { value: "side-panel", ...text.sidePanel },
-];
 
 async function save(mode: Mode): Promise<Status> {
   const answer = await ask("mode.set", { mode });
-  if (answer.ok) await goToNextStep();
+  // Access from an earlier time that Chrome keeps does not stop the setup. ST4 shows it.
+  const isSaved = answer.ok || answer.error.reason === "access_kept";
+  if (isSaved) await goToNextStep();
   // The page changes now, so the button goes on showing that something happens.
-  if (answer.ok || goToConsentIfMissing(answer.error)) return "saving";
+  if (isSaved || goToConsentIfMissing(answer.error)) return "saving";
   return "not-saved";
 }
 
@@ -54,8 +49,8 @@ function useModeChoice() {
     void save(mode).then(setStatus);
     return true;
   };
-  const choose = (value: string) => {
-    setMode(value as Mode);
+  const choose = (next: Mode) => {
+    setMode(next);
     setStatus("idle");
   };
   return { mode, status, choose, goOn };
@@ -78,38 +73,24 @@ const HEADER = { step: 2, total: STEP_ROUTES.length, title: common.app.titles.mo
 export function ModeStep() {
   const { mode, status, choose, goOn } = useModeChoice();
   const group = useRef<HTMLDivElement>(null);
-  const id = useId();
-  const [titleId, errorId] = [`${id}-title`, `${id}-error`];
-  const isMissing = status === "nothing-chosen";
+  const titleId = useId();
   const isBusy = status === "asking" || status === "saving";
-  const options = OPTIONS();
   const handleClick = () => {
-    if (!goOn()) group.current?.querySelector<HTMLElement>("[role=radio]")?.focus();
+    if (!goOn()) focusChoice(group.current);
   };
   return (
     <>
       <StepHeader {...HEADER} titleId={titleId} />
       <div className="flex flex-col items-start gap-6">
         {!HAS_IN_PAGE && <p>{text.onlyChoice}</p>}
-        <div className="flex w-full flex-col gap-2">
-          <RadioGroup
-            ref={group}
-            variant="choice"
-            className={options.length > 1 ? "md:grid md:grid-cols-2" : ""}
-            options={options}
-            value={mode}
-            disabled={isBusy}
-            onValueChange={choose}
-            aria-labelledby={titleId}
-            aria-describedby={isMissing ? errorId : undefined}
-            aria-invalid={isMissing || undefined}
-          />
-          {isMissing && (
-            <FieldError id={errorId} isAlert>
-              {text.choiceMissing}
-            </FieldError>
-          )}
-        </div>
+        <ModeChoice
+          groupRef={group}
+          labelledBy={titleId}
+          mode={mode}
+          onChoose={choose}
+          isMissing={status === "nothing-chosen"}
+          isBusy={isBusy}
+        />
         <Result status={status} />
         <Button size="lg" className="w-full md:w-auto" isLoading={isBusy} onClick={handleClick}>
           {common.buttons.continue}

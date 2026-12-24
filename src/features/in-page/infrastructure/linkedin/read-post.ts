@@ -6,7 +6,7 @@ import {
 import type { PostContext } from "@/shared/messaging/contracts";
 import type { Reading, Target } from "../../domain/page-adapter";
 import { attribute, isShown, some } from "./dom";
-import { isStillPost, isStillReply } from "./find-posts";
+import { isStillThere } from "./find-posts";
 import { type Parts, readParts } from "./parts";
 import { replyTarget } from "./reply-target";
 import { COMMENT_CANDIDATE, isCommentOf, isOwn, isPrivate } from "./signals";
@@ -66,12 +66,9 @@ function readTarget(comments: readonly Element[], target: Element | null): Loade
   return target && parts?.body.text ? { index: comments.indexOf(target), parts } : null;
 }
 
-const isThere = (target: Target) =>
-  target.kind === "post" ? isStillPost(target.post) : isStillReply(target);
-
 /** Null if the target is gone. Nothing is opened, scrolled or requested. */
 export function readPost(target: Target): Reading | null {
-  if (!isThere(target)) return null;
+  if (!isStillThere(target)) return null;
   const { kind, post, composer } = target;
   const parts = readParts(post, PASTED_TEXT_MAX_CHARS);
   const comments = commentsOf(post);

@@ -6,6 +6,7 @@ import type {
   Workspace,
 } from "@/shared/messaging/contracts";
 import { AppFailure } from "@/shared/messaging/errors";
+import { isSameText } from "@/shared/messaging/same-text";
 import type { SessionStore } from "@/shared/storage/session-store";
 
 export type ResearchSession = Pick<
@@ -14,9 +15,6 @@ export type ResearchSession = Pick<
 >;
 
 type Usage = ResearchResult["usage"];
-
-const isSameText = (one: PostContext, other: PostContext) =>
-  one.text === other.text && one.target?.text === other.target?.text;
 
 const isEdited = ({ draftSet }: Workspace) =>
   draftSet?.drafts.some(({ text, editedText }) => (editedText ?? text) !== text) ?? false;

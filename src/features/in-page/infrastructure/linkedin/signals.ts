@@ -62,6 +62,14 @@ const ADVERTISEMENT = [
   starting(["data-urn", "data-id"], ["urn:li:sponsored"]),
 ].join(",");
 
+/**
+ * What says that a box is for comments. English only, so it is never the only sign: see
+ * `box-owner.ts`.
+ */
+export const COMMENT_LABEL = `${labelled(["comment"])},[name*="comment" i]`;
+/** ASSUMPTION (C1): a post offers Like first and Comment second, in every language. */
+export const COMMENT_BUTTON_INDEX = 1;
+
 /** An editor by its form semantics. */
 export const EDITOR = [
   '[role="textbox"][contenteditable]:not([contenteditable="false" i])',
@@ -76,6 +84,13 @@ const hasPostActions = (element: Element) =>
   some(element, ACTIONS, GROUPS_MAX_COUNT).some(
     (group) => all(group, BUTTON).length >= POST_ACTIONS_MIN_COUNT,
   );
+
+/**
+ * What the page calls this post or comment. A page can use an element again for another one, and then
+ * this changes. Null: the page does not say, so nobody can know whether it is still the same.
+ */
+export const identityOf = (element: Element): string | null =>
+  attribute(element, "data-urn") ?? attribute(element, "data-id");
 
 /** Cheap signals look at the element only. The others search below it, so the caller limits them. */
 export const isComment = (element: Element) => matches(element, COMMENT_ADDRESS);

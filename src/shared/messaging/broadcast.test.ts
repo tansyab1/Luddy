@@ -29,6 +29,13 @@ describe("the change signal", () => {
     ]);
   });
 
+  it("goes to every tab after a change of access, as Chrome then hides which show LinkedIn", async () => {
+    await createBroadcast({ api, hasInPage: true, isToEveryTab: true })();
+
+    expect(query).toHaveBeenCalledExactlyOnceWith({});
+    expect(toTab).toHaveBeenCalledTimes(2);
+  });
+
   it("leaves tabs alone in a build without the in-page part", async () => {
     await createBroadcast({ api, hasInPage: false })();
 

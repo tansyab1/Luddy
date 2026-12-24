@@ -55,10 +55,12 @@ const hasEdges = (element: Element, behind: string) => {
   );
 };
 
+/** A long text has one box for each line. Above the limit, one box around all of them must do. */
 function textBoxes(text: Node): readonly Box[] {
   const range = new Range();
   range.selectNodeContents(text);
-  return [...range.getClientRects()];
+  const lines = range.getClientRects();
+  return lines.length > PARTS_MAX_COUNT ? [range.getBoundingClientRect()] : [...lines];
 }
 
 /**
@@ -87,7 +89,7 @@ function takenIn(area: Element, own: Element | null): readonly Box[] | null {
 }
 
 /** The part of the page around a comment box: its form, or what holds the box and its buttons. */
-function areaOfBox(post: Element, composer: Element): Element {
+export function areaOfBox(post: Element, composer: Element): Element {
   const form = closest(composer, "form");
   if (form && form !== post && contains(post, form)) return form;
   let area = composer;
@@ -141,13 +143,16 @@ function roomOnPost(post: Element, own: Element | null): Room | null {
   const rows = [rowOf(frame.actions, around), rowOf(frame.header, around)];
   // The row can reach over neighbours of the bar, so those are measured too.
   const taken: Box[] = [];
-  for (const part of childElements(around)) {
+  const parts = childElements(around);
+  if (parts.length > PARTS_MAX_COUNT) return null;
+  for (const part of parts) {
     if (part === own) continue;
     const isBeside = part !== frame.actions && part !== frame.header;
     if (isBeside && !rows.some((row) => touches(row, boxOf(part)))) continue;
     const found = takenIn(part, own);
     if (!found) return null;
     taken.push(...found);
+    if (taken.length > PARTS_MAX_COUNT) return null;
   }
   return { anchor: frame.actions, rows, taken, isRightToLeft: isRightToLeft(around) };
 }

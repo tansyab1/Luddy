@@ -74,5 +74,6 @@ export const withinContract = (source: PostContext): PostContext => ({
   ...source,
   comments: source.comments
     .slice(0, COMMENTS_MAX_COUNT)
-    .map((comment) => ({ ...comment, text: cutAt(comment.text, COMMENT_MAX_CHARS) })),
+    .map((comment) => ({ ...comment, text: cutAt(comment.text, COMMENT_MAX_CHARS) }))
+    .filter(({ text }) => text !== ""),
 });

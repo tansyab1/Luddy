@@ -41,5 +41,7 @@ export async function violationsOf(page: Page) {
   return violations.map(({ id, impact, nodes }) => ({
     impact,
     text: `${id}: ${nodes.map(({ html }) => html).join(" ")}`,
+    /** Selectors. Those of an element in a shadow root begin with its host. */
+    where: nodes.map(({ target }) => target.flat().join(" ")).join(", "),
   }));
 }

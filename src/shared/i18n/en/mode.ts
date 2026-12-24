@@ -8,5 +8,6 @@ export const mode = {
   onlyChoice: "This version of Luddy works in the side panel only.",
   choiceMissing: "Choose where Luddy should appear.",
   notSaved: "Saving did not finish. Continue to try again.",
-  buttons: {},
+  notChanged: "Saving did not finish. Choose Save choice to try again.",
+  buttons: { save: "Save choice" },
 } as const;

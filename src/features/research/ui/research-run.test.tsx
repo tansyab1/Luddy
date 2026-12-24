@@ -142,6 +142,54 @@ describe("the notice before a first search", () => {
   });
 });
 
+describe("the notice, if the search changes while it is open", () => {
+  const needed = { ...NATIVE, needsNotice: true };
+
+  it("closes when another service would get the queries, and asks again about that one", async () => {
+    const view = await begin({ search: needed });
+    await view.change({ workspace: stored, search: { ...TAVILY, needsNotice: true } });
+
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(hasFocus()).toBe(START);
+    await press(START);
+    expect(screen.getByText(/send them to Tavily/)).toBeTruthy();
+    expect(requests).toEqual([]);
+  });
+
+  it("closes when there is no search any more, also if the worker had asked", async () => {
+    const view = await begin();
+    await fail({ code: "policy", reason: "notice_needed" });
+    await view.change({ workspace: stored, search: NO_SEARCH });
+
+    expect(screen.queryByText(NOTICE)).toBeNull();
+    expect(button(START)).toBeTruthy();
+  });
+});
+
+it("an old result does not come back when the tab has gone on to another text", async () => {
+  const view = await begin();
+  await finish();
+  await view.change({ workspace: workspaceOf(searchResult()) });
+  expect(h4s()).not.toEqual([]);
+  await view.change({ workspace: stored });
+  expect(h4s()).toEqual([]);
+});
+
+it("a stopped result shows hostile words as words", async () => {
+  await begin();
+  const words = '<img src=x onerror="alert(1)"><a href="https://evil.example">go</a>';
+  await answer({ type: "summary", summary: words, opinions: [words], claimCount: 2 });
+  const [link] = CLAIMS.supported.sources ?? [];
+  await answer({ type: "claim", claim: { ...CLAIMS.supported, text: words, reason: words } });
+  await press("Cancel");
+
+  expect(screen.getByText("Stopped at claim 2 of 2.")).toBeTruthy();
+  expect(document.querySelector("img")).toBeNull();
+  const links = [...document.querySelectorAll("a")].map(({ href }) => href);
+  expect(links.every((href) => !href.includes("evil"))).toBe(true);
+  expect(link).toBeTruthy();
+});
+
 it("the reason stands on the screen if a notice that the worker asked for is refused", async () => {
   await begin();
   await fail({ code: "policy", reason: "notice_needed" });

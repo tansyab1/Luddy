@@ -9,6 +9,16 @@ vi.mock("@/shared/config/build-parts", () => parts);
 const updateSettings = vi.fn<(change: object) => Promise<void>>();
 const contains = vi.fn<(wanted: object) => Promise<boolean>>();
 
+const remove = vi.fn<(wanted: object) => Promise<boolean>>();
+/** What the handler did to Chrome and the settings, in order. */
+let order: string[] = [];
+vi.mock("@/features/in-page/application/trigger-registration", () => ({
+  syncTriggerScript: () => {
+    order.push("script");
+    return Promise.resolve();
+  },
+}));
+
 const setMode = (mode: "in-page" | "side-panel") => {
   const handlers = modeWorker({ state: { updateSettings } } as unknown as WorkerServices);
   const message = { v: 1, type: "mode.set", mode };
@@ -17,16 +27,54 @@ const setMode = (mode: "in-page" | "side-panel") => {
 
 beforeEach(() => {
   parts.HAS_IN_PAGE = true;
-  updateSettings.mockReset().mockResolvedValue(undefined);
+  order = [];
+  // The real one sends the signal before it is done.
+  updateSettings.mockReset().mockImplementation(() => {
+    order.push("stored and told");
+    return Promise.resolve();
+  });
   contains.mockReset().mockResolvedValue(true);
-  vi.stubGlobal("chrome", { permissions: { contains } });
+  remove.mockReset().mockImplementation(() => {
+    order.push("access removed");
+    return Promise.resolve(true);
+  });
+  vi.stubGlobal("chrome", {
+    permissions: { contains, remove },
+    runtime: { getManifest: () => ({}) },
+  });
 });
 
-it("stores side panel only without looking at any access", async () => {
+it("side panel only: tells the pages, then drops the script, then gives up the access (AC-017c)", async () => {
   expect(await setMode("side-panel")).toEqual({});
 
   expect(updateSettings).toHaveBeenCalledExactlyOnceWith({ mode: "side-panel" });
-  expect(contains).not.toHaveBeenCalled();
+  expect(remove).toHaveBeenCalledExactlyOnceWith({ origins: ["https://www.linkedin.com/*"] });
+  expect(order).toEqual(["stored and told", "script", "access removed"]);
+});
+
+it("side panel only is stored without access that was never given", async () => {
+  contains.mockResolvedValue(false);
+
+  expect(await setMode("side-panel")).toEqual({});
+
+  expect(remove).not.toHaveBeenCalled();
+});
+
+it("says so if Chrome keeps the access. The mode has changed all the same", async () => {
+  remove.mockResolvedValue(false);
+
+  await expect(setMode("side-panel")).rejects.toMatchObject({
+    error: { code: "E9", reason: "access_kept" },
+  });
+  expect(updateSettings).toHaveBeenCalledOnce();
+});
+
+it("does not touch any script or access in a build without in-page mode", async () => {
+  parts.HAS_IN_PAGE = false;
+
+  expect(await setMode("side-panel")).toEqual({});
+
+  expect(order).toEqual(["stored and told"]);
 });
 
 it("stores in-page if Chrome has given access to LinkedIn", async () => {
@@ -34,6 +82,7 @@ it("stores in-page if Chrome has given access to LinkedIn", async () => {
 
   expect(contains).toHaveBeenCalledExactlyOnceWith({ origins: ["https://www.linkedin.com/*"] });
   expect(updateSettings).toHaveBeenCalledExactlyOnceWith({ mode: "in-page" });
+  expect(order).toEqual(["stored and told", "script"]);
 });
 
 it("does not store in-page without that access", async () => {

@@ -1,123 +1,14 @@
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { common } from "@/shared/i18n/en/common";
+import { type ReactNode, useId, useState } from "react";
 import { drafting } from "@/shared/i18n/en/drafting";
-import { iconsOf } from "@/shared/lib/destination-icons";
-import {
-  type FocusPlan,
-  useCancelFocus,
-  useFocusPlan,
-  useOutcomeFocus,
-} from "@/shared/lib/use-focus-plan";
+import { type FocusPlan, useFocusPlan } from "@/shared/lib/use-focus-plan";
 import type { Destination, PublicState } from "@/shared/messaging/contracts";
-import { LedgerPlaceholder } from "@/shared/ui/accordion";
-import { Button } from "@/shared/ui/button";
 import { DestinationLine } from "@/shared/ui/destination-line";
-import { InlineQuestion } from "@/shared/ui/inline-question";
 import { needsTextNote } from "@/shared/ui/source-text";
 import { DraftError, isRepeated, type OpenRoute } from "./draft-error";
+import { DRAFT_ACTION, DraftButton, lineOf, StatusWords, useStart, Working } from "./draft-parts";
 import { KeptDrafts } from "./kept-drafts";
 import { PageNotice, SourceForm } from "./source-form";
 import type { DraftWork } from "./use-draft-work";
-
-const STILL_WORKING_AFTER_MS = 10_000;
-const DRAFT_ACTION = "[data-action=draft]";
-const LABELS = Object.values(drafting.angles);
-const ACTION_CLASSES = "w-full @regular:w-auto @regular:self-start";
-
-/** Only while a request runs. */
-const Working = ({ planRef, onCancel }: { planRef: FocusPlan; onCancel: () => void }) => {
-  const cancel = useCancelFocus(planRef);
-  const [isSlow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), STILL_WORKING_AFTER_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  return (
-    <>
-      <p role="status" className="text-sm text-muted-foreground empty:sr-only">
-        {isSlow && common.stillWorking}
-      </p>
-      <Button ref={cancel} variant="outline" className={ACTION_CLASSES} onClick={onCancel}>
-        {common.buttons.cancel}
-      </Button>
-      <LedgerPlaceholder labels={LABELS} />
-    </>
-  );
-};
-
-type ActionProps = Readonly<{
-  work: DraftWork;
-  planRef: FocusPlan;
-  describedBy: string;
-  onClick: () => void;
-}>;
-
-const DraftButton = ({ work, planRef, describedBy, onClick }: ActionProps) => {
-  const button = useOutcomeFocus<HTMLButtonElement>(planRef);
-  const { draftComments, draftReplies } = drafting.buttons;
-  return (
-    <Button
-      ref={button}
-      data-action="draft"
-      size="lg"
-      className={ACTION_CLASSES}
-      disabled={work.isOff || work.adjusting.isBusy}
-      aria-describedby={describedBy}
-      onClick={onClick}
-    >
-      {work.text.fields.task === "reply" ? draftReplies : draftComments}
-    </Button>
-  );
-};
-
-type StatusProps = Pick<DraftTabProps, "work" | "destination"> & Readonly<{ isDiscarded: boolean }>;
-
-/** What happens or has happened, in words. The first two are visible, the others only announced. */
-const StatusWords = ({ work, destination, isDiscarded }: StatusProps) => {
-  const { providerLabel: provider, model } = destination;
-  const words: Partial<Record<DraftWork["status"], string>> = {
-    running: drafting.writing({ provider, model }),
-    cancelled: common.cancelled,
-    done: drafting.ready,
-  };
-  const isVisible = work.status === "running" || work.status === "cancelled";
-  return (
-    <p role="status" className={isVisible ? "text-sm wrap-anywhere" : "sr-only"}>
-      {isDiscarded && work.set === null && !isVisible ? drafting.discard.done : words[work.status]}
-    </p>
-  );
-};
-
-/** Moves the focus to a part of this view, now or after the next render. */
-function useFocusOn() {
-  const view = useRef<HTMLDivElement>(null);
-  const wanted = useRef<string | null>(null);
-  const focusOn = (selector: string) => view.current?.querySelector<HTMLElement>(selector)?.focus();
-  // With the change itself, not some time after it: until then the focus would be nowhere.
-  useLayoutEffect(() => {
-    if (wanted.current !== null) focusOn(wanted.current);
-    wanted.current = null;
-  });
-  const focusLater = (selector: string) => {
-    wanted.current = selector;
-  };
-  return { view, focusOn, focusLater };
-}
-
-const EditsQuestion = ({ work, onKept }: { work: DraftWork; onKept: () => void }) => {
-  const keep = () => {
-    work.question.keep();
-    onKept();
-  };
-  return (
-    <InlineQuestion
-      question={drafting.replaceEdits}
-      keep={{ label: drafting.buttons.keepEditing, onChoose: keep }}
-      proceed={{ label: drafting.buttons.replaceEdits, onChoose: work.question.replace }}
-      onEscape={keep}
-    />
-  );
-};
 
 type DraftTabProps = Readonly<{
   work: DraftWork;
@@ -127,25 +18,6 @@ type DraftTabProps = Readonly<{
   /** Opens the page of the app page that can put something right. */
   onOpenApp: (route: OpenRoute) => void;
 }>;
-
-const lineOf = ({ draftText, icon }: Destination) =>
-  ({ text: draftText, icons: iconsOf(icon) }) as const;
-
-/** What follows from one press of a button that sends. The question takes the focus by itself. */
-function useStart(work: DraftWork, planRef: FocusPlan) {
-  const { view, focusOn, focusLater } = useFocusOn();
-  const opener = useRef("new");
-  const start = (from: "draft" | "new" | "retry") => {
-    opener.current = from;
-    const outcome = work.start();
-    if (outcome === "sent") planRef.current = "cancel";
-    if (outcome === "missing") focusLater("textarea[aria-invalid=true]");
-  };
-  const question = work.question.isAsking && (
-    <EditsQuestion work={work} onKept={() => focusLater(`[data-action=${opener.current}]`)} />
-  );
-  return { view, focusOn, focusLater, start, question };
-}
 
 type SendingProps = Pick<DraftTabProps, "work" | "destination" | "onOpenApp"> &
   Readonly<{

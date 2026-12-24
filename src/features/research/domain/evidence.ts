@@ -91,7 +91,7 @@ function pagesByAddress(pages: readonly Page[]): readonly (Page & { address: URL
   for (const page of pages) {
     const address = shownAddress(page.url);
     if (!address) continue;
-    const excerpt = cleanLine(beginningOf(page.excerpt));
+    const excerpt = cutAt(cleanLine(beginningOf(page.excerpt)), EXCERPT_MAX_CHARS);
     const earlier = found.get(address.href);
     if (!earlier || (earlier.excerpt === "" && excerpt !== "")) {
       found.set(address.href, { ...page, excerpt, address });
@@ -112,10 +112,13 @@ export function buildRegistry(pages: readonly Page[]): readonly RegisteredSource
     .slice(0, SOURCES_PER_CLAIM_MAX_COUNT)
     .map(({ address, title, date, excerpt }, index) => ({
       sourceId: `s${index + 1}`,
-      title: cutAt(cleanLine(beginningOf(title ?? "")) || address.host, LABEL_MAX_CHARS),
+      // Cut before the choice: one endless sign is cut to nothing.
+      title:
+        cutAt(cleanLine(beginningOf(title ?? "")), LABEL_MAX_CHARS) ||
+        cutAt(address.host, LABEL_MAX_CHARS),
       url: address.href,
       date: readableDay(date),
-      excerpt: cutAt(excerpt, EXCERPT_MAX_CHARS),
+      excerpt,
     }));
 }
 

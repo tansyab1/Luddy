@@ -68,8 +68,18 @@ const TonePicker = ({ describedBy, onApply, onEscape }: TonePickerProps) => {
   );
 };
 
+/** The button that puts a draft into the comment box. Only a surface in LinkedIn's page has it. */
+export type InsertAction = Readonly<{
+  label: string;
+  start: () => void;
+  /** Copy is the way on. */
+  hasFailed: boolean;
+}>;
+
 type ActionsProps = Readonly<{
   surface: Surface;
+  insertion: InsertAction | null;
+  insertButton: RefObject<HTMLButtonElement | null> | undefined;
   copyButton: RefObject<HTMLButtonElement | null>;
   isEmpty: boolean;
   /** Nothing can be sent now: a request runs, or Luddy is off on this page. */
@@ -109,9 +119,42 @@ function useChangeButtons({ takesFocus, planRef, lastKind, onChange }: ActionsPr
   return { shorter, changeTone, isToneOpen, send, closeTone, toggleTone };
 }
 
-/** Copy, Shorter and Change tone. In a narrow container they stand in two rows. */
+type MainProps = Pick<
+  ActionsProps,
+  "surface" | "copyButton" | "isEmpty" | "onCopy" | "insertion" | "insertButton"
+>;
+
+/** What brings the draft into the comment box. One of the two is the main action. */
+const MainActions = (props: MainProps) => {
+  const { surface, copyButton, insertButton, isEmpty, onCopy, insertion } = props;
+  const isCopyMain = surface === "panel" || !insertion || insertion.hasFailed;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {insertion && (
+        <Button
+          ref={insertButton}
+          variant={isCopyMain ? "outline" : "default"}
+          disabled={isEmpty}
+          onClick={insertion.start}
+        >
+          {insertion.label}
+        </Button>
+      )}
+      <Button
+        ref={copyButton}
+        variant={isCopyMain ? "default" : "outline"}
+        disabled={isEmpty}
+        onClick={onCopy}
+      >
+        {common.buttons.copy}
+      </Button>
+    </div>
+  );
+};
+
+/** Insert, Copy, Shorter and Change tone. In a narrow container they stand in two rows. */
 export function DraftActions(props: ActionsProps) {
-  const { surface, copyButton, isEmpty, isBlocked, describedBy } = props;
+  const { isEmpty, isBlocked, describedBy } = props;
   const { shorter, changeTone, isToneOpen, send, closeTone, toggleTone } = useChangeButtons(props);
   const cannotSend = isEmpty || isBlocked;
   const quiet = { variant: "ghost", disabled: cannotSend } as const;
@@ -120,14 +163,7 @@ export function DraftActions(props: ActionsProps) {
   return (
     <>
       <div className="flex flex-col items-start gap-2 @regular:flex-row @regular:flex-wrap @regular:justify-between">
-        <Button
-          ref={copyButton}
-          variant={surface === "panel" ? "default" : "outline"}
-          disabled={isEmpty}
-          onClick={props.onCopy}
-        >
-          {common.buttons.copy}
-        </Button>
+        <MainActions {...props} />
         <div className="-ml-3 flex flex-wrap gap-x-1 @regular:ml-0">
           <Button ref={shorter} {...quiet} aria-describedby={describedBy} onClick={shorten}>
             {buttons.shorter}

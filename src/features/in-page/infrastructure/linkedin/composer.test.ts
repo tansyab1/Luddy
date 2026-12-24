@@ -98,6 +98,57 @@ describe("findComposer", () => {
   });
 });
 
+describe("a box that may belong to something else (the page is not clear)", () => {
+  it.each([
+    ["beside its comment", 0],
+    ["in a comment without an address", 1],
+    ["in a comment without a role", 2],
+    ["below the comments, with no other sign", 3],
+    ["in a form for something else", 4],
+  ])("%s: nothing is inserted", async (_, index) => {
+    open("unclear-boxes");
+    const post = target(index);
+    // For the last one this would be a sign, and a wrong one (see C1 in the report).
+    const button = post.post.querySelector("[role=group] [aria-expanded]");
+    if (index < 4) button?.setAttribute("aria-expanded", "true");
+    expect(findComposer(post)).toEqual({ state: "unclear" });
+    expect(await insert(post, "For the post", "fill")).toEqual({ ok: false, reason: "unclear" });
+    expect(command).not.toHaveBeenCalled();
+    expect(editors().every((one) => one.textContent === "")).toBe(true);
+  });
+
+  it("a second Comment button inside a comment does not make a reply box the post's", () => {
+    open("named-box");
+    const inside = document.querySelector("article article [role=group] button");
+    inside?.setAttribute("aria-controls", "own-box");
+    expect(findComposer(target())).toEqual({ state: "unclear" });
+  });
+});
+
+describe("an element that the page uses again for something else", () => {
+  it("a post: the draft does not go under the other post", async () => {
+    open("open-boxes");
+    const post = target(1);
+    post.post.setAttribute("data-urn", "urn:li:activity:999");
+    expect(findComposer(post)).toEqual({ state: "closed" });
+    expect(await insert(post, "For the first", "fill")).toEqual({ ok: false, reason: "closed" });
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it("a comment: neither", () => {
+    open("comments");
+    const reply = target(0, "reply");
+    if (reply.kind === "reply") reply.comment.setAttribute("data-id", "urn:li:comment:(1,999)");
+    expect(findComposer(reply)).toEqual({ state: "closed" });
+  });
+
+  it("a post without an address could be another one at any moment, so its box is unclear", () => {
+    open("open-boxes");
+    document.querySelectorAll("main article")[1]?.removeAttribute("data-urn");
+    expect(findComposer(target(1))).toEqual({ state: "unclear" });
+  });
+});
+
 describe("editorText: the words of an editor, line by line", () => {
   it.each([
     ["one\ntwo", "one\ntwo"],

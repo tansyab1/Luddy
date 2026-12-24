@@ -4,6 +4,7 @@ import type { Settings } from "@/shared/storage/records";
 import { StorageError } from "@/shared/storage/database";
 import { MESSAGES, type MessageType, type PostContext, type Sender } from "./contracts";
 import { type AppError, AppFailure } from "./errors";
+import { TAB_MESSAGES_PER_MINUTE } from "./page-rate";
 import { type AdmittedJob, createGate, type Handlers, joinHandlers } from "./gate";
 
 const OWN_ID = "abcdefghijklmnopabcdefghijklmnop";
@@ -634,5 +635,28 @@ describe("joinHandlers", () => {
     const one = { "voice.delete": vi.fn() };
 
     expect(() => joinHandlers([one, { ...one }])).toThrow("voice.delete");
+  });
+});
+
+describe("the limit for a page's messages", () => {
+  it("refuses a flood, opens no panel and writes nothing", async () => {
+    const page = gateWith();
+    const opening = messageOf("page.open-panel", "page");
+    for (let count = 0; count < TAB_MESSAGES_PER_MINUTE; count += 1) {
+      await page.answer(messageOf("page.view-state", "page"), SENDERS.page);
+    }
+    openPanel.mockClear();
+    log.mockClear();
+    expect(await page.answer(opening, SENDERS.page)).toEqual(refusal("rate_limited"));
+    expect(openPanel).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("does not touch Luddy's own pages", async () => {
+    const own = gateWith();
+    for (let count = 0; count <= TAB_MESSAGES_PER_MINUTE; count += 1) {
+      await own.answer(messageOf("state.get", "app"), SENDERS.app);
+    }
+    expect(handler).toHaveBeenCalledTimes(TAB_MESSAGES_PER_MINUTE + 1);
   });
 });

@@ -6,6 +6,7 @@ import { DISCLOSURE_VERSION } from "@/shared/config/disclosure";
 import type { JobEvent, PublicState, ResponseData } from "@/shared/messaging/contracts";
 import { createStateRepository } from "@/shared/storage/state-repository";
 import { createVault } from "@/shared/storage/vault";
+import { accessEvents, noScripts } from "../setup/chrome-in-page";
 import { createFakePort } from "../setup/fake-port";
 import { rawRecords, useEmptyDatabase } from "../setup/indexed-db";
 import { createFakeSessionArea } from "../setup/session-area";
@@ -104,7 +105,8 @@ beforeEach(async () => {
       onMessage: { addListener: message },
       onInstalled: { addListener: vi.fn() },
     },
-    permissions: { contains: () => Promise.resolve(true) },
+    permissions: { contains: () => Promise.resolve(true), ...accessEvents },
+    scripting: noScripts,
     storage: { session: session.area },
     tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
     contextMenus: { onClicked: { addListener: vi.fn() } },

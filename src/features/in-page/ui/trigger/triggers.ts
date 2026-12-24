@@ -65,6 +65,7 @@ class Triggers {
       this.#pause();
       this.#structure.disconnect();
       this.#posts.clear();
+      this.#options.cards.clear();
       return;
     }
     this.#mustScan = true;

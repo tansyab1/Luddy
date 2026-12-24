@@ -10,6 +10,8 @@ type Options = Readonly<{
     tabs: Pick<typeof chrome.tabs, "query" | "sendMessage">;
   }>;
   hasInPage: boolean;
+  /** For a change of access: without it Chrome no longer says which tabs show LinkedIn. */
+  isToEveryTab?: boolean;
 }>;
 
 /** Chrome reports an error if no page is open that listens. That is the normal case. */
@@ -20,12 +22,12 @@ const ignore = () => undefined;
  * script gets it too (RS-03). It never fails, and it does not wait for the screens.
  */
 export const createBroadcast =
-  ({ api, hasInPage }: Options) =>
+  ({ api, hasInPage, isToEveryTab = false }: Options) =>
   async (): Promise<void> => {
     api.runtime.sendMessage(SIGNAL).catch(ignore);
     if (!hasInPage) return;
-    // Without access to LinkedIn, Chrome lists no tab. Then no page script runs either.
-    const tabs = await api.tabs.query({ url: LINKEDIN_TABS }).catch(() => []);
+    const filter = isToEveryTab ? {} : { url: LINKEDIN_TABS };
+    const tabs = await api.tabs.query(filter).catch(() => []);
     for (const { id } of tabs) {
       if (id !== undefined) api.tabs.sendMessage(id, SIGNAL).catch(ignore);
     }

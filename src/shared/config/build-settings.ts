@@ -111,3 +111,7 @@ export function versionName({ channel }: BuildSettings, version: string): string
     ? `${version} (beta)`
     : `${version} (development build, not for release)`;
 }
+
+/** Printed by each build, because a forgotten `.env` can put a service into it. */
+export const searchServicesLine = ({ parts }: BuildSettings): string =>
+  `Search services in this build: ${parts.searchServices.join(", ") || "none"}`;

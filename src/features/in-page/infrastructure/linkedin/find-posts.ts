@@ -1,12 +1,13 @@
 import type { Target } from "../../domain/page-adapter";
+import { ownerOf } from "./box-owner";
 import { classifyPage } from "./classify";
 import { closest, contains, isConnected, isShown, some } from "./dom";
 import {
-  commentAround,
   EDITOR,
   hasPostAddress,
   hasPostStructure,
   hasRole,
+  identityOf,
   isAdvertisement,
   isComment,
   isLabelledEditor,
@@ -64,23 +65,39 @@ export const editorsOf = (post: Element): readonly Element[] =>
 export const isStillPost = (post: Element) =>
   isConnected(post) && hasPosts() && isPost(post, () => true);
 
-export function findTargets(post: Element): readonly Target[] {
-  if (!isStillPost(post)) return [];
-  const editors = editorsOf(post).map((composer) => ({
-    composer,
-    comment: commentAround(post, composer),
-  }));
-  const own = editors.filter(({ comment }) => !comment);
-  // Two boxes that could both be the post's: none is taken.
-  const composer = own.length === 1 && own[0] ? own[0].composer : null;
-  const replies = editors.flatMap(({ composer, comment }): readonly Target[] =>
-    comment ? [{ kind: "reply", post, composer, comment }] : [],
-  );
-  return [{ kind: "post", post, composer }, ...replies];
+/** The box of the post itself. Two that could both be it are unclear, and none is taken. */
+export function ownBoxOf(post: Element): Element | "closed" | "unclear" {
+  const owners = editorsOf(post).map((box) => ({ box, owner: ownerOf(post, box) }));
+  const [own, second] = owners.filter(({ owner }) => owner === "post");
+  if (own) return second ? "unclear" : own.box;
+  return owners.some(({ owner }) => owner === "unclear") ? "unclear" : "closed";
 }
 
-/** Whether a reply box is still where it was when it was found. */
-export const isStillReply = ({ post, composer, comment }: Extract<Target, { kind: "reply" }>) =>
-  isStillPost(post) &&
-  editorsOf(post).includes(composer) &&
-  commentAround(post, composer) === comment;
+const replyIdentity = (post: Element, comment: Element) =>
+  `${identityOf(post) ?? ""} ${identityOf(comment) ?? ""}`;
+
+export function findTargets(post: Element): readonly Target[] {
+  if (!isStillPost(post)) return [];
+  const own = ownBoxOf(post);
+  const composer = typeof own === "string" ? null : own;
+  const replies = editorsOf(post).flatMap((composer): readonly Target[] => {
+    const comment = ownerOf(post, composer);
+    if (typeof comment === "string") return [];
+    const identity = replyIdentity(post, comment);
+    return [{ kind: "reply", post, composer, comment, identity }];
+  });
+  return [{ kind: "post", post, composer, identity: identityOf(post) }, ...replies];
+}
+
+/** Whether a target is still the same post or comment, with its reply box where it was. */
+export function isStillThere(target: Target): boolean {
+  const { post, identity } = target;
+  if (!isStillPost(post)) return false;
+  if (target.kind === "post") return identityOf(post) === identity;
+  const { composer, comment } = target;
+  return (
+    replyIdentity(post, comment) === identity &&
+    editorsOf(post).includes(composer) &&
+    ownerOf(post, composer) === comment
+  );
+}

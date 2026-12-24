@@ -1,6 +1,6 @@
 /**
- * Opens a page of the made-up LinkedIn with Luddy's trigger in it. Until T-060 registers the script,
- * the worker starts it here, as Chrome will do later.
+ * Opens a page of the made-up LinkedIn. In in-page mode Chrome starts Luddy's trigger there by itself.
+ * A test that must do something before that opens the page bare and starts the trigger later.
  */
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 import { PAGES, type PageName } from "../../fixtures/linkedin/v1/pages";
@@ -32,8 +32,15 @@ export async function openLinkedIn(
   return page;
 }
 
+/** Without a trigger, until `startTrigger` or the next change of the settings. */
+export async function openBare(luddy: Luddy, name: PageName): Promise<Page> {
+  await luddy.worker.evaluate(() => chrome.scripting.unregisterContentScripts());
+  return openLinkedIn(luddy, name);
+}
+
+/** With a note of every text that Luddy reads, from the beginning. */
 export async function openWithTrigger(luddy: Luddy, name: PageName): Promise<Page> {
-  const page = await openLinkedIn(luddy, name);
+  const page = await openBare(luddy, name);
   await inject(luddy.worker, page, `func: ${installTextTraps.toString()}`);
   await startTrigger(luddy.worker, page);
   return page;
@@ -44,6 +51,9 @@ export const textReads = (worker: Worker, page: Page) =>
   inject(worker, page, `func: ${takeTextReads.toString()}`);
 
 export const triggersIn = (page: Page) => page.locator("luddy-trigger").getByRole("button");
+
+/** The one card that is open. */
+export const cardIn = (page: Page) => page.getByRole("region", { name: "Luddy drafts" });
 
 /** What a trigger covers. A dialog floats over the page behind it, so that is not compared. */
 export const overlaps = (page: Page) =>

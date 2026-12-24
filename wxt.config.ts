@@ -4,6 +4,7 @@ import packageJson from "./package.json" with { type: "json" };
 import {
   compileTimeConstants,
   readBuildSettings,
+  searchServicesLine,
   versionName,
 } from "./src/shared/config/build-settings";
 
@@ -55,6 +56,7 @@ export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   manifest: manifestFor,
   hooks: {
+    "build:before": (wxt) => wxt.logger.info(searchServicesLine(settingsFor(wxt.config))),
     "entrypoints:found": (wxt, entrypoints) => {
       if (settingsFor(wxt.config).parts.inPage) return;
       const kept = entrypoints.filter(({ name }) => !IN_PAGE_ENTRYPOINTS.has(name));

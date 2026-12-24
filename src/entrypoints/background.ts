@@ -1,6 +1,10 @@
 import { defineBackground } from "wxt/utils/define-background";
 import { consentWorker } from "@/features/consent/worker";
 import { draftingJobs, draftingWorker } from "@/features/drafting/worker";
+import {
+  syncTriggerScript,
+  watchAccess,
+} from "@/features/in-page/application/trigger-registration";
 import { inPageWorker } from "@/features/in-page/worker";
 import { modeWorker } from "@/features/mode/worker";
 import { createSelectionMenu, registerSelectionMenu } from "@/features/panel/selection";
@@ -34,16 +38,47 @@ const FEATURES = [
 ];
 const FEATURE_JOBS = [providersJobs, draftingJobs, researchJobs];
 
+/** If it fails, the next start or change tries again. Until then the trigger hides itself. */
+const followSettings = ({ state, logger }: WorkerServices) =>
+  void syncTriggerScript(state).catch(() => logger.log({ event: "subscriber_failed" }));
+
+function watchInPage(services: WorkerServices): void {
+  followSettings(services);
+  const onChange = createBroadcast({ api: chrome, hasInPage: true, isToEveryTab: true });
+  watchAccess(async () => {
+    await onChange();
+    followSettings(services);
+  });
+}
+
+type OpenPanel = (tabId: number) => Promise<void>;
+
+function watchPanelAndInstall(services: WorkerServices, openPanel: OpenPanel): void {
+  // For the toolbar button and the shortcut. Without it the panel still opens from Chrome's menu.
+  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+  const useText = createSelectionMenu({ ...services, openPanel, hasInPage: HAS_IN_PAGE });
+  chrome.contextMenus.onClicked.addListener((click, tab) => void useText(click, tab));
+  chrome.runtime.onInstalled.addListener(({ reason }) => {
+    // Chrome keeps the item while the worker sleeps, but not over an update.
+    registerSelectionMenu();
+    if (reason === "install") void services.events.publish({ type: "extension.installed" });
+  });
+}
+
 /**
  * Wiring only. Chrome ends this worker when it is idle and starts it again for the next event, so
  * every listener is registered before anything is waited for, and nothing is remembered here.
  */
 export default defineBackground(() => {
   const broadcast = createBroadcast({ api: chrome, hasInPage: HAS_IN_PAGE });
-  /** Running jobs are checked too. Nobody waits for that: it can ask Ollama. */
-  const onWrite = () => {
+  /**
+   * Running jobs are checked too. Nobody waits for that: it can ask Ollama. The pages learn of the
+   * change before the trigger script goes.
+   */
+  const onWrite = async () => {
     void jobs.recheck();
-    return broadcast();
+    await broadcast();
+    if (HAS_IN_PAGE) followSettings(services);
   };
   const session = createSessionStore(chrome.storage.session, { onIncoming: broadcast });
   const state = createStateRepository({ onWrite });
@@ -72,19 +107,12 @@ export default defineBackground(() => {
     logger,
   });
 
-  // For the toolbar button and the shortcut. Without it the panel still opens from Chrome's menu.
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => undefined);
+  if (HAS_IN_PAGE) watchInPage(services);
+  watchPanelAndInstall(services, openPanel);
   chrome.runtime.onConnect.addListener(jobs.accept);
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     void gate.answer(message, sender).then(sendResponse);
     // Chrome keeps the channel open for the answer.
     return true;
-  });
-  const useText = createSelectionMenu({ ...services, openPanel, hasInPage: HAS_IN_PAGE });
-  chrome.contextMenus.onClicked.addListener((click, tab) => void useText(click, tab));
-  chrome.runtime.onInstalled.addListener(({ reason }) => {
-    // Chrome keeps the item while the worker sleeps, but not over an update.
-    registerSelectionMenu();
-    if (reason === "install") void services.events.publish({ type: "extension.installed" });
   });
 });

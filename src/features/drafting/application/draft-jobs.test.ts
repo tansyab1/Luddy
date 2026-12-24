@@ -187,6 +187,30 @@ describe("a draft job", () => {
     expect((await workspace()).research).toBeNull();
   });
 
+  it("research about one comment never stands below drafts for another one", async () => {
+    const replyTo = (text: string): PostContext => ({
+      ...post,
+      text: "",
+      target: { role: null, text },
+    });
+    const research = {
+      mode: "claims-only",
+      ...{ researchId: "research-1", summary: "A summary." },
+      ...{ opinions: [], claims: [], inputShortened: false, searchFailed: false },
+      usage: { aiRequests: 1, searches: null },
+    } as const;
+    const source = replyTo("Comment A.");
+    await session.saveWorkspace(TAB, {
+      ...{ task: "reply", source, draftSet: null },
+      research: { ...research, opinions: [], claims: [] },
+    });
+
+    await draft(replyTo("Comment A."));
+    expect((await workspace()).research).toEqual(research);
+    await draft(replyTo("Comment B."));
+    expect((await workspace()).research).toBeNull();
+  });
+
   describe("with more text than the model can take", () => {
     const long = { ...post, text: `${"x".repeat(12_000)}THE END` };
 
