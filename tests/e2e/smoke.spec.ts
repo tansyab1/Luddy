@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { DRAFT_TIMEOUT_CLOUD_MS } from "../../src/shared/config/limits";
 import { TEST_LIMITS_KEY } from "../../src/shared/config/test-limits-key";
+import { PAGES } from "../fixtures/linkedin/v1/pages";
 import { expect, test } from "./support/fixtures";
 import { LINKEDIN_ORIGIN, OLLAMA_ORIGIN, PROVIDER_ORIGINS } from "./support/hosts";
 import { shortenTimeLimits } from "./support/time-limits";
@@ -121,7 +122,7 @@ test.describe("the harness reports", () => {
     await page.goto(`${LINKEDIN_ORIGIN}/feed/`);
 
     await page.evaluate(() => {
-      document.querySelector("button")?.click();
+      document.querySelector<HTMLElement>("form button[type=submit]")?.click();
       document.querySelector("form")?.requestSubmit();
     });
 
@@ -129,8 +130,8 @@ test.describe("the harness reports", () => {
     await expect.poll(() => found.push(...guard.take())).toBe(3);
     expect(found).toEqual([
       "spy activation: click on Post",
-      "spy activation: submit on Comment",
-      "spy activation: submit on Comment",
+      "spy activation: submit on Add a comment form",
+      "spy activation: submit on Add a comment form",
     ]);
   });
 
@@ -138,7 +139,7 @@ test.describe("the harness reports", () => {
     const page = await context.newPage();
     await page.goto(`${LINKEDIN_ORIGIN}/feed/`);
 
-    await page.getByRole("textbox", { name: "Comment" }).click();
+    await page.getByRole("textbox", { name: "Add a comment" }).first().click();
     await page.keyboard.type("Hello");
 
     expect(guard.take()).toEqual([]);
@@ -175,4 +176,39 @@ test("the e2e build takes shorter time limits from a test", async ({ worker }) =
   expect(
     await worker.evaluate((key) => Reflect.get(globalThis, key) as unknown, TEST_LIMITS_KEY),
   ).toEqual({ DRAFT_TIMEOUT_CLOUD_MS: 600 });
+});
+
+test.describe("the made-up LinkedIn", () => {
+  test("changes the address without loading a page", async ({ context, linkedin }) => {
+    const page = await context.newPage();
+    await page.goto(`${LINKEDIN_ORIGIN}/feed/`);
+    await page.evaluate(() => (document.documentElement.dataset.kept = "yes"));
+
+    await page.getByRole("link", { name: "Messages" }).click();
+
+    await expect(page.getByRole("heading", { name: "Made-up messages" })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/messaging/");
+    await expect(page.locator("html")).toHaveAttribute("data-kept", "yes");
+    expect(linkedin.visits()).toContain("GET /messaging/");
+  });
+
+  test("has a dialog that keeps the focus inside", async ({ context }) => {
+    const page = await context.newPage();
+    await page.goto(`${LINKEDIN_ORIGIN}${PAGES.dialog.path}`);
+
+    await page.getByRole("link", { name: "All news" }).focus();
+
+    await expect(page.getByRole("button", { name: "Close" })).toBeFocused();
+  });
+
+  test("runs under its own strict policy without a violation", async ({ context }) => {
+    const page = await context.newPage();
+    const faults: string[] = [];
+    page.on("console", (message) => message.type() === "error" && faults.push(message.text()));
+    for (const { path } of Object.values(PAGES)) {
+      await page.goto(`${LINKEDIN_ORIGIN}${path}`);
+    }
+
+    expect(faults).toEqual([]);
+  });
 });

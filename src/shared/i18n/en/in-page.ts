@@ -12,5 +12,10 @@ export const inPage = {
     steps: ["Open LinkedIn.", "Find the Luddy control on a post.", "Choose Draft comments."],
     reload: "Reload LinkedIn tabs that are already open.",
   },
+  trigger: {
+    label: "Luddy",
+    post: "Luddy: open for this post",
+    reply: "Luddy: open for this reply",
+  },
   buttons: {},
 } as const;

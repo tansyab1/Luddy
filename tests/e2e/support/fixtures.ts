@@ -32,13 +32,17 @@ const extensionFolder = (mode: BuildMode) =>
  * Waits until Chrome has installed and activated the worker. In Chrome 116 Playwright hands a worker
  * out before its script has run, and a request made at that moment crashes the worker's process. It
  * does so with an empty extension too. A crash during this wait still fails the test.
+ *
+ * Luddy has no listener for `install`, so only Chrome decides how long this takes. It has no limit of
+ * its own: on a busy machine a browser can need longer than the 5 s of `expect`, and the limit of the
+ * test still ends it.
  */
 async function untilActivated(worker: Worker): Promise<Worker> {
   const state = () =>
     worker.evaluate(
       () => (globalThis as { serviceWorker?: { state: string } }).serviceWorker?.state,
     );
-  await expect.poll(state, "the worker is activated").toBe("activated");
+  await expect.poll(state, { message: "the worker is activated", timeout: 0 }).toBe("activated");
   return worker;
 }
 

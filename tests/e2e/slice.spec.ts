@@ -63,11 +63,10 @@ test("install, agree, side panel only, connect, paste, three drafts, copy", asyn
 
   expect(await feed.content()).toBe(pageBefore);
   await feed.bringToFront();
-  await feed.getByRole("textbox", { name: "Comment" }).click();
+  const commentBox = feed.getByRole("textbox", { name: "Add a comment" }).first();
+  await commentBox.click();
   await feed.keyboard.press("ControlOrMeta+V");
-  await expect(feed.getByRole("textbox", { name: "Comment" })).toHaveValue(
-    `${DRAFTS.insight} My own words.`,
-  );
+  await expect(commentBox).toHaveText(`${DRAFTS.insight} My own words.`);
   expect(provider.requests().map(requestName)).toEqual(["connection_test", "drafts"]);
 });
 
