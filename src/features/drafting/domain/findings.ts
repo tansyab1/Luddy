@@ -1,6 +1,7 @@
 /**
  * Findings in a request for drafts (FR-27, SR-29). Their words come from the web and from a model, so
- * they travel as data only. The model learns titles and no address: code adds the addresses.
+ * they travel as data only. The model learns titles and no address: code adds the addresses, and takes
+ * them off again before a draft is changed (`withheld-links.ts`).
  */
 import type { FindingClaim } from "@/features/research/domain/finding";
 import { DRAFT_MAX_CHARS } from "@/shared/config/limits";
@@ -40,13 +41,24 @@ export function budgetBeside(claims: readonly FindingClaim[], budget: Budget): B
   return { ...budget, maxBytes: Math.max(0, budget.maxBytes - bytesOf(added)) };
 }
 
-/** The first address of each claim, from the registry. One that has no room in a comment is left out. */
-export function linksOf(claims: readonly FindingClaim[]): readonly string[] {
-  const addresses = claims.flatMap(({ sources: [first] }) => parseAddress(first?.url)?.href ?? []);
-  return [...new Set(addresses)].reduce<readonly string[]>((kept, address) => {
+export type SourceLinks = Readonly<{
+  added: readonly string[];
+  /** How many had no room in a comment. The user is told. */
+  leftOut: number;
+}>;
+
+/** A gap to fill in stands in square brackets, so an address must have none. */
+const withoutBrackets = (address: string) => address.replaceAll("[", "%5B").replaceAll("]", "%5D");
+
+/** The first address of each claim, from the registry. */
+export function linksOf(claims: readonly FindingClaim[]): SourceLinks {
+  const found = claims.flatMap(({ sources: [first] }) => parseAddress(first?.url)?.href ?? []);
+  const addresses = [...new Set(found.map(withoutBrackets))];
+  const added = addresses.reduce<readonly string[]>((kept, address) => {
     const all = [...kept, address];
     return linkPart(all).length <= LINKS_MAX_CHARS ? all : kept;
   }, []);
+  return { added, leftOut: addresses.length - added.length };
 }
 
 const linkPart = (links: readonly string[]) =>

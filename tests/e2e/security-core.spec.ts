@@ -13,7 +13,7 @@ const refusal = (reason: string) => ({ v: 1, ok: false, error: { code: "policy",
 /** The answer to `page.view-state` when every check has said yes and no provider is set up. */
 const passed = {
   ...{ v: 1, ok: true },
-  data: { destination: null, textBudget: null, pendingIntentId: null },
+  data: { destination: null, textBudget: null },
 };
 
 const openApp = async (context: BrowserContext, extensionId: string) => {

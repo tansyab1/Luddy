@@ -153,16 +153,17 @@ const changeRule = (change: DraftChange) =>
     ? "Make the text in `draft` about half as long. Keep its main point, its language and its tone."
     : `Make the text in \`draft\` ${TONES[change.tone]}. Keep its content, its language and about its length.`;
 
-/** One request for a new version of one draft. `text` is what the user sees now, edited or not. */
+/** One request for a new version of one draft. `text` is what the user sees now, edited or not,
+ * but without links that code has added. `maxChars`: less than a comment holds if they come back. */
 export function adjustRequest(
-  context: Context & Readonly<{ text: string; change: DraftChange }>,
+  context: Context & Readonly<{ text: string; change: DraftChange; maxChars?: number }>,
 ): GenerateRequest {
-  const { text, change, voice } = context;
+  const { text, change, voice, maxChars = DRAFT_MAX_CHARS } = context;
   return {
     instructions: joined(
       changeRule(change),
       "Add no new claim. Keep each gap in square brackets and each web address of the draft as it is, or leave it out.",
-      ...rulesFor(DRAFT_MAX_CHARS),
+      ...rulesFor(maxChars),
       ...voiceRules(voice, change.kind !== "tone"),
     ),
     input: dataOf(context, text),

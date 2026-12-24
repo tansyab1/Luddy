@@ -4,11 +4,12 @@ import { activate } from "./application/activate";
 import { viewState } from "./application/view-state";
 
 export const inPageWorker: FeatureWorker = (services) => ({
-  "page.view-state": ({ tabId }) =>
-    viewState(
-      { ...services, readModelFact: modelFactReader(), contextSizeOf: contextSizeReader() },
-      tabId,
-    ),
+  "page.view-state": () =>
+    viewState({
+      ...services,
+      readModelFact: modelFactReader(),
+      contextSizeOf: contextSizeReader(),
+    }),
   "page.activate": async ({ tabId }) => {
     await activate(tabId);
     return {};

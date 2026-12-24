@@ -8,6 +8,7 @@ import {
   readAnswer,
 } from "@/features/providers/domain/provider";
 import type { ReadVoice } from "@/features/voice/application/voice-for-drafts";
+import { DRAFT_MAX_CHARS } from "@/shared/config/limits";
 import type { Draft, PostContext, VoiceProfile, Workspace } from "@/shared/messaging/contracts";
 import { AppFailure, type ProviderType } from "@/shared/messaging/errors";
 import type { JobContext, JobHandlers } from "@/shared/messaging/jobs";
@@ -19,7 +20,9 @@ import { budgetBeside, findingData, withLinks, wordsBeside } from "../domain/fin
 import { fitSource } from "../domain/fit-source";
 import { adjustRequest, draftRequest } from "../domain/prompt";
 import { quotesSample } from "../domain/sample-quotes";
+import { withholdLinks } from "../domain/withheld-links";
 import { unknownDraft } from "./draft-set";
+import { refusedFindings } from "@/features/research/application/findings-intent";
 import { type Findings, NO_FINDINGS, takeFindings } from "./findings-input";
 
 type Options = Readonly<{
@@ -161,14 +164,16 @@ function replaceable(workspace: Workspace | null, setId?: string): Workspace | n
 const createDraft =
   ({ session, ask }: Tools): NonNullable<JobHandlers["draft"]> =>
   async ({ tabId, request }, context) => {
-    const { task, source, intentId, isPartKnown, replaces } = request;
+    const { task, source, isPartKnown, replaces } = request;
+    const intentId = "intentId" in request ? request.intentId : undefined;
     if (tabId === null) throw notAvailable();
     replaceable(await readWorkspace(session, tabId), replaces);
     const { claims, links } =
       intentId === undefined
         ? NO_FINDINGS
         : await takeFindings(session, { tabId, intentId, source });
-    const maxChars = wordsBeside(links);
+    const added = links?.added ?? [];
+    const maxChars = wordsBeside(added);
     const incoming = await session.readIncoming(tabId);
     context.report({ type: "progress", step: "drafting" });
     const texts = await ask(context, {
@@ -177,7 +182,7 @@ const createDraft =
       answer: draftsAnswer(maxChars),
     });
     const drafts = texts.map(({ angle, text }) => ({
-      ...{ draftId: crypto.randomUUID(), angle, text: withLinks(text, links) },
+      ...{ draftId: crypto.randomUUID(), angle, text: withLinks(text, added) },
     }));
     const setId = crypto.randomUUID();
     await context.store(async () => {
@@ -190,6 +195,7 @@ const createDraft =
           draftSet: {
             setId,
             isUsed: false,
+            ...(links && { links: { ...links, added: [...added] } }),
             drafts: drafts.map((one) => ({ ...one, editedText: null })),
           },
           ...keptResearch(earlier, source),
@@ -197,8 +203,20 @@ const createDraft =
       });
       if (incoming) await session.dropIncoming(tabId, incoming.incomingId);
     });
-    return { kind: "draft", setId, drafts };
+    const linksLeftOut = links?.leftOut ?? 0;
+    return { kind: "draft", setId, drafts, ...(linksLeftOut > 0 && { linksLeftOut }) };
   };
+
+/** Without links that code has added, the whole draft is the user's, and so are its addresses. */
+function wordsOf(text: string, added: readonly string[]) {
+  if (added.length === 0) {
+    return { words: text, maxChars: DRAFT_MAX_CHARS, restore: (answer: string) => answer };
+  }
+  const { hasRoom, ...withheld } = withholdLinks(text, added);
+  if (withheld.words === "") throw refusedFindings();
+  if (!hasRoom) throw new AppFailure({ code: "E14", reason: "text_too_long" });
+  return withheld;
+}
 
 const createAdjust =
   ({ session, ask }: Tools): NonNullable<JobHandlers["adjust"]> =>
@@ -208,13 +226,14 @@ const createAdjust =
     const workspace = await readWorkspace(session, tabId);
     const found = workspace && draftIn(workspace, draftId);
     if (!found) throw unknownDraft();
+    const { words, maxChars, restore } = wordsOf(text, workspace.draftSet?.links?.added ?? []);
     context.report({ type: "progress", step: "adjusting" });
-    const newText = await ask(context, {
-      asked: { source, isPartKnown, draft: text },
-      request: (texts) => adjustRequest({ ...texts, text, change }),
-      answer: adjustedAnswer(text),
+    const answer = await ask(context, {
+      asked: { source, isPartKnown, draft: words },
+      request: (texts) => adjustRequest({ ...texts, text: words, change, maxChars }),
+      answer: adjustedAnswer(words, maxChars),
     });
-    const changed: Draft = { draftId, angle: found.angle, text: newText };
+    const changed: Draft = { draftId, angle: found.angle, text: restore(answer) };
     const isStored = await context.store(() =>
       session.updateWorkspace(tabId, (current) => withDraft(current, changed)),
     );

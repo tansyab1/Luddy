@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useRef, useState } from "react";
 import { drafting } from "@/shared/i18n/en/drafting";
+import { findings } from "@/shared/i18n/en/findings";
 import { excerptOf } from "@/shared/lib/excerpt";
 import { type FocusPlan, useOutcomeFocus } from "@/shared/lib/use-focus-plan";
 import { ask } from "@/shared/messaging/client";
@@ -140,7 +141,7 @@ export function KeptDrafts(props: KeptDraftsProps) {
   const id = useId();
   const { set, drafts } = props.work;
   if (!set) return null;
-  const { setId, source } = set;
+  const { setId, source, linksLeftOut } = set;
   return (
     <section aria-labelledby={id} className="mt-2 flex flex-col gap-3">
       <h2
@@ -152,6 +153,11 @@ export function KeptDrafts(props: KeptDraftsProps) {
       >
         {drafting.draftsFor({ excerpt: excerptOf(source.target?.text ?? source.text) })}
       </h2>
+      {linksLeftOut > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {findings.linksLeftOut({ count: linksLeftOut })}
+        </p>
+      )}
       <DraftLedger
         key={setId}
         surface="panel"

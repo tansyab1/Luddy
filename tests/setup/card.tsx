@@ -27,7 +27,6 @@ const READY = {
     maxChars: number;
     maxBytes: number | null;
   }> | null,
-  pendingIntentId: null,
 };
 /** What the worker says to `page.view-state` from now on. */
 let viewState: () => Promise<unknown>;

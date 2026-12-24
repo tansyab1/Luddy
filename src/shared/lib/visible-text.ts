@@ -13,13 +13,15 @@
  * format, such as the Arabic ones around a number, are drawn, so they hide nothing and stay.
  *
  * Some signs are drawn as empty space of another width: Unicode does not tell to ignore them, but two
- * widths in a row write a message that looks like a gap. One of them stays, as in a Japanese indent or
- * before a French question mark. Of a row only one stays, and at the end of a line none. Between the
- * signs of Braille an empty cell is a sign too, so rows of that one cell stay there.
+ * widths in a row write a message that looks like a gap. One of them stays, as before a French
+ * question mark. Of a row only one stays, and at the end of a line none. Two wide spaces stay at the
+ * start of a line, because Chinese paragraphs begin so. Between the signs of Braille an empty cell is
+ * a sign too, so rows of that one cell stay there. The space of Ogham is a drawn line, so it is an
+ * ordinary sign here.
  *
  * What stays can still carry a little that nobody sees, and a long text more of it: up to 1.6 bits for
  * each letter of a script with joiners, 2.6 for an emoji or a Syriac letter, and 4.3 for a Mongolian
- * letter, whose spelling has four forms and three joiners. Between two words one of 16 kinds of space
+ * letter, whose spelling has four forms and three joiners. Between two words one of 15 kinds of space
  * can stay (4 bits), and rows of ordinary spaces, tabs and empty lines stay as they are.
  */
 const CONTROL = "\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\ufff9-\\ufffb";
@@ -86,9 +88,12 @@ function keptOf(before: string, row: string, after: string): string {
   return `${form}${joiner}${hasMark ? SYRIAC_MARK : ""}`;
 }
 
-const ODD_BLANK = "\\u00a0\\u1680\\u2000-\\u200a\\u202f\\u205f\\u2800\\u3000";
+const ODD_BLANK = "\\u00a0\\u2000-\\u200a\\u202f\\u205f\\u2800\\u3000";
 const ODD = new RegExp(`[${ODD_BLANK}]`);
 const BLANKS = new RegExp(`[ \\t${ODD_BLANK}]+`, "g");
+/** The paragraphs of a Chinese text begin with two of these, those of a Japanese one with one. */
+const WIDE_BLANKS = /^\u3000+$/;
+const INDENT_MAX = 2;
 const LINE_END = /^[\r\n\u2028\u2029]?$/;
 const BRAILLE = /[\u2801-\u28ff]/;
 const EMPTY_CELLS = /^\u2800+$/;
@@ -100,6 +105,7 @@ function blankOf(row: string, before: string, after: string): string {
   if (LINE_END.test(after)) return "";
   if (EMPTY_CELLS.test(row) && BRAILLE.test(before + after)) return row;
   if (row.length === 1) return row;
+  if (LINE_END.test(before) && WIDE_BLANKS.test(row)) return row.slice(0, INDENT_MAX);
   return /[ \t]/.test(row) ? " " : odd;
 }
 const withoutBlankRows = (text: string): string =>

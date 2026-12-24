@@ -92,11 +92,6 @@ type Sample = readonly [name: string, schema: z.ZodType, value: Record<string, u
 const JOBS: Sample[] = [
   ["page draft", pageJobRequest, { ...JOB, kind: "draft", task: "comment", source }],
   [
-    "page draft from findings",
-    pageJobRequest,
-    { ...JOB, kind: "draft", task: "comment", source, intentId: "intent-1" },
-  ],
-  [
     "page adjust",
     pageJobRequest,
     {
@@ -224,7 +219,7 @@ const ONE_SHOT: Record<
   },
   "page.view-state": {
     requests: { page: {} },
-    response: { destination, textBudget, pendingIntentId: null },
+    response: { destination, textBudget },
   },
   "page.activate": { requests: { page: {} }, response: {} },
   "page.report": { requests: { page: { page: "supported" } }, response: {} },
@@ -489,6 +484,13 @@ describe("messages from LinkedIn's page", () => {
     const job = [...JOBS].find(([, , value]) => value.kind === kind)?.[2];
 
     expect(pageJobRequest.safeParse({ ...job, tabId: undefined }).success).toBe(false);
+  });
+
+  it("cannot hand over findings: no part of the page uses them", () => {
+    const draft = { ...JOB, kind: "draft", task: "comment", source, intentId: "intent-1" };
+
+    expect(pageJobRequest.safeParse(draft).success).toBe(false);
+    expect(panelJobRequest.safeParse({ ...draft, tabId: 7 }).success).toBe(true);
   });
 
   it("cannot name another tab", () => {

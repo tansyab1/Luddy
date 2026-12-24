@@ -10,6 +10,8 @@ type DraftSet = Readonly<{
   /** The text that the drafts were made from. */
   source: PostContext;
   drafts: readonly ShownDraft[];
+  /** Source links that had no room below the drafts. */
+  linksLeftOut: number;
 }>;
 /** The last request that changed one draft, with the text that it was given. */
 export type Adjustment = Readonly<{ draftId: string; change: DraftChange; before: string }>;
@@ -23,6 +25,7 @@ const storedSet = (workspace: Workspace | null): DraftSet | null =>
         setId: workspace.draftSet.setId,
         source: workspace.source,
         drafts: workspace.draftSet.drafts,
+        linksLeftOut: workspace.draftSet.links?.leftOut ?? 0,
       }
     : null;
 
@@ -32,6 +35,7 @@ const newSet = (job: JobState, source: PostContext | null): DraftSet | null =>
         setId: job.result.setId,
         source,
         drafts: job.result.drafts.map((draft) => ({ ...draft, editedText: null })),
+        linksLeftOut: job.result.linksLeftOut ?? 0,
       }
     : null;
 

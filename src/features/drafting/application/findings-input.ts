@@ -3,14 +3,14 @@ import type { FindingClaim } from "@/features/research/domain/finding";
 import type { PostContext } from "@/shared/messaging/contracts";
 import { isSameText, textOfResearch } from "@/shared/messaging/same-text";
 import type { SessionStore } from "@/shared/storage/session-store";
-import { linksOf } from "../domain/findings";
+import { linksOf, type SourceLinks } from "../domain/findings";
 
 export type Findings = Readonly<{
   claims: readonly FindingClaim[];
-  /** What code writes below each draft. Empty: the user did not ask for links. */
-  links: readonly string[];
+  /** What code writes below each draft. Null: the user did not ask for links. */
+  links: SourceLinks | null;
 }>;
-export const NO_FINDINGS: Findings = { claims: [], links: [] };
+export const NO_FINDINGS: Findings = { claims: [], links: null };
 
 type Asked = Readonly<{ tabId: number; intentId: string; source: PostContext }>;
 
@@ -28,5 +28,5 @@ export async function takeFindings(
   const workspace = stored.status === "ok" ? stored.value : null;
   if (!workspace || !isSameText(textOfResearch(workspace), source)) throw refusedFindings();
   const claims = chosenClaims(workspace, intent);
-  return { claims, links: intent.includeLinks ? linksOf(claims) : [] };
+  return { claims, links: intent.includeLinks ? linksOf(claims) : null };
 }

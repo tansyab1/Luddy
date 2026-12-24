@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { common } from "@/shared/i18n/en/common";
 import { drafting } from "@/shared/i18n/en/drafting";
+import { findings } from "@/shared/i18n/en/findings";
 import { iconsOf } from "@/shared/lib/destination-icons";
 import { type FocusPlan, useCancelFocus, useOutcomeFocus } from "@/shared/lib/use-focus-plan";
 import type { Destination } from "@/shared/messaging/contracts";
@@ -67,10 +68,13 @@ type StatusProps = Readonly<{ work: DraftWork; destination: Destination; isDisca
 /** What happens or has happened, in words. The first two are visible, the others only announced. */
 export const StatusWords = ({ work, destination, isDiscarded = false }: StatusProps) => {
   const { providerLabel: provider, model } = destination;
+  const leftOut = work.set?.linksLeftOut ?? 0;
+  const ready =
+    leftOut > 0 ? `${drafting.ready} ${findings.linksLeftOut({ count: leftOut })}` : drafting.ready;
   const words: Partial<Record<DraftWork["status"], string>> = {
     running: drafting.writing({ provider, model }),
     cancelled: common.cancelled,
-    done: drafting.ready,
+    done: ready,
   };
   const isVisible = work.status === "running" || work.status === "cancelled";
   return (

@@ -116,6 +116,9 @@ describe("ci.yml", () => {
       expect(script).toContain(`${part} `);
     }
     expect(script).toMatch(/pnpm build:e2e && playwright test .*\bmarkers\b/);
+    // Both features are part of the first release (T-084, T-086).
+    expect(script).toMatch(/ summary( |$)/);
+    expect(script).toMatch(/ findings( |$)/);
   });
 
   it("gives the secret scan the full history", () => {

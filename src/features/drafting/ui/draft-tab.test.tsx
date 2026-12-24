@@ -122,6 +122,30 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe("source links that had no room", () => {
+  const ONE = "1 source link was left out because it does not fit.";
+
+  it("are named beside the new drafts, and announced with them", async () => {
+    show();
+    await start();
+    await answer({ type: "result", result: { ...result, linksLeftOut: 1 } });
+
+    const heading = screen.getByRole("heading", { name: /^Drafts for/ });
+    expect(heading.nextElementSibling?.textContent).toBe(ONE);
+    const announced = screen.getByText(`Three drafts are ready. ${ONE}`);
+    expect(announced.getAttribute("role")).toBe("status");
+  });
+
+  it("are named again when the panel opens later, and nothing is said without one", () => {
+    const draftSet = stored.draftSet && { ...stored.draftSet, links: { added: [], leftOut: 2 } };
+    const { unmount } = show({ ...stored, draftSet });
+    expect(screen.getByText("2 source links were left out because they do not fit.")).toBeDefined();
+    unmount();
+    show(stored);
+    expect(screen.queryByText(/left out/)).toBeNull();
+  });
+});
+
 describe("before drafting", () => {
   it("explains what to do, and shows note and destination before the button", () => {
     show();

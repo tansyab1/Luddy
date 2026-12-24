@@ -9,7 +9,16 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -136,7 +145,8 @@ async function compareWithCommit(git, commit, folder) {
 
 /**
  * Tailwind obeys the ignore files of all folders above. A repository stops it from reading
- * `.gitignore` files there, but nothing stops it from reading `.ignore` files.
+ * `.gitignore` files there, but nothing stops it from reading `.ignore` files. Vite and Tailwind also
+ * take a package from a `node_modules` above, with a search that `stay-inside.mjs` does not see.
  * @param {string} work
  */
 async function closeOff(work) {
@@ -145,12 +155,10 @@ async function closeOff(work) {
   const above = (folder) =>
     dirname(folder) === folder ? [folder] : [folder, ...above(dirname(folder))];
   const found = above(work)
-    .map((folder) => join(folder, ".ignore"))
+    .flatMap((folder) => [join(folder, ".ignore"), join(folder, "node_modules")])
     .filter((file) => existsSync(file));
   if (found.length > 0) {
-    throw new Refusal(
-      `This can leave parts out of the package. Move it away:\n${found.join("\n")}`,
-    );
+    throw new Refusal(`This can change what is in the package. Move it away:\n${found.join("\n")}`);
   }
 }
 
@@ -291,8 +299,10 @@ async function packageRelease(root, args) {
 async function packageAlone(root, args) {
   await rm(join(root, RELEASE_FOLDER), { recursive: true, force: true });
   const signal = stopRequest(process);
-  const place = join(homedir(), PLACE);
-  await mkdir(place, { recursive: true, mode: 0o700 });
+  const named = join(homedir(), PLACE);
+  await mkdir(named, { recursive: true, mode: 0o700 });
+  // The home folder or the cache may be a link. Tailwind goes up from the real place.
+  const place = await realpath(named);
   const work = await mkdtemp(join(place, "build-"));
   try {
     console.log((await makePackage({ root, args, work, signal })).join("\n"));

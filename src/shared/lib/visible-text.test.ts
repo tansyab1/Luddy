@@ -85,7 +85,13 @@ describe("blank signs that Unicode does not tell to ignore", () => {
     ["the end of the text", "one\u2800", "one"],
     ["lines that only look empty", "one\n\u2800\n\u3000\n\u2003\ntwo", "one\n\n\n\ntwo"],
     ["before an indent", "one\n\u3000\u2003two", "one\n\u3000two"],
-    ["the space of Ogham and the mathematical one", "a\u1680\u205fb", "a\u1680b"],
+    [
+      "an indent of more than two wide spaces",
+      "\u3000\u3000\u3000一\n\u3000\u3000\u3000\u3000二",
+      "\u3000\u3000一\n\u3000\u3000二",
+    ],
+    ["two wide spaces inside a line", "一\u3000\u3000二", "一\u3000二"],
+    ["two wide spaces and another one", "\u3000\u3000\u2003一", "\u3000一"],
     ["signs between them that nobody sees", "one\u3000\u200b\u2003two", "one\u3000two"],
   ])("%s: a row carries nothing", (_, text, expected) => {
     expect(visibleText(text)).toBe(expected);
@@ -102,6 +108,8 @@ describe("blank signs that Unicode does not tell to ignore", () => {
 
   it.each([
     ["a Japanese indent", "\u3000今日は。\n\u3000明日は。"],
+    ["a Chinese indent", "\u3000\u3000今天。\n\u3000\u3000明天。\r\n\u3000\u3000好。"],
+    ["the line between words in Ogham", "\u1681\u1680\u1680\u1682\u1680\n\u1680"],
     ["a Japanese space between names", "山田\u3000太郎"],
     ["French punctuation", "Vraiment\u202f? \u00ab\u00a0oui\u00a0\u00bb"],
     ["a number with its unit", "12\u202f000\u00a0km, 5\u2009%"],

@@ -17,6 +17,8 @@ const POST = ANALYSIS.claims.map(({ text }) => text).join(" ");
 const PAGE = { url: "https://news.example/a", title: "A page", date: "2025-04-30" };
 const ANSWER = { kind: "success", content: madeUpAnswer, sources: [PAGE] } as const;
 const OPENAI = { mode: "side-panel", provider: "openai", search: "native" } as const;
+/** What the mock answers to a change of one draft. */
+const SHORTER = "Fewer handovers explain it: whoever hears the problem also fixes it.";
 const USE = "Use findings in a comment";
 const [ONE, TWO] = ["Use claim 1 in the drafts", "Use claim 2 in the drafts"] as const;
 
@@ -85,6 +87,49 @@ test("with links: the address of the page is below each draft (AC-027b)", async 
   await expect(draft(panel, "Add insight")).toHaveValue(`${DRAFTS.insight}\n\n${PAGE.url}`);
   expect(draftRequests(provider)).toHaveLength(1);
   expect(draftRequests(provider)[0]).not.toContain("news.example");
+});
+
+test(
+  "a link that has no room: the panel says so, fits and is accessible",
+  { tag: "@a11y" },
+  async ({ context, extensionId, provider }) => {
+    provider.use({ ...ANSWER, sources: [{ ...PAGE, url: `${PAGE.url}${"a".repeat(700)}` }] });
+    const panel = await openPanelPage(context, extensionId);
+    await research(panel);
+    await button(panel, USE).click();
+    await box(panel, ONE).click();
+    await box(panel, "Include source links").click();
+    await button(panel, "Draft with 1 finding").click();
+
+    const words = "1 source link was left out because it does not fit.";
+    await expect(panel.getByText(words, { exact: true })).toBeVisible();
+    await expect(panel.getByText(`Three drafts are ready. ${words}`)).toHaveRole("status");
+    await expect(draft(panel, "Add insight")).toHaveValue(DRAFTS.insight);
+    await expectFitAndAccessible(panel, PANEL_WIDTHS, "findings with a link left out");
+  },
+);
+
+test("Shorter: the model gets no address, and the link is still below the draft", async ({
+  context,
+  extensionId,
+  provider,
+}) => {
+  const panel = await openPanelPage(context, extensionId);
+  await research(panel);
+  await button(panel, USE).click();
+  await box(panel, ONE).click();
+  await box(panel, "Include source links").click();
+  await button(panel, "Draft with 1 finding").click();
+  await expect(draft(panel, "Add insight")).toHaveValue(`${DRAFTS.insight}\n\n${PAGE.url}`);
+
+  await panel
+    .getByRole("button", { name: /^Shorter/ })
+    .first()
+    .click();
+  await expect(draft(panel, "Add insight")).toHaveValue(`${SHORTER}\n\n${PAGE.url}`);
+  const sent = provider.requests().filter((one) => requestName(one) === "draft");
+  expect(sent).toHaveLength(1);
+  expect(JSON.stringify(sent[0]?.body)).not.toContain("news.example");
 });
 
 test("words in a page can neither choose nor send", async ({ context, extensionId, provider }) => {

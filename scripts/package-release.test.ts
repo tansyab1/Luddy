@@ -55,6 +55,8 @@ const POLICY = "release/policy.json";
 const CHECK = "scripts/check-release.mjs";
 
 let copy = "";
+/** Outside the copy, because its `node_modules` would lie above them. */
+let homes = "";
 const packageOf = (channel: string) =>
   join(copy, `.output/release/luddy-${packageJson.version}-${channel}.zip`);
 const git = (...args: string[]) =>
@@ -134,6 +136,7 @@ function changePackage(): void {
 
 beforeAll(() => {
   copy = mkdtempSync(join(tmpdir(), "luddy-package-"));
+  homes = mkdtempSync(join(tmpdir(), "luddy-homes-"));
   copyProject(copy);
   // Without it a build would take one from a folder above.
   cpSync(join(PROJECT, "tsconfig.json"), join(copy, "tsconfig.json"));
@@ -144,7 +147,9 @@ beforeAll(() => {
   git("init", "--quiet");
   commit(APPROVED);
 });
-afterAll(() => rmSync(copy, { recursive: true, force: true }));
+afterAll(() => {
+  for (const folder of [copy, homes]) rmSync(folder, { recursive: true, force: true });
+});
 
 describe("a package", { timeout: COMMAND_LIMIT_MS }, () => {
   let outcome: Outcome;
@@ -227,7 +232,7 @@ describe("a package", { timeout: COMMAND_LIMIT_MS }, () => {
 describe("a command that is told to stop", { timeout: COMMAND_LIMIT_MS }, () => {
   /** Stops the command as soon as it installs, and returns what then lies in its private place. */
   const stopWhileInstalling = async (path = PATH) => {
-    const home = mkdtempSync(join(copy, ".output/stop-"));
+    const home = mkdtempSync(join(homes, "stop-"));
     const place = join(home, PLACE);
     const env = { PATH: path, HOME: home, npm_config_store_dir: STORE, ...ENV };
     const args = ["scripts/package-release.mjs", "--channel", "beta"];
@@ -306,7 +311,7 @@ describe("two runs at once", { timeout: BUILD_LIMIT_MS }, () => {
   /** A run that stands still while it installs. */
   const startStandingRun = async () => {
     const [home, programs] = ["home-", "programs-"].map((name) =>
-      mkdtempSync(join(copy, `.output/${name}`)),
+      mkdtempSync(join(homes, name)),
     ) as [string, string];
     const standing = `#!${process.execPath}
       import fs from "node:fs";
@@ -357,7 +362,7 @@ describe("files above the build folder", { timeout: BUILD_LIMIT_MS }, () => {
 
   it("change nothing: the same commit gives the same package", async () => {
     const [clean, hostile] = ["clean-", "hostile-"].map((name) =>
-      mkdtempSync(join(copy, `.output/${name}`)),
+      mkdtempSync(join(homes, name)),
     ) as [string, string];
     const cache = join(hostile, ".cache");
     const place = join(hostile, PLACE);
@@ -379,12 +384,35 @@ describe("files above the build folder", { timeout: BUILD_LIMIT_MS }, () => {
   });
 
   it("a file that no boundary stops is named, and there is no package", async () => {
-    const home = mkdtempSync(join(copy, ".output/ignoring-"));
+    const home = mkdtempSync(join(homes, "ignoring-"));
     writeFileSync(join(home, ".ignore"), "*.tsx\n");
     const { code, said } = await run(["--channel", "beta"], { ...ENV, HOME: home });
     expect(said).toContain(join(home, ".ignore"));
     expect(code).toBe(1);
     expect(existsSync(join(copy, ".output/release"))).toBe(false);
+  });
+
+  it("a file above the real place of a linked cache is named too", async () => {
+    const [home, elsewhere] = ["linked-", "elsewhere-"].map((name) =>
+      mkdtempSync(join(homes, name)),
+    ) as [string, string];
+    mkdirSync(join(elsewhere, "cache"));
+    symlinkSync(join(elsewhere, "cache"), join(home, ".cache"));
+    writeFileSync(join(elsewhere, ".ignore"), "*.tsx\n");
+    const { code, said } = await run(["--channel", "beta"], { ...ENV, HOME: home });
+    expect(said).toContain(join(elsewhere, ".ignore"));
+    expect(code).toBe(1);
+    expect(existsSync(packageOf("beta"))).toBe(false);
+  });
+
+  it("a folder of packages above is named: Vite and Tailwind would take one from there", async () => {
+    const home = mkdtempSync(join(homes, "packages-"));
+    const above = join(home, "node_modules");
+    mkdirSync(above);
+    const { code, said } = await run(["--channel", "beta"], { ...ENV, HOME: home });
+    expect(said).toContain(above);
+    expect(code).toBe(1);
+    expect(existsSync(packageOf("beta"))).toBe(false);
   });
 
   it("a package that only a folder above holds is not loaded", async () => {

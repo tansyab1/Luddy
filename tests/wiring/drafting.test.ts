@@ -252,7 +252,6 @@ describe("what the card in LinkedIn's page learns (R-020)", () => {
           researchText: expect.any(String) as string,
         },
         textBudget: { maxChars: expect.any(Number) as number, maxBytes: null },
-        pendingIntentId: null,
       },
     });
     expect(JSON.stringify(answer)).not.toMatch(/made-up-words|wxyz|\/v1|voice|sample/i);

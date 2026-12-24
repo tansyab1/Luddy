@@ -44,9 +44,12 @@ export const draftsAnswer = (maxChars = DRAFT_MAX_CHARS): z.ZodType<DraftText[]>
         .refine(areDistinct),
     );
 
-/** For `readAnswer`: the new text. Addresses in `editedText` are the user's own and stay. */
-export const adjustedAnswer = (editedText: string): z.ZodType<string> =>
+/**
+ * For `readAnswer`: the new text. Addresses in `editedText` are the user's own and stay. `maxChars`:
+ * less if links are put back.
+ */
+export const adjustedAnswer = (editedText: string, maxChars = DRAFT_MAX_CHARS): z.ZodType<string> =>
   z
     .strictObject({ text: rawText })
     .transform(({ text }) => cleanDraft(text, addressesIn(editedText)))
-    .pipe(shownText(DRAFT_MAX_CHARS));
+    .pipe(shownText(maxChars));

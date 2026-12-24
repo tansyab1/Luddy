@@ -27,7 +27,7 @@
     "tokens:build": "node scripts/build-tokens.mjs",
     "tokens:check": "node scripts/build-tokens.mjs --check && node scripts/check-contrast.mjs",
     "test:e2e": "pnpm build:all && playwright test --project=chromium --project=production-build --grep-invert \"@nightly|@perf|@visual\"",
-    "test:e2e:first-release": "LUDDY_IN_PAGE=off LUDDY_GEMINI=off LUDDY_SEARCH_SERVICES=none pnpm build:e2e && playwright test --project=chromium --grep-invert \"@nightly|@perf|@visual\" markers onboarding side-panel privacy-data voice app-page accessibility keyboard edits ai-services",
+    "test:e2e:first-release": "LUDDY_IN_PAGE=off LUDDY_GEMINI=off LUDDY_SEARCH_SERVICES=none pnpm build:e2e && playwright test --project=chromium --grep-invert \"@nightly|@perf|@visual\" markers onboarding side-panel privacy-data voice app-page accessibility keyboard edits ai-services summary findings",
     "test:e2e:116": "pnpm build:all && playwright test --project=chrome-116 --grep-invert \"@nightly|@perf|@visual\"",
     "test:a11y": "pnpm build:e2e && playwright test --project=chromium --grep @a11y",
     "test:visual": "pnpm build:e2e && playwright test --project=chromium --grep @visual",

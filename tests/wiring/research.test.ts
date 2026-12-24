@@ -205,7 +205,7 @@ describe("research in the worker", () => {
 });
 
 describe("drafts from findings in the worker (AC-027)", () => {
-  type Answer = { ok: boolean; data?: { intentId?: string; pendingIntentId?: string } };
+  type Answer = { ok: boolean; data?: { intentId?: string } };
   const ask = (fields: object, sender = PANEL) =>
     new Promise<Answer>((resolve) =>
       message.mock.lastCall?.[0]({ v: 1, ...fields }, sender, (one) => resolve(one as Answer)),
@@ -256,19 +256,23 @@ describe("drafts from findings in the worker (AC-027)", () => {
     }
     await state.updateSettings({ mode: "in-page" });
     expect(await ask({ ...wanted, researchId, claimIds }, inPage)).toMatchObject({ ok: false });
-    expect(await ask({ type: "page.view-state" }, inPage)).toMatchObject({
-      data: { pendingIntentId: null },
-    });
   });
 
-  it("the page learns the ID of a waiting intent, and no word of a finding", async () => {
+  it("the page learns nothing of a waiting intent, not even its ID", async () => {
     const { researchId, claimIds } = await research();
     await state.updateSettings({ mode: "in-page" });
     const { data } = await ask({ ...wanted, researchId, claimIds });
     const seen = await ask({ type: "page.view-state" }, inPage);
-    expect(seen.data?.pendingIntentId).toBe(data?.intentId);
+    expect(seen).toMatchObject({ ok: true });
     const words = JSON.stringify(seen);
-    for (const secret of [researchId, ...claimIds, "news.example", "Small teams", "A page"]) {
+    for (const secret of [
+      data?.intentId ?? "",
+      researchId,
+      ...claimIds,
+      "news.example",
+      "Small teams",
+      "A page",
+    ]) {
       expect(words, secret).not.toContain(secret);
     }
   });

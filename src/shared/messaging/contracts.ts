@@ -171,7 +171,6 @@ const draftFields = {
   kind: z.literal("draft"),
   task: draftTask,
   source: postContext,
-  intentId: id.optional(),
   ...partNotice,
   /** The set with edits that the user gives up for the new one (AC-006c). */
   replaces: id.optional(),
@@ -193,7 +192,13 @@ export const pageJobRequest = z.discriminatedUnion("kind", [
 ]);
 
 export const panelJobRequest = z.discriminatedUnion("kind", [
-  z.strictObject({ ...jobBase, tabId, ...draftFields }).refine(hasTextForTask, MISSING_TEXT),
+  z
+    .strictObject({
+      ...{ ...jobBase, tabId, ...draftFields },
+      /** Findings for the drafts (FR-27). No part of LinkedIn's page can hand them over. */
+      intentId: id.optional(),
+    })
+    .refine(hasTextForTask, MISSING_TEXT),
   z.strictObject({ ...jobBase, tabId, ...adjustFields }),
   z.strictObject({
     ...jobBase,
@@ -229,6 +234,8 @@ const jobResult = z.discriminatedUnion("kind", [
     kind: z.literal("draft"),
     setId: id,
     drafts: z.array(draft).refine(threeAngles, "needs one draft for each angle"),
+    /** Source links that had no room in a comment. Missing: none. */
+    linksLeftOut: count.optional(),
   }),
   z.strictObject({ kind: z.literal("adjust"), draft }),
   z.strictObject({ kind: z.literal("research"), research: researchResult }),
@@ -380,6 +387,13 @@ const workspace = z.strictObject({
     .strictObject({
       setId: id,
       isUsed: z.boolean(),
+      /** What code wrote below each draft. A model never gets these addresses. */
+      links: z
+        .strictObject({
+          added: z.array(z.string().max(ADDRESS_MAX_CHARS)).max(CLAIMS_MAX_COUNT),
+          leftOut: count,
+        })
+        .optional(),
       drafts: z
         .array(draft.extend({ editedText: editedText.nullable() }))
         .refine(threeAngles, "needs one draft for each angle"),
@@ -493,8 +507,6 @@ export const MESSAGES = {
     response: z.strictObject({
       destination: destination.nullable(),
       textBudget: textBudget.nullable(),
-      /** A draft from findings that waits for this tab (R-027). */
-      pendingIntentId: id.nullable(),
     }),
   },
   "page.activate": { requests: { page: message("page.activate", {}) }, response: nothing },
