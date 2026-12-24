@@ -37,7 +37,7 @@ const providerWords = ({ provider, model, baseUrl }: Settings["providers"][numbe
   text.settings.provider({ provider: providerTexts.names[provider], model, address: baseUrl });
 
 const SettingsValue = ({ settings }: { settings: Settings }) => {
-  const { activeProvider, providers, mode, searchSource } = settings;
+  const { activeProvider, providers, triedProviders, mode, searchSource } = settings;
   const active = providers.find(({ provider }) => provider === activeProvider);
   const others = providers.filter((one) => one !== active);
   return (
@@ -47,6 +47,11 @@ const SettingsValue = ({ settings }: { settings: Settings }) => {
       </Fact>
       {others.map((one) => (
         <Fact key={one.provider} name={text.settings.other}>
+          {providerWords(one)}
+        </Fact>
+      ))}
+      {triedProviders.map((one) => (
+        <Fact key={one.provider} name={text.settings.tried}>
           {providerWords(one)}
         </Fact>
       ))}

@@ -47,23 +47,50 @@ function keyWords({ status, keyMode, last4 }: SecretInfo): string {
   return keyMode === "session" ? keys.session : keys.stored({ last4 });
 }
 
-const secretValue = (secret: SecretInfo | undefined, words = keyWords): Value => ({
-  lines: secret ? [words(secret)] : [],
-  isDamaged: secret?.status === "damaged",
-  damaged: keys.damaged,
-});
+const isDamagedKey = (secret: SecretInfo | undefined) => secret?.status === "damaged";
+function triedWords({ status, last4 }: SecretInfo): string {
+  if (status === "damaged") return text.values.triedDamagedKey;
+  return text.values.triedKey({ last4 });
+}
 
-function keyItems({ secrets }: StoredData): StoredItem[] {
+/** `known`: what is lost with the key that Luddy uses. */
+const reasonFor = ({ secrets, triedSecrets }: StoredData, id: SecretInfo["id"], known: string) => {
+  const has = (all: readonly SecretInfo[]) => all.some((one) => one.id === id);
+  return has(triedSecrets) && !has(secrets) ? text.reasons.triedKey : known;
+};
+
+/** The key that Luddy uses, and one that was only tried. Deleting the row deletes both. */
+function secretValue(
+  { secrets, triedSecrets }: StoredData,
+  id: SecretInfo["id"],
+  wordsOf = (words: string) => words,
+): Value {
+  const [saved, tried] = [secrets, triedSecrets].map((all) => all.find((one) => one.id === id));
+  const savedWords = saved && (isDamagedKey(saved) ? keys.damaged : keyWords(saved));
+  return {
+    lines: [savedWords, tried && triedWords(tried)]
+      .filter((words) => words !== undefined)
+      .map(wordsOf),
+    // With a second line that can be read, the row says both.
+    isDamaged: isDamagedKey(saved) && !tried,
+    damaged: keys.damaged,
+  };
+}
+
+function keyItems(data: StoredData): StoredItem[] {
   const found = TYPES.flatMap((type) => {
     const id = `provider:${type}` as const;
-    const secret = secrets.find((one) => one.id === id);
-    if (!secret) return [];
+    const value = secretValue(data, id);
+    if (value.lines.length === 0) return [];
     const provider = { provider: providerTexts.names[type] };
     const fields = {
       ...{ id, name: text.names.key(provider), item: text.items.key(provider) },
-      ...{ reason: text.reasons.key, remove: () => ask("secret.delete", { id }) },
+      ...{
+        reason: reasonFor(data, id, text.reasons.key),
+        remove: () => ask("secret.delete", { id }),
+      },
     };
-    return [itemOf(fields, secretValue(secret))];
+    return [itemOf(fields, value)];
   });
   if (found.length > 0) return found;
   const nothing = {
@@ -74,25 +101,18 @@ function keyItems({ secrets }: StoredData): StoredItem[] {
 }
 
 /** No service in this build: no row (R-030). */
-const searchKeyItems = (
-  { secrets }: StoredData,
-  services: readonly ServiceDescription[],
-): StoredItem[] =>
+const searchKeyItems = (data: StoredData, services: readonly ServiceDescription[]): StoredItem[] =>
   services.map(({ id: service, label }) => {
     const id = `search:${service}` as const;
     const fields = {
       ...{ id, name: text.names.searchKey, item: text.items.searchKey },
-      ...{ reason: text.reasons.searchKey, remove: () => ask("secret.delete", { id }) },
+      ...{
+        reason: reasonFor(data, id, text.reasons.searchKey),
+        remove: () => ask("secret.delete", { id }),
+      },
     };
-    const words = (secret: SecretInfo) =>
-      text.values.ofService({ service: label, words: keyWords(secret) });
-    return itemOf(
-      fields,
-      secretValue(
-        secrets.find((one) => one.id === id),
-        words,
-      ),
-    );
+    const ofService = (words: string) => text.values.ofService({ service: label, words });
+    return itemOf(fields, secretValue(data, id, ofService));
   });
 
 function consentItem({ consent, searchNoticeAcceptedFor, damaged }: StoredData): StoredItem {

@@ -88,11 +88,11 @@ Status legend: `todo` · `in-progress` · `review` · `done` · `blocked`
 | T-071 | Usage counts and activation flag | R-025, R-026, NR-009, NR-119 | T-031, T-049 | `src/features/usage/domain`, `src/features/usage/application`, `src/features/usage/worker.ts` | S | [P] | done |
 | T-072 | ST5: see and delete each item | R-016, R-025, NR-004, NR-118 | T-071, T-069, T-050, T-060 | `src/features/privacy-data/ui`, `src/features/privacy-data/application/delete-item.ts`, `src/features/privacy-data/application/delete-item.test.ts`, `src/features/privacy-data/worker.ts`, `src/shared/ui/data-row.tsx`, `src/shared/i18n/en/data.ts` | M | [P] | done |
 | T-073 | Delete everything | R-025, R-033, NR-117, NR-118 | T-072, T-065 | `src/features/privacy-data/application/delete-everything.ts`, `src/features/privacy-data/application/delete-everything.test.ts`, `src/features/privacy-data/ui/delete-everything.tsx`, `tests/e2e/privacy-data.spec.ts` | S | [P] | done |
-| T-074 | Performance budgets measured | NR-001, NR-002, NR-003 | T-067, T-071 | `.size-limit.json`, `tests/e2e/performance.spec.ts`, `.github/workflows/ci.yml` | M | [P] | todo |
-| T-075 | Lighthouse and the nightly 240 s job | NR-002, NR-003, NR-004 | T-074, T-015 | `tests/lighthouse`, `tests/e2e/nightly.spec.ts`, `.github/workflows/ci.yml`, `.github/workflows/nightly.yml` | S | [P] | todo |
-| T-076 | Accessibility sweep | R-006, R-028, NR-004 | T-073, T-070, T-066 | `tests/e2e/accessibility.spec.ts`, `tests/e2e/keyboard.spec.ts` | M | [P] | todo |
-| T-077 | Visual regression set | R-028, NR-004 | T-076 | `tests/e2e/visual.spec.ts`, `tests/e2e/visual.spec.ts-snapshots`, `.github/workflows/ci.yml` | S |  | todo |
-| T-078 | Security and privacy sweep | NR-005, NR-006, NR-009, NR-102, NR-115, NR-117, NR-119 | T-073, T-068, T-053 | `tests/e2e/markers.spec.ts`, `tests/security`, `docs/security` | M | [P] | todo |
+| T-074 | Performance budgets measured | NR-001, NR-002, NR-003 | T-067, T-071 | `.size-limit.json`, `tests/e2e/performance.spec.ts`, `.github/workflows/ci.yml` | M | [P] | done |
+| T-075 | Lighthouse and the nightly 240 s job | NR-002, NR-003, NR-004 | T-074, T-015 | `tests/lighthouse`, `tests/e2e/nightly.spec.ts`, `.github/workflows/ci.yml`, `.github/workflows/nightly.yml` | S | [P] | done |
+| T-076 | Accessibility sweep | R-006, R-028, NR-004 | T-073, T-070, T-066 | `tests/e2e/accessibility.spec.ts`, `tests/e2e/keyboard.spec.ts` | M | [P] | done |
+| T-077 | Visual regression set | R-028, NR-004 | T-076 | `tests/e2e/visual.spec.ts`, `tests/e2e/visual.spec.ts-snapshots`, `.github/workflows/ci.yml` | S |  | done |
+| T-078 | Security and privacy sweep | NR-005, NR-006, NR-009, NR-102, NR-115, NR-117, NR-119 | T-073, T-068, T-053 | `tests/e2e/markers.spec.ts`, `tests/security`, `docs/security` | M | [P] | done |
 | T-079 | Release policy check and packaging | R-030, R-035, NR-124 | T-006 | `scripts/check-release.mjs`, `scripts/check-release.test.ts`, `scripts/package-release.mjs`, `release` | M | [P] | todo |
 | T-080 | End to end: builds with parts left out | R-015, R-017, R-030 | T-079, T-054, T-072 | `tests/e2e/build-parts.spec.ts` | S | [P] | todo |
 | T-081 | Tools for the project owner and QA | R-024, NR-012 | T-067 | `scripts/sanitize-fixture.mjs`, `scripts/sanitize-fixture.test.ts`, `scripts/probe-context-menu` | S | [P] | todo |

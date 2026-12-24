@@ -483,6 +483,69 @@ describe("drafts that the user has changed", () => {
   });
 });
 
+describe("a pasted text with signs that nobody sees (review M1)", () => {
+  // The worker stores the text without them.
+  const SEEN = "Information matters.";
+  const PASTED = "Infor\u00admation\u200b matters.\u200e";
+  const edited = workspaceWith({ one: "My own words." });
+  const own = { ...edited, source: source({ text: SEEN }) };
+  const ofSeen = own.draftSet && {
+    ...own,
+    draftSet: { ...own.draftSet, source: source({ text: SEEN }) },
+  };
+  const paste = async () => {
+    await user.clear(field("Post text"));
+    await user.click(field("Post text"));
+    await user.paste(PASTED);
+  };
+
+  it("is the text of the drafts, so nobody is asked to give them up", async () => {
+    show({ workspace: ofSeen });
+    await paste();
+    expect(field("Post text").value).toBe(PASTED);
+    await press(START);
+
+    expect(screen.queryByText(/The drafts that you changed will be deleted/)).toBeNull();
+    expect(requests[0]).toMatchObject({ kind: "research", source: { text: SEEN } });
+    expect(requests[0]).not.toHaveProperty("replaces");
+  });
+
+  it("is the text of its finished research, so it folds above the results", async () => {
+    const view = show();
+    await paste();
+    await press(START);
+    await finish();
+    await view.change({
+      workspace: workspaceOf(searchResult(), { source: source({ text: SEEN }) }),
+    });
+
+    expect(screen.queryByLabelText("Post text")).toBeNull();
+  });
+
+  it("is no text at all if it holds nothing else", async () => {
+    show();
+    await user.click(field("Post text"));
+    await user.paste("\u200b\u00ad");
+    await press(START);
+
+    expect(requests).toEqual([]);
+    expect(document.activeElement).toBe(field("Post text"));
+  });
+
+  it("is not lost if other text comes, so nobody is asked", async () => {
+    const workspace = workspaceOf(null, { source: source({ text: SEEN }) });
+    const view = show({ workspace });
+    await paste();
+    const ofCard = source({ origin: "page", text: "The post of the card." });
+    await view.change({
+      ...{ workspace, incoming: { incomingId: "in-2", tab: "research", source: ofCard } },
+    });
+
+    expect(screen.queryByRole("button", { name: "Use new text" })).toBeNull();
+    expect(field("Post text").value).toBe("The post of the card.");
+  });
+});
+
 it("a run is still there after a look at a list of claims that came from elsewhere", async () => {
   const view = await begin();
   await view.change({ workspace: workspaceOf(claimsOnly()) });

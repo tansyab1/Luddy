@@ -1,23 +1,11 @@
 /** Cleaning of model text (SR-11). */
 import { drafting } from "@/shared/i18n/en/drafting";
+import { visibleText } from "@/shared/lib/visible-text";
 import { findAddresses } from "./web-addresses";
 
 const LINE_BREAK = /\r\n?|\u2028|\u2029/g;
-/**
- * Joiners and emoji variants that belong to the writing: between two emoji, after an emoji, and
- * between letters of scripts that use them. Everywhere else they could hide a message.
- */
-const NEEDED =
-  /(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\ufe0f])\u200d(?=\p{Extended_Pictographic})|(?<=[\p{Extended_Pictographic}#*\d])\ufe0f|(?<=[\p{Script=Arabic}\p{Script=Devanagari}])[\u200c\u200d](?=[\p{Script=Arabic}\p{Script=Devanagari}])/u;
-/** Everything without a shape of its own, and characters that change the direction. */
-const HIDDEN = /[\p{Default_Ignorable_Code_Point}\ufff9-\ufffb]|(?![\n\t])\p{Cc}/u;
-const NEEDED_OR_HIDDEN = new RegExp(`(${NEEDED.source})|${HIDDEN.source}`, "gu");
-
-/** Text that shows everything it holds. */
-export const withoutHidden = (text: string): string =>
-  text
-    .replace(LINE_BREAK, "\n")
-    .replace(NEEDED_OR_HIDDEN, (_hidden, needed: string | undefined) => needed ?? "");
+/** Text that shows everything it holds, with one kind of line break. */
+export const withoutHidden = (text: string): string => visibleText(text.replace(LINE_BREAK, "\n"));
 
 // Web addresses
 export const addressesIn = (text: string): readonly string[] =>

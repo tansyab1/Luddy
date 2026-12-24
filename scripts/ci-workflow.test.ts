@@ -101,8 +101,8 @@ describe("ci.yml", () => {
       e2e: [INSTALL, BROWSERS, "pnpm test:e2e"],
       "e2e-116": [INSTALL, BROWSERS, "pnpm test:e2e:116"],
       // T-077 and T-074 remove the option when their first tests exist.
-      visual: [INSTALL, BROWSERS, "pnpm test:visual --pass-with-no-tests"],
-      performance: [INSTALL, BROWSERS, "pnpm test:perf --pass-with-no-tests"],
+      visual: [INSTALL, BROWSERS, "pnpm test:visual"],
+      performance: [INSTALL, BROWSERS, "pnpm test:perf"],
       lighthouse: [INSTALL, BROWSERS, "pnpm test:lighthouse"],
     });
   });
@@ -111,11 +111,8 @@ describe("ci.yml", () => {
     expect(jobs.security).toContain("fetch-depth: 0");
   });
 
-  it("switches off Lighthouse only, and says until when", () => {
-    const off = Object.keys(jobs).filter((name) => jobs[name]?.includes("if: false"));
-
-    expect(off).toEqual(["lighthouse"]);
-    expect(jobs.lighthouse).toMatch(/if: false # .*T-0\d\d/);
+  it("switches off nothing", () => {
+    expect(Object.keys(jobs).filter((name) => /^ {4}if:/m.test(jobs[name] ?? ""))).toEqual([]);
   });
 });
 
@@ -129,7 +126,7 @@ describe("nightly.yml", () => {
     expect(commandsOf(jobsOf(workflow)["long-job"])).toEqual([
       INSTALL,
       BROWSERS,
-      "pnpm test:e2e:nightly --pass-with-no-tests",
+      "pnpm test:e2e:nightly",
     ]);
   });
 });

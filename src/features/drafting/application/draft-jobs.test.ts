@@ -163,6 +163,42 @@ describe("a draft job", () => {
     },
   );
 
+  describe("a writing sample (review L2)", () => {
+    const SAMPLE =
+      "Last spring we moved three teams to a four-day week, and the first month was honestly a mess.";
+    const quoted = { ...TEXTS, question: `The writing samples say: ${SAMPLE}` };
+    beforeEach(() => readVoice.mockResolvedValue({ ...VOICE, samples: ["Mine.", SAMPLE] }));
+
+    it("does not come back in a draft: the answer counts as unusable, after one request", async () => {
+      answerWith(quoted);
+
+      await expect(draft()).rejects.toMatchObject({
+        error: { code: "E9", reason: "wrong_shape", provider: "openai" },
+      });
+      expect(generate).toHaveBeenCalledOnce();
+      expect(store).not.toHaveBeenCalled();
+    });
+
+    it("does not come back in a change either", async () => {
+      const { drafts } = await draft();
+      answerWith({ text: SAMPLE });
+
+      await expect(adjust(drafts[0]?.draftId ?? "", "A thought.")).rejects.toMatchObject({
+        error: { reason: "wrong_shape" },
+      });
+      expect((await workspace()).draftSet?.drafts[0]).toMatchObject({ editedText: null });
+    });
+
+    it("may be there if the post or the user's own draft has these words", async () => {
+      answerWith(quoted);
+      const { drafts } = await draft({ ...post, text: `My post. ${SAMPLE}` });
+      answerWith({ text: SAMPLE });
+
+      const changed = await adjust(drafts[0]?.draftId ?? "", `${SAMPLE} And more.`);
+      expect(changed.draft.text).toBe(SAMPLE);
+    });
+  });
+
   it("sends and stores only through the runner", async () => {
     const refusal = new AppFailure({ code: "policy", reason: "consent_missing" });
     store.mockRejectedValue(refusal);

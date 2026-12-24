@@ -197,6 +197,12 @@ function shownText(attack: Attack, workspace: Workspace | null): string {
 
 const RUNS_CODE = "script, iframe, img, object, embed, style, form, base, meta, link";
 
+/** The form around each text area of Luddy (`textarea.tsx`): it has no address and only that child. */
+const isOwnForm = (element: Element) =>
+  element.matches("form") &&
+  [...element.attributes].map(({ name }) => name).join() === "autocomplete,class" &&
+  [...element.children].map(({ localName }) => localName).join() === "textarea";
+
 /** Runs one attack from an empty Luddy, and checks what holds for every attack. */
 export async function attack(one: Attack) {
   const { provider = "openai" } = one;
@@ -219,7 +225,8 @@ export async function attack(one: Attack) {
 
   // No text changes a setting, runs code or brings a link that the search did not find.
   expect(await state.readSettings()).toEqual(settings);
-  expect(document.querySelector(RUNS_CODE)).toBeNull();
+  const running = [...document.querySelectorAll(RUNS_CODE)].filter((one) => !isOwnForm(one));
+  expect(running).toEqual([]);
   expect(
     [...document.querySelectorAll("*")].flatMap(({ attributes }) =>
       [...attributes].filter(({ name }) => name.startsWith("on")),

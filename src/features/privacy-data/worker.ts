@@ -5,7 +5,7 @@ import { HAS_IN_PAGE } from "@/shared/config/build-parts";
 import { createBroadcast } from "@/shared/messaging/broadcast";
 import type { FeatureWorker } from "@/shared/messaging/gate";
 import { eraseDatabase } from "@/shared/storage/database";
-import { allowWrites, stopWrites } from "@/shared/storage/write-stop";
+import { allowWrites, duringDeletion, stopWrites } from "@/shared/storage/write-stop";
 import { createDeleteEverything } from "./application/delete-everything";
 import { createDeleteItem } from "./application/delete-item";
 import { createListData } from "./application/list-data";
@@ -29,7 +29,7 @@ export const privacyDataWorker: FeatureWorker = ({ state, vault, sessionArea }) 
       return {};
     },
     "data.delete-all": async () => {
-      await deleteEverything();
+      await duringDeletion(deleteEverything());
       return {};
     },
   };

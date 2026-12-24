@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { settled } from "./support/axe";
 import { cardIn, openLinkedIn, triggersIn } from "./support/in-page";
+import { loadPageCode } from "./support/page-code";
 import { expect, test } from "./support/setup";
 
 /** Every variable and every font that Luddy's own styles name. Anybody can read them in the build. */
@@ -84,6 +85,24 @@ test("the frame is there within 200 ms, then the card, which adds no font to the
   expect(linkedin.activations()).toEqual([]);
 });
 
+const HOSTILE_LOOK = `
+  html { font-size: 40px; --primary: red; --card: red; }
+  *, [data-luddy=card] { color: red !important; font-family: monospace !important; opacity: .5 !important;
+    text-transform: uppercase !important; --card: red !important; }
+  [data-luddy=card] { display: inline !important; }
+  section, h2 { background: red !important; }`;
+const NO_LAYOUT = "* { display: inline !important; }";
+/** Every row of the page becomes one line of small text. */
+const LOW_ROWS = `* { display: inline !important; padding: 0 !important; border: 0 !important;
+  font-size: 10px !important; line-height: 1 !important; }`;
+const TRIGGER_HEIGHT_PX = 28;
+const setRules = (page: Page, rules: string) =>
+  page.evaluate((text) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(text);
+    document.adoptedStyleSheets = [sheet];
+  }, rules);
+
 test("neither look leaks into the other, and the surface is opaque (NR-104)", async ({
   readyExtension,
   context,
@@ -92,22 +111,14 @@ test("neither look leaks into the other, and the surface is opaque (NR-104)", as
   const page = await openLinkedIn({ context }, "card-widths");
   await expect(triggersIn(page)).toHaveCount(3);
   // The page tries: every element, the host by name, inherited values, and Luddy's own variables.
-  await page.evaluate(() => {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(`
-      html { font-size: 40px; --primary: red; --card: red; }
-      *, [data-luddy=card] { color: red !important; font-family: monospace !important; opacity: .5 !important;
-        display: inline !important; text-transform: uppercase !important; --card: red !important; }
-      section, h2 { background: red !important; }`);
-    document.adoptedStyleSheets = [sheet];
-  });
+  // Its own layout stays for now, because a trigger goes away when its free place does (AC-001c).
+  await setRules(page, HOSTILE_LOOK);
   await triggersIn(page).first().click();
   await expect(cardIn(page)).toBeVisible();
-  expect(await styleOf(page, "[data-luddy=card]", "opacity", "display", "text-transform")).toEqual([
-    "1",
-    "block",
-    "none",
-  ]);
+  const hostLook = () => styleOf(page, "[data-luddy=card]", "opacity", "display", "text-transform");
+  expect(await hostLook()).toEqual(["1", "block", "none"]);
+  await setRules(page, HOSTILE_LOOK + NO_LAYOUT);
+  expect(await hostLook()).toEqual(["1", "block", "none"]);
   const [shadow, background, colour, family, size] = await styleOf(
     page,
     "[data-luddy=card] section",
@@ -125,6 +136,41 @@ test("neither look leaks into the other, and the surface is opaque (NR-104)", as
   await triggersIn(page).first().click();
   await expect(cardIn(page)).toBeVisible();
   expect(await pageLook(page)).toEqual(before);
+});
+
+test("triggers go when rules of the page take their place away, and come back with it; the open card stays (AC-001c)", async ({
+  readyExtension,
+  context,
+  linkedin,
+}) => {
+  await readyExtension(IN_PAGE);
+  const page = await openLinkedIn({ context }, "card-widths");
+  await expect(triggersIn(page)).toHaveCount(3);
+  await triggersIn(page).first().click();
+  await expect(cardIn(page).getByRole("button", { name: "Draft comments" })).toBeVisible();
+
+  await setRules(page, LOW_ROWS);
+  await expect(triggersIn(page)).toHaveCount(0);
+  // Luddy still knows the three posts. What is gone is a row as high as a trigger.
+  await loadPageCode(page);
+  const targets = await page.evaluate(() => {
+    const { linkedInAdapter: adapter } = luddyPageCode;
+    const posts = [...adapter.findPosts()].filter((one) => one !== null);
+    return posts
+      .flatMap((post) => adapter.findTargets(post))
+      .map((target) => {
+        const heights = (adapter.findRoom(target, null)?.rows ?? []).map((r) => r.bottom - r.top);
+        return { kind: target.kind, height: Math.max(0, ...heights) };
+      });
+  });
+  expect(targets.map(({ kind }) => kind)).toEqual(["post", "post", "post"]);
+  for (const { height } of targets) expect(height).toBeLessThan(TRIGGER_HEIGHT_PX);
+  await expect(cardIn(page).getByRole("button", { name: "Draft comments" })).toBeVisible();
+
+  await setRules(page, "");
+  await expect(triggersIn(page)).toHaveCount(3);
+  await expect(triggersIn(page).first()).toHaveAttribute("aria-expanded", "true");
+  expect(linkedin.activations()).toEqual([]);
 });
 
 test("follows a dark page (design-system §8)", async ({ readyExtension, context }) => {

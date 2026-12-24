@@ -1,6 +1,7 @@
 /** Between the fields that the user sees and the text of a request. */
 import { COMMENT_MAX_CHARS, COMMENTS_MAX_COUNT } from "@/shared/config/limits";
 import { cutAt } from "@/shared/lib/text-budget";
+import { visibleText } from "@/shared/lib/visible-text";
 import type { Incoming, PostContext, Workspace } from "@/shared/messaging/contracts";
 
 export type Task = Workspace["task"];
@@ -50,15 +51,28 @@ export const firstBase = (workspace: Workspace | null, incoming: Incoming | null
     ? baseOf(incoming.source, "comment")
     : { task: workspace?.task ?? "comment", source: workspace?.source ?? null };
 
-export const isSame = (one: SourceFields, other: SourceFields): boolean =>
-  one.task === other.task &&
-  one.post === other.post &&
-  one.target === other.target &&
-  one.comments === other.comments;
+/** What the worker keeps of the fields. The fields themselves stay as the user has filled them. */
+const cleaned = ({ task, post, target, comments }: SourceFields): SourceFields => ({
+  task,
+  post: visibleText(post),
+  target: visibleText(target),
+  comments: visibleText(comments),
+});
 
-/** What stands on the screen, and nothing else. Text that nobody touched keeps its roles. */
+/** Whether both say the same to the user. Stored text has lost the signs that nobody sees. */
+export function isSame(first: SourceFields, second: SourceFields): boolean {
+  const [one, other] = [cleaned(first), cleaned(second)];
+  return (
+    one.task === other.task &&
+    one.post === other.post &&
+    one.target === other.target &&
+    one.comments === other.comments
+  );
+}
+
+/** What a person sees on the screen, and nothing else. Text that nobody touched keeps its roles. */
 export function sourceFrom(fields: SourceFields, { task, source }: Base): PostContext {
-  const { post, target, comments } = fields;
+  const { post, target, comments } = cleaned(fields);
   const isReply = fields.task === "reply";
   const known = source && joined(source.comments) === comments ? source.comments : null;
   const split = comments

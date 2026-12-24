@@ -337,11 +337,13 @@ const ONE_SHOT: Record<
     requests: { app: {} },
     response: {
       secrets: [secretInfo],
+      triedSecrets: [secretInfo],
       settings: {
         ...{ mode: "side-panel", activeProvider: "openai", searchSource: "native" },
         providers: [
           { provider: "openai", model: "a-model", baseUrl: "https://api.example.invalid" },
         ],
+        triedProviders: [],
       },
       searchNoticeAcceptedFor: "openai",
       damaged: ["usage"],

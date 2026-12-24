@@ -176,6 +176,62 @@ describe.each([
     });
   });
 
+  describe("agreeing in one tab while another one deletes everything (review L4)", () => {
+    /** Holds the deletion where writes are stopped and nothing is erased yet. */
+    async function holdDeletion() {
+      const { remove } = area.area;
+      let goOn: (works: boolean) => void = () => undefined;
+      const held = new Promise<boolean>((resolve) => (goOn = resolve));
+      const erase = vi.spyOn(area.area, "remove").mockImplementation(async (keys) => {
+        if (!(await held)) throw new Error("made up");
+        await remove(keys);
+      });
+      const deletion = ask({ type: "data.delete-all" });
+      await vi.waitFor(() => expect(erase).toHaveBeenCalled());
+      let hasAgreed = false;
+      const agreement = ask({
+        type: "consent.agree",
+        disclosureVersion: DISCLOSURE_VERSION,
+      }).then((answer) => {
+        hasAgreed = true;
+        return answer;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(hasAgreed).toBe(false);
+      return { goOn, deletion, agreement };
+    }
+    /** What a request that was running wants to store at its end. */
+    const lateWrite = () =>
+      createStateRepository({ onWrite: () => Promise.resolve() }).addUsage({
+        ...{ date: "2026-12-24", event: "request_completed" },
+        ...{ providerType: "openai", outcome: "completed" },
+      });
+
+    it("waits for the end of the deletion, and nothing old is stored meanwhile", async () => {
+      const { goOn, deletion, agreement } = await holdDeletion();
+      await expect(lateWrite()).rejects.toThrow("WritesStopped");
+      goOn(true);
+
+      expect(await deletion).toEqual({ v: 1, ok: true, data: {} });
+      expect(await agreement).toEqual({ v: 1, ok: true, data: {} });
+      expect(Object.keys(await rawRecords("state"))).toEqual(["consent"]);
+      expect(await rawRecords("vault")).toEqual({});
+      expect(await ask({ type: "mode.set", mode: "side-panel" })).toMatchObject({ ok: true });
+    });
+
+    it("counts too if the deletion fails, and what is left can still be used", async () => {
+      const { goOn, deletion, agreement } = await holdDeletion();
+      goOn(false);
+
+      expect(await deletion).toMatchObject({ ok: false });
+      expect(await agreement).toEqual({ v: 1, ok: true, data: {} });
+      expect(await ask({ type: "data.list" })).toMatchObject({
+        data: { consent: { version: DISCLOSURE_VERSION }, settings: { activeProvider: "openai" } },
+      });
+      await lateWrite();
+    });
+  });
+
   it("after agreeing again, Luddy starts from nothing", async () => {
     await ask({ type: "data.delete-all" });
     expect(

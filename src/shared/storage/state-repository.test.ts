@@ -478,3 +478,33 @@ describe("the database", () => {
     expect((error as Error).cause).toBeUndefined();
   });
 });
+
+describe("waiting for the disk", () => {
+  const durabilities = async (write: () => Promise<void>) => {
+    await repository.saveConsent(consent);
+    const transaction = vi.spyOn(IDBDatabase.prototype, "transaction");
+    await write();
+    const used = transaction.mock.calls
+      .filter(([, mode]) => mode === "readwrite")
+      .map(([, , options]) => options?.durability);
+    transaction.mockRestore();
+    return used;
+  };
+
+  it.each([
+    ["a consent", () => repository.saveConsent(consent)],
+    ["a withdrawn consent", () => repository.deleteConsent()],
+    ["a setting", () => repository.updateSettings(settings)],
+    ["a provider", () => repository.saveProvider(provider)],
+    ["deleted counts", () => repository.deleteUsage()],
+  ])("%s is on the disk before Luddy goes on, also after a power cut", async (_name, write) => {
+    expect(await durabilities(write)).toEqual(["strict"]);
+  });
+
+  it.each([
+    ["counts", () => repository.addUsage(usage)],
+    ["counts that need consent", () => repository.addUsageIfAgreed(usage)],
+  ])("%s wait for nothing, because the next request would wait too (NR-003)", async (_n, write) => {
+    expect(await durabilities(write)).toEqual(["relaxed"]);
+  });
+});

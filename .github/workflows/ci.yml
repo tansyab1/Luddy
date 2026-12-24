@@ -137,9 +137,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Browsers
         run: pnpm browsers:install
-      # T-077 adds the first test and removes `--pass-with-no-tests`.
       - name: Screenshots
-        run: pnpm test:visual --pass-with-no-tests
+        run: pnpm test:visual
       - name: Keep the reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -166,9 +165,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: Browsers
         run: pnpm browsers:install
-      # T-074 adds the first test and removes `--pass-with-no-tests`.
       - name: Performance budgets
-        run: pnpm test:perf --pass-with-no-tests
+        run: pnpm test:perf
       - name: Keep the reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -180,7 +178,6 @@ jobs:
           retention-days: 7
 
   lighthouse:
-    if: false # Off until T-075 adds `tests/lighthouse/run.mjs` and removes this line.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

@@ -20,8 +20,8 @@ type Options = Readonly<{
 }>;
 type Missing = "post" | "target" | null;
 
-const missingIn = ({ task, target }: SourceFields, source: PostContext): Missing => {
-  if (task === "reply") return target.trim() === "" ? "target" : null;
+const missingIn = ({ task }: SourceFields, source: PostContext): Missing => {
+  if (task === "reply") return source.target === null ? "target" : null;
   return source.text.trim() === "" ? "post" : null;
 };
 

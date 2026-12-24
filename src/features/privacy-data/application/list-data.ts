@@ -6,9 +6,9 @@ import {
   type StoredData,
   MESSAGES,
 } from "@/shared/messaging/contracts";
-import { PROVIDER_TYPES } from "@/shared/messaging/errors";
+import { PROVIDER_TYPES, type ProviderType } from "@/shared/messaging/errors";
 import type { WorkerServices } from "@/shared/messaging/gate";
-import type { ReadResult } from "@/shared/storage/records";
+import type { ProviderConfig, ReadResult } from "@/shared/storage/records";
 
 type Services = Pick<WorkerServices, "state" | "vault">;
 type Options = Services & Readonly<{ settleFlag: () => Promise<void> }>;
@@ -23,43 +23,46 @@ const valueOf = <T>(stored: ReadResult<T>): T | null =>
 const isDamaged = (...stored: readonly ReadResult<unknown>[]) =>
   stored.some(({ status }) => status === "unreadable");
 
-/** A key that is only being tried must be seen as well, or nobody could delete it. */
-async function listSecrets(vault: Services["vault"]): Promise<SecretInfo[]> {
-  const found = await Promise.all(
-    SECRET_IDS.map(
-      async (id) => (await vault.describeSecret(id)) ?? (await vault.trial.describeSecret(id)),
-    ),
-  );
+type Secrets = Pick<Services["vault"], "describeSecret">;
+async function listSecrets(vault: Secrets): Promise<SecretInfo[]> {
+  const found = await Promise.all(SECRET_IDS.map((id) => vault.describeSecret(id)));
   return found.filter((secret) => secret !== null);
 }
 
+/** What was only tried is stored as well, so it must be seen, also beside what is saved. */
 async function readProviders(state: Services["state"]) {
-  const places = await Promise.all(
-    PROVIDER_TYPES.map(async (type) => ({
-      saved: await state.readProvider(type),
-      tried: await state.readTrial(type),
-    })),
-  );
-  const providers = places.flatMap(({ saved, tried }): Provider[] => {
-    const config = valueOf(saved) ?? valueOf(tried);
-    return config ? [{ provider: config.type, model: config.model, baseUrl: config.baseUrl }] : [];
-  });
-  return { providers, hasDamaged: places.some(({ saved, tried }) => isDamaged(saved, tried)) };
+  const listed = async (read: (type: ProviderType) => Promise<ReadResult<ProviderConfig>>) => {
+    const stored = await Promise.all(PROVIDER_TYPES.map(read));
+    const providers = stored.flatMap((one): Provider[] => {
+      const config = valueOf(one);
+      return config
+        ? [{ provider: config.type, model: config.model, baseUrl: config.baseUrl }]
+        : [];
+    });
+    return { providers, hasDamaged: isDamaged(...stored) };
+  };
+  const [saved, tried] = await Promise.all([listed(state.readProvider), listed(state.readTrial)]);
+  return {
+    providers: saved.providers,
+    triedProviders: tried.providers,
+    hasDamaged: saved.hasDamaged || tried.hasDamaged,
+  };
 }
 
 async function listSettings(state: Services["state"]) {
-  const [stored, { providers, hasDamaged }] = await Promise.all([
+  const [stored, { providers, triedProviders, hasDamaged }] = await Promise.all([
     state.readSettings(),
     readProviders(state),
   ]);
   const chosen = valueOf(stored);
   const settings: StoredData["settings"] =
-    chosen || providers.length > 0
+    chosen || providers.length > 0 || triedProviders.length > 0
       ? {
           mode: chosen?.mode ?? null,
           activeProvider: chosen?.activeProvider ?? null,
           searchSource: chosen?.searchSource ?? "none",
           providers,
+          triedProviders,
         }
       : null;
   return {
@@ -77,7 +80,10 @@ export const createListData =
     // The list is worth more than the flag. What is wrong with the record shows in the list.
     await settleFlag().catch(() => undefined);
     // First, because it fails if the store does not answer. The reads of `state` would say "damaged".
-    const secrets = await listSecrets(vault);
+    const [secrets, triedSecrets] = await Promise.all([
+      listSecrets(vault),
+      listSecrets(vault.trial),
+    ]);
     const [voice, consent, activation, usage, { hasDamagedSettings, ...settings }] =
       await Promise.all([
         vault.getVoice(),
@@ -89,6 +95,7 @@ export const createListData =
     const flags = valueOf(activation);
     return {
       secrets,
+      triedSecrets,
       ...settings,
       voice: VOICE_STATUS[voice.status],
       consent: valueOf(consent),

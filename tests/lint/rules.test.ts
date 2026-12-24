@@ -2,7 +2,7 @@ import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -22,6 +22,12 @@ async function lint(filePath: string, code: string, linter = boundaryLinter): Pr
   const [result] = await linter.lintText(code, { filePath });
   return (result?.messages ?? []).map(({ ruleId, message }) => `${ruleId}: ${message}`);
 }
+
+/** The first call loads the configuration and every plugin. That is no part of the first sample. */
+const CONFIG_LOAD_LIMIT_MS = 30_000;
+beforeAll(async () => {
+  await lint("src/shared/lib/sample.ts", "");
+}, CONFIG_LOAD_LIMIT_MS);
 
 const DRAFT_UI = "src/features/drafting/ui/sample.tsx";
 const IN_PAGE_UI = "src/features/in-page/ui/sample.ts";

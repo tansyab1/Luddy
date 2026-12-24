@@ -185,7 +185,9 @@ function useAsking(options: Options, sending: Sending) {
   };
   const start = (): "sent" | "asking" | "missing" | "off" => {
     if (isOff || jobs.isChecking) return "off";
-    const hasNoText = textFor(draftWork, false).value.trim() === "";
+    const { text, target } = draftWork.text.source;
+    const { name } = textFor(draftWork, false);
+    const hasNoText = ((name === "post" ? text : target?.text) ?? "").trim() === "";
     setMissing(hasNoText);
     if (hasNoText) return "missing";
     if (!wouldLoseEdits(draftWork)) return go({ kind: "research", mode });

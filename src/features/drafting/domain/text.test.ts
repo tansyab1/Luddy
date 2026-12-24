@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { findGaps } from "@/shared/lib/gaps";
+import { visibleText } from "@/shared/lib/visible-text";
 import { addressesIn, cleanDraft, withoutHidden } from "./text";
 
 const LINK_GAP = "[add your own link]";
@@ -36,9 +37,36 @@ describe("hidden characters", () => {
     ["Persian with a non-joiner", "می‌خواهم"],
     ["Hindi with a joiner", "क्‍ष"],
     ["Arabic and Chinese", "مرحبا 你好"],
+    ["Sinhala with a joiner", "\u0dc1\u0dca\u200d\u0dbb\u0dd3"],
+    ["Bengali with a joiner", "\u09b0\u200d\u09cd\u09af"],
+    ["a Han character in one of its forms", "\u845b\u{e0100}\u57ce"],
+    ["Mongolian with its shapes", "\u1820\u180b\u1828\u180e\u1820"],
+    ["the flag of Scotland", "\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}"],
   ])("%s stays as it is", (_name, text) => {
     expect(withoutHidden(text)).toBe(text);
   });
+});
+
+it("has the same rule for the text on the screen, in the store and in a request (review L3)", () => {
+  const signs = ["\u200d", "\u200c", "\ufe0f", "\u{e0100}", "\u180b", "\u00ad", "\u{e0041}"];
+  const letters = [
+    "a",
+    "1",
+    "\u0dca",
+    "\u09b0",
+    "\u0645",
+    "\u845b",
+    "\u1820",
+    "\u2764",
+    "\u{1f468}",
+    " ",
+  ];
+  for (const before of letters)
+    for (const sign of signs)
+      for (const after of letters) {
+        const text = `${before}${sign}${after}`;
+        expect(withoutHidden(text), JSON.stringify(text)).toBe(visibleText(text));
+      }
 });
 
 describe("a web address", () => {
@@ -56,6 +84,8 @@ describe("a web address", () => {
     ["请看 https://a.example/x。谢谢", `请看 ${LINK_GAP}。谢谢`],
     ["请看example.com的文章", `请看${LINK_GAP}的文章`],
     ["http\u200bs://a.example", LINK_GAP],
+    ["看 葛\u{e0100}城.com 吧", `看 ${LINK_GAP} 吧`],
+    ["Mail x@葛\u{e0100}.com", `Mail ${LINK_GAP}`],
     ["one https://a.example two https://b.example", `one ${LINK_GAP} two ${LINK_GAP}`],
     // Capital letters, and endings beyond the well-known ones.
     ["Read evil.Com today", `Read ${LINK_GAP} today`],

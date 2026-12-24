@@ -16,9 +16,12 @@ import { TOP_LEVEL_DOMAINS } from "./top-level-domains";
 export type Place = Readonly<{ start: number; end: number }>;
 
 // Letters
-/** Scripts that write words without spaces, so that an address can begin in the middle of them. */
+/**
+ * Scripts that write words without spaces, so that an address can begin in the middle of them. The last
+ * range holds the forms of Han characters.
+ */
 const JOINED =
-  "\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Khmer}\\p{sc=Myanmar}";
+  "\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Khmer}\\p{sc=Myanmar}\\u{e0100}-\\u{e01ef}";
 /** Everything else that browsers accept in a name, with the marks and joiners that can stay in it. */
 const SPACED = `[[\\p{L}\\p{N}\\p{M}\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{RI}_\\-\\u200c\\u200d]--[${JOINED}]]`;
 /** Starts only where a word starts, so that a long text is read once. */

@@ -101,6 +101,38 @@ describe("what is stored (ST5)", () => {
     await screen.findByText(/4F2A/);
   });
 
+  it("names what was only tried, also beside what is saved (review L1)", async () => {
+    const tried = { status: "ok", keyMode: "stored" } as const;
+    worker.data = {
+      ...ALL,
+      secrets: ALL.secrets.filter(({ id }) => id !== "provider:anthropic"),
+      triedSecrets: [
+        { ...tried, id: "provider:openai", last4: "9C1D" },
+        { ...tried, id: "provider:anthropic", last4: "5E6F" },
+        { ...tried, id: "search:tavily", last4: "0A0B" },
+      ],
+      settings: ALL.settings && {
+        ...ALL.settings,
+        triedProviders: [{ provider: "openai", model: "model-z", baseUrl: "https://a.example" }],
+      },
+    };
+    render(<DataSettings />);
+
+    expect(await screen.findByText("Tried, not saved: ends in 9C1D")).toBeDefined();
+    expect(row("OpenAI key").getByText("Saved, ends in 4F2A")).toBeDefined();
+    expect(row("Anthropic key").getByText("Tried, not saved: ends in 5E6F")).toBeDefined();
+    expect(row("Anthropic key").queryByText(/^Saved/)).toBeNull();
+    expect(row("Anthropic key").getByText(/^Luddy does not use it/)).toBeDefined();
+    expect(row("OpenAI key").getByText(/this provider stops working/)).toBeDefined();
+    expect(row("Search key").getByText(/tried, not saved: ends in 0A0B/)).toBeDefined();
+    const settings = row("Provider and app settings");
+    expect(settings.getByText("Tried, not saved")).toBeDefined();
+    expect(settings.getByText("OpenAI, model-z, https://a.example")).toBeDefined();
+    await press("Delete Anthropic key");
+    await userEvent.click(dialog().getByRole("button", { name: /^Delete/ }));
+    expect(sent()).toEqual([expect.objectContaining({ id: "provider:anthropic" })]);
+  });
+
   it("damaged entries say so and can be deleted (AC-025d)", async () => {
     worker.data = {
       ...ALL,

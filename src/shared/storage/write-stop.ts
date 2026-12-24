@@ -15,3 +15,23 @@ export const allowWrites = (): void => {
   isStopped = false;
 };
 export const areWritesStopped = (): boolean => isStopped;
+
+let deletions: readonly Promise<unknown>[] = [];
+
+/** `deletion` is running: agreeing waits for its end, whatever that is. */
+export async function duringDeletion(deletion: Promise<void>): Promise<void> {
+  deletions = [...deletions, deletion];
+  try {
+    await deletion;
+  } finally {
+    deletions = deletions.filter((one) => one !== deletion);
+  }
+}
+
+/**
+ * For a user who agrees in one tab while another one deletes everything. Allowing writes at that
+ * moment would let the work that is being stopped store something again.
+ */
+export async function deletionsEnded(): Promise<void> {
+  while (deletions.length > 0) await Promise.allSettled(deletions);
+}

@@ -409,17 +409,21 @@ const usageCount = z.strictObject({
   count,
 });
 
+const storedProviders = z
+  .array(z.strictObject({ provider: providerType, model: label, baseUrl: webAddress }))
+  .max(PROVIDER_TYPES.length);
 const storedData = z.strictObject({
   secrets: z.array(secretInfo).max(secretId.options.length),
+  /** Entered and stored, but no test has made them the ones that Luddy uses. */
+  triedSecrets: z.array(secretInfo).max(secretId.options.length),
   /** Null: nothing is stored. Not the answer of `settings.get`, which needs consent. */
   settings: z
     .strictObject({
       mode: accessMode.nullable(),
       activeProvider: providerType.nullable(),
       searchSource,
-      providers: z
-        .array(z.strictObject({ provider: providerType, model: label, baseUrl: webAddress }))
-        .max(PROVIDER_TYPES.length),
+      providers: storedProviders,
+      triedProviders: storedProviders,
     })
     .nullable(),
   searchNoticeAcceptedFor: searchingService.nullable(),

@@ -5,6 +5,9 @@
 import type { Page } from "@playwright/test";
 import { DISCLOSURE_VERSION } from "../../../src/shared/config/disclosure";
 
+/** All that the setup needs, so that a tab without Playwright can be set up too. */
+export type App = Pick<Page, "evaluate">;
+
 type Entry = Readonly<{ model: string; baseUrl: string; hasKey: boolean }>;
 /** One entry for each adapter that exists. The browser under test maps each address to the mock. */
 const PROVIDERS = {
@@ -29,7 +32,7 @@ export type Setup = Readonly<{
   search?: "native" | "tavily";
 }>;
 
-async function send(app: Page, message: object): Promise<unknown> {
+async function send(app: App, message: object): Promise<unknown> {
   const answer = await app.evaluate(
     (one) => chrome.runtime.sendMessage<object, unknown>({ v: 1, ...one }),
     message,
@@ -40,7 +43,7 @@ async function send(app: Page, message: object): Promise<unknown> {
 }
 
 /** Runs the connection test, without which no provider can be used. */
-async function testConnection(app: Page, target: string, destinationId: string): Promise<void> {
+async function testConnection(app: App, target: string, destinationId: string): Promise<void> {
   const last = await app.evaluate(
     (request) =>
       new Promise<{ type: string }>((resolve) => {
@@ -55,7 +58,7 @@ async function testConnection(app: Page, target: string, destinationId: string):
   if (last.type !== "result") throw new Error(`The test failed: ${JSON.stringify(last)}`);
 }
 
-async function connect(app: Page, provider: keyof typeof PROVIDERS): Promise<void> {
+async function connect(app: App, provider: keyof typeof PROVIDERS): Promise<void> {
   const { hasKey, ...fields } = PROVIDERS[provider];
   const id = `provider:${provider}`;
   const saved = await send(app, { type: "settings.save-provider", provider, ...fields });
@@ -73,7 +76,7 @@ async function connect(app: Page, provider: keyof typeof PROVIDERS): Promise<voi
   await send(app, { type: "settings.use-provider", provider });
 }
 
-async function connectSearch(app: Page, source: NonNullable<Setup["search"]>): Promise<void> {
+async function connectSearch(app: App, source: NonNullable<Setup["search"]>): Promise<void> {
   if (source === "native")
     return void (await send(app, { type: "settings.set-search-source", source }));
   const baseUrl = "https://api.tavily.com";
@@ -85,7 +88,7 @@ async function connectSearch(app: Page, source: NonNullable<Setup["search"]>): P
 }
 
 /** Does the setup from `app`, a tab with the app page. The mock provider must answer the test. */
-export async function setUp(app: Page, { mode, provider, search }: Setup): Promise<void> {
+export async function setUp(app: App, { mode, provider, search }: Setup): Promise<void> {
   await send(app, { type: "consent.agree", disclosureVersion: DISCLOSURE_VERSION });
   await send(app, { type: "mode.set", mode });
   if (provider) await connect(app, provider);

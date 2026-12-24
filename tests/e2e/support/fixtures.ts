@@ -25,15 +25,17 @@ type TestFixtures = {
   provider: MockProvider;
   worker: Worker;
   extensionId: string;
+  /** The folder in which Chrome keeps what must outlive it. It is new for each test. */
+  profile: string;
   /** What went wrong so far. A test that causes a problem on purpose takes it out of the list. */
   guard: Guard;
 };
 type WorkerFixtures = { certificate: { key: string; cert: string } };
 
-const extensionFolder = (mode: BuildMode) =>
+export const extensionFolder = (mode: BuildMode) =>
   fileURLToPath(new URL(`../../../.output/${mode}/chrome-mv3`, import.meta.url));
 
-function copyWithAccess(extension: string, folder: string): string {
+export function copyWithAccess(extension: string, folder: string): string {
   cpSync(extension, folder, { recursive: true });
   const path = join(folder, "manifest.json");
   const manifest = JSON.parse(readFileSync(path, "utf8")) as object;
@@ -84,11 +86,16 @@ export const test = base.extend<TestFixtures & Options, WorkerFixtures>({
     await server.stop();
   },
 
+  profile: async ({}, use) => {
+    const folder = mkdtempSync(join(tmpdir(), "luddy-profile-"));
+    await use(folder);
+    rmSync(folder, { recursive: true, force: true });
+  },
+
   context: async (
-    { buildMode, isAccessGiven, linkedin, provider, launchOptions, channel },
+    { buildMode, isAccessGiven, linkedin, provider, profile, launchOptions, channel },
     use,
   ) => {
-    const profile = mkdtempSync(join(tmpdir(), "luddy-profile-"));
     const built = extensionFolder(buildMode);
     const copy = `${profile}-extension`;
     const extension = isAccessGiven ? copyWithAccess(built, copy) : built;
@@ -107,7 +114,7 @@ export const test = base.extend<TestFixtures & Options, WorkerFixtures>({
       await use(context);
     } finally {
       await context.close();
-      for (const folder of [profile, copy]) rmSync(folder, { recursive: true, force: true });
+      rmSync(copy, { recursive: true, force: true });
     }
   },
 

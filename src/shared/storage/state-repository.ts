@@ -268,7 +268,8 @@ export function createStateRepository({ onWrite, onCount = onWrite }: Options) {
     await onWrite();
   };
   const countIf: WriteIf = async (work) => {
-    if (await inStore("state", "readwrite", work)) await onCount();
+    // Counts are written at the end of a request, and the next one must not wait for the disk.
+    if (await inStore("state", "readwrite", work, "relaxed")) await onCount();
   };
   return {
     ...settingsPart(write),

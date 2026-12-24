@@ -19,6 +19,7 @@ export const ALL: StoredData = {
     { id: "provider:anthropic", status: "ok", keyMode: "session", last4: "77BB" },
     { id: "search:tavily", status: "ok", keyMode: "stored", last4: "91C0" },
   ],
+  triedSecrets: [],
   settings: {
     mode: "side-panel",
     activeProvider: "openai",
@@ -27,6 +28,7 @@ export const ALL: StoredData = {
       { provider: "openai", model: "model-a", baseUrl: "https://api.openai.com" },
       { provider: "anthropic", model: "model-b", baseUrl: "https://api.anthropic.com" },
     ],
+    triedProviders: [],
   },
   searchNoticeAcceptedFor: "tavily",
   voice: "ok",
@@ -43,6 +45,7 @@ export const ALL: StoredData = {
 };
 export const NOTHING: StoredData = {
   secrets: [],
+  triedSecrets: [],
   settings: null,
   searchNoticeAcceptedFor: null,
   voice: "none",
@@ -79,7 +82,9 @@ const ITEMS: Readonly<Record<string, Partial<StoredData>>> = {
 };
 function change({ type, id, item = "" }: Message): Partial<StoredData> {
   if (type === "secret.delete") {
-    return { secrets: worker.data.secrets.filter((secret) => secret.id !== id) };
+    const others = (secrets: StoredData["secrets"]) => secrets.filter((one) => one.id !== id);
+    const { secrets, triedSecrets } = worker.data;
+    return { secrets: others(secrets), triedSecrets: others(triedSecrets) };
   }
   if (type === "voice.delete") return { voice: "none" };
   if (type === "consent.withdraw") return ITEMS.consent ?? {};

@@ -84,6 +84,12 @@ const withoutData = (error: unknown) =>
   error instanceof DOMException ? new StorageError(error.name) : error;
 
 /**
+ * Strict waits for the disk: a withdrawn consent must not come back after a power cut. All that uses
+ * the same store waits too, a second and more on a busy disk. Relaxed is for what may get lost then.
+ */
+type Durability = "strict" | "relaxed";
+
+/**
  * Runs `work` in one transaction, also over both stores: all of its changes are written, or none. `work` may wait only for
  * the store, because Chrome ends a transaction that waits for anything else. A connection lives as
  * long as its transaction, so nothing here can be out of date or stand in the way of a deletion.
@@ -92,14 +98,14 @@ export async function inStores<T>(
   names: readonly StoreName[],
   mode: "readonly" | "readwrite",
   work: (storeOf: (name: StoreName) => Store) => Promise<T>,
+  durability: Durability = "strict",
 ): Promise<T> {
   let database: IDBDatabase | undefined;
   try {
     database = await openDatabase();
     // After opening, because a deletion may have begun in the meantime.
     if (mode === "readwrite" && areWritesStopped()) throw new StorageError("WritesStopped");
-    // Strict: a withdrawn consent must not come back after a power cut.
-    const transaction = database.transaction(names, mode, { durability: "strict" });
+    const transaction = database.transaction(names, mode, { durability });
     const undo = (error: unknown) => {
       // Chrome has already ended a transaction whose own request failed.
       if (!transaction.error) transaction.abort();
@@ -121,7 +127,8 @@ export const inStore = <T>(
   name: StoreName,
   mode: "readonly" | "readwrite",
   work: (store: Store) => Promise<T>,
-): Promise<T> => inStores([name], mode, (storeOf) => work(storeOf(name)));
+  durability?: Durability,
+): Promise<T> => inStores([name], mode, (storeOf) => work(storeOf(name)), durability);
 
 /**
  * Deletes the whole database. Chrome waits until the transactions that run have ended. Stop the

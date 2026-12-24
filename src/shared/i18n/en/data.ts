@@ -29,6 +29,7 @@ export const data = {
   },
   reasons: {
     key: "If you delete it, this provider stops working.",
+    triedKey: "Luddy does not use it, so deleting it changes nothing else.",
     searchKey: "If you delete it, Research lists claims only.",
     settings: "If you delete them, setup asks again. Your keys stay until you delete them.",
     voice: "If you delete it, drafts use the defaults.",
@@ -42,6 +43,10 @@ export const data = {
   values: {
     ofService: ({ service, words }: Readonly<{ service: string; words: string }>) =>
       `${service}: ${words.charAt(0).toLowerCase()}${words.slice(1)}`,
+    /** Entered, but no test has worked with it, so Luddy does not use it. */
+    triedKey: ({ last4 }: Readonly<{ last4: string }>) =>
+      last4 === "" ? "Tried, not saved" : `Tried, not saved: ends in ${last4}`,
+    triedDamagedKey: "Tried, not saved: damaged",
     voice: "Saved",
     consent: ({ date }: Readonly<{ date: string }>) => `Agreed on ${date}`,
     noticeAccepted: "Search notice accepted",
@@ -57,6 +62,7 @@ export const data = {
     active: "AI in use",
     noneActive: "None",
     other: "Also set up",
+    tried: "Tried, not saved",
     mode: "Appears in",
     noMode: "Not chosen",
     search: "Evidence search",

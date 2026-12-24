@@ -16,6 +16,7 @@ import { createListData } from "./list-data";
 const AT = "2026-12-23T10:00:00.000Z";
 const ORIGIN = "https://api.openai.com";
 const KEY = "made-up-words-for-a-test-4F2A";
+const TRIED_KEY = "made-up-words-for-a-test-9C1D";
 const VOICE: VoiceProfile = {
   ...{ tone: "warm", expertise: "Marker", language: null, avoidPhrases: [], samples: [] },
 };
@@ -59,7 +60,7 @@ beforeEach(async () => {
   await state.addUsage(usage);
   await vault.putSecret("provider:openai", { value: KEY, origin: ORIGIN, keyMode: "stored" });
   await vault.trial.putSecret("provider:openai", {
-    value: KEY,
+    value: TRIED_KEY,
     origin: ORIGIN,
     keyMode: "session",
   });
@@ -71,9 +72,12 @@ describe("what is listed", () => {
     const data = await list();
     expect(data).toEqual({
       secrets: [{ id: "provider:openai", status: "ok", keyMode: "stored", last4: "4F2A" }],
+      // Stored too, although Luddy does not use them (review L1).
+      triedSecrets: [{ id: "provider:openai", status: "ok", keyMode: "session", last4: "9C1D" }],
       settings: {
         ...{ mode: "side-panel", activeProvider: "openai", searchSource: "native" },
         providers: [{ provider: "openai", model: "model-a", baseUrl: ORIGIN }],
+        triedProviders: [{ provider: "openai", model: "model-b", baseUrl: ORIGIN }],
       },
       ...{ searchNoticeAcceptedFor: "openai", voice: "ok" },
       consent: { version: DISCLOSURE_VERSION, agreedAt: AT },
@@ -91,7 +95,8 @@ describe("what is listed", () => {
   it("nothing, for a new database", async () => {
     useEmptyDatabase();
     expect(await list()).toEqual({
-      ...{ secrets: [], settings: null, searchNoticeAcceptedFor: null, voice: "none" },
+      ...{ secrets: [], triedSecrets: [], settings: null },
+      ...{ searchNoticeAcceptedFor: null, voice: "none" },
       ...{
         consent: null,
         installedAt: null,
@@ -106,15 +111,15 @@ describe("what is listed", () => {
   it("a key and an address that are only being tried", async () => {
     await vault.deleteSecret("provider:openai");
     await vault.trial.putSecret("provider:openai", {
-      value: KEY,
+      value: TRIED_KEY,
       origin: ORIGIN,
       keyMode: "stored",
     });
     await state.deleteProvider("openai");
     await state.saveTrial({ ...provider, model: "model-b" });
     expect(await list()).toMatchObject({
-      secrets: [{ id: "provider:openai", last4: "4F2A" }],
-      settings: { providers: [{ model: "model-b" }] },
+      ...{ secrets: [], triedSecrets: [{ id: "provider:openai", last4: "9C1D" }] },
+      settings: { providers: [], triedProviders: [{ model: "model-b" }] },
     });
   });
 

@@ -219,6 +219,16 @@ describe("Input", () => {
 });
 
 describe("Textarea", () => {
+  it.each(["default", "draft"] as const)(
+    "%s is in a form that tells Chrome not to keep its text for the next start",
+    (variant) => {
+      render(<Textarea aria-label="Draft" variant={variant} value="one" onChange={vi.fn()} />);
+
+      const { form } = screen.getByRole<HTMLTextAreaElement>("textbox");
+      expect(form?.getAttribute("autocomplete")).toBe("off");
+    },
+  );
+
   it.each(["default", "draft"] as const)("%s takes its direction from the text", (variant) => {
     render(<Textarea aria-label="Draft" variant={variant} value="مرحبا" onChange={vi.fn()} />);
 
@@ -227,9 +237,9 @@ describe("Textarea", () => {
 
   it("draft grows with its text between two heights and then scrolls", () => {
     render(<Textarea aria-label="Draft" variant="draft" value={"one\ntwo\n"} onChange={vi.fn()} />);
-    const textarea = screen.getByRole("textbox");
+    const textarea = screen.getByRole<HTMLTextAreaElement>("textbox");
     // The hidden copy of the text gives the row its height.
-    const copy = textarea.previousElementSibling as HTMLElement;
+    const copy = textarea.form?.previousElementSibling as HTMLElement;
 
     expect(copy.textContent).toBe("one\ntwo\n ");
     expect(copy.getAttribute("aria-hidden")).toBe("true");

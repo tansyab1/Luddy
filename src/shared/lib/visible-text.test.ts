@@ -17,10 +17,22 @@ it.each([
   ["Mongolian signs after other letters", "a\u180b\u180c\u180d\u180e\u180fb", "ab"],
   ["a row of Mongolian signs", "\u1820\u180b\u180c\u180b\u180d\u1821", "\u1820\u180b\u1821"],
   ["signs of shorthand and music", "a\u{1bca0}\u{1bca3}\u{1d173}b", "ab"],
-  ["a row of joiners", "a\u200c\u200d\u200c\u200db", "a\u200cb"],
-  ["joiners with other signs between them", "a\u200d\u200b\u200c\u2060\u200db", "a\u200db"],
-  ["joiners between emoji signs", "\u2764\ufe0f\u200d\ufe0f\u200d\ufe0e", "\u2764\ufe0f\u200d"],
+  ["a row of joiners", "\u0915\u200c\u200d\u200c\u200d\u0937", "\u0915\u200c\u0937"],
+  [
+    "joiners with other signs between them",
+    "\u0915\u200d\u200b\u200c\u2060\u200d\u0937",
+    "\u0915\u200d\u0937",
+  ],
+  ["joiners between emoji signs", "\u2764\ufe0f\u200d\ufe0f\u200d\ufe0e", "\u2764\ufe0f"],
   ["joiners that join nothing", " \u200d \u200c\n\u200d", "  \n"],
+  ["joiners between Latin letters", "a\u200db\u200cc", "abc"],
+  ["joiners between digits and other signs", "1\u200d2 .\u200d.", "12 .."],
+  [
+    "a row of variants after a Han character",
+    "\u845b\u{e0100}\u{e0101}\u{e0102}\u57ce",
+    "\u845b\u{e0100}\u57ce",
+  ],
+  ["variants after kana", "\u304b\u{e0100}\u306a", "\u304b\u306a"],
 ])("leaves out %s", (_, text, expected) => expect(visibleText(text)).toBe(expected));
 
 it.each([
@@ -34,7 +46,13 @@ it.each([
   ["Hindi", "\u0915\u094d\u200d\u0937"],
   ["Sinhala", "\u0dc1\u0dca\u200d\u0dbb\u0dd3"],
   ["Bengali", "\u09b0\u200d\u09cd\u09af"],
+  ["Japanese with a form of a character", "\u845b\u{e0100}\u57ce\u5e02"],
+  [
+    "Tamil, Kannada and Malayalam",
+    "\u0b95\u0bcd\u200c\u0bb7 \u0cb0\u0ccd\u200d\u0caf \u0d28\u0d4d\u200d\u0d2e",
+  ],
   ["Khmer", "\u1797\u17b6\u179f\u17b6\u1781\u17d2\u1798\u17c2\u179a"],
+  ["a joiner that shapes the end of a word", "\u0d28\u0d4d\u200d \u0647\u200d"],
   ["Mongolian with its shapes", "\u1820\u180b\u1828\u180e\u1820 \u1822\u180b\u180e\u1821"],
   ["Arabic and lines", "\u0627\u0644\u0633\u0644\u0627\u0645\n\tab\r\n"],
 ])("keeps %s", (_, text) => expect(visibleText(text)).toBe(text));
@@ -50,12 +68,17 @@ describe("over all of Unicode", () => {
   const between = (repeat: number, left: string) =>
     visibleText(all.map((one) => `${left}${one.repeat(repeat)}`).join("|") + "|");
 
-  it("no sign that nobody sees stays in a word, except one joiner", () => {
-    const kept = between(1, "a").match(new RegExp(IGNORED, "gu"));
-    expect(kept).toEqual(["\u200c", "\u200d"]);
+  it("no sign that nobody sees stays in a Latin word", () => {
+    expect(between(1, "a").match(new RegExp(IGNORED, "gu"))).toBeNull();
   });
 
-  it.each(["a", "\u1820", "\u2764", "\u{1f3f4}", " "])(
+  it("after a Han character one form may stay, and nothing else", () => {
+    const kept = between(1, "\u845b").match(new RegExp(IGNORED, "gu")) ?? [];
+    expect(kept).toHaveLength(240);
+    expect(kept.every((one) => /[\u{e0100}-\u{e01ef}]/u.test(one))).toBe(true);
+  });
+
+  it.each(["a", "\u1820", "\u2764", "\u{1f3f4}", "\u845b", "\u0915", " "])(
     "after %j a row of one sign never becomes more than one",
     (left) => expect(between(4, left)).not.toMatch(new RegExp(`(${IGNORED.source})\\1`, "u")),
   );

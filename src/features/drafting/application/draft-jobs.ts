@@ -13,10 +13,11 @@ import { AppFailure, type ProviderType } from "@/shared/messaging/errors";
 import type { JobContext, JobHandlers } from "@/shared/messaging/jobs";
 import { isSameText, textOfResearch } from "@/shared/messaging/same-text";
 import type { SessionStore } from "@/shared/storage/session-store";
-import { adjustedAnswer, draftsAnswer } from "../domain/answers";
+import { adjustedAnswer, draftsAnswer, type DraftText } from "../domain/answers";
 import { draftBudget } from "../domain/draft-budget";
 import { fitSource } from "../domain/fit-source";
 import { adjustRequest, draftRequest } from "../domain/prompt";
+import { quotesSample } from "../domain/sample-quotes";
 import { unknownDraft } from "./draft-set";
 
 type Options = Readonly<{
@@ -74,10 +75,26 @@ type Question<T> = Readonly<{
   answer: z.ZodType<T>;
 }>;
 
+type Answered = string | readonly DraftText[];
+
+/** An answer with the words of a writing sample is as wrong as one with a wrong shape. */
+function withoutSamples<T extends Answered>(
+  answer: z.ZodType<T>,
+  voice: VoiceProfile | null,
+  { source, draft = "" }: Asked,
+): z.ZodType<T> {
+  const { text, target, comments } = source;
+  const known = [draft, text, target?.text ?? "", ...comments.map((one) => one.text)];
+  return answer.refine((value: Answered) => {
+    const drafts = typeof value === "string" ? [value] : value.map((one) => one.text);
+    return !quotesSample(drafts, voice?.samples ?? [], known);
+  });
+}
+
 /** The only place that sends. The runner has checked `to` right before. */
 const createAsk =
   ({ providers, withKeyOf, contextTokensOf, readVoice }: Options) =>
-  <T>({ send }: JobContext, { asked, request, answer }: Question<T>): Promise<T> =>
+  <T extends Answered>({ send }: JobContext, { asked, request, answer }: Question<T>): Promise<T> =>
     send(async (signal, to) => {
       const { providerType, model, baseUrl } = to;
       const provider = providerType && providers.get(providerType);
@@ -87,7 +104,7 @@ const createAsk =
       const texts = fitted(asked, tokens, voice);
       const context = contextFor(to, signal, withKeyOf(providerType));
       const { text } = await provider.generate(request(texts), context);
-      return readAnswer(providerType, text, answer);
+      return readAnswer(providerType, text, withoutSamples(answer, texts.voice, asked));
     });
 
 const draftIn = (workspace: Workspace, draftId: string) =>
