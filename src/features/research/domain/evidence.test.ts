@@ -82,6 +82,14 @@ describe("the registry", () => {
     expect(buildRegistry([page({ title })])).toMatchObject([{ title: "news.example" }]);
   });
 
+  it("cuts a host that stands for the title, so that the result still fits the contract", () => {
+    const host = `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.${"d".repeat(40)}.example`;
+    const [source] = buildRegistry([page({ url: `https://${host}/x`, title: null })]);
+
+    expect(source?.title).toBe(host.slice(0, 200));
+    expect(source?.url).toContain(host);
+  });
+
   it("cuts and cleans long texts of a page", () => {
     const [source] = buildRegistry([
       page({ title: `a\n\u202eb${"t".repeat(900_000)}`, excerpt: "e".repeat(900_000) }),
@@ -94,7 +102,14 @@ describe("the registry", () => {
     const [found] = buildRegistry([page({ date: "April 30, 2025" })]);
     const source = sourceOf(found!);
     expect(source).not.toHaveProperty("excerpt");
-    const claim = { claimId: "c", text: "t", status: "supported", reason: "r", sources: [source] };
+    const claim = {
+      claimId: "c",
+      text: "t",
+      status: "supported",
+      reason: "r",
+      summarisedBy: null,
+      sources: [source],
+    };
     const research = {
       mode: "search",
       researchId: "r",

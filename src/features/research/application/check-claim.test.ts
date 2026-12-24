@@ -8,6 +8,7 @@ import {
   base,
   confirmed,
   context,
+  evidenceFor,
   generate,
   job,
   post,
@@ -106,6 +107,25 @@ describe("checking one claim", () => {
     expect(search).not.toHaveBeenCalled();
   });
 
+  it("the comparison needs the notice too, if it was taken back during the search", async () => {
+    readNoticeAcceptedFor.mockResolvedValueOnce("openai").mockResolvedValue(null);
+
+    await expect(check()).rejects.toMatchObject({ error: { reason: "notice_needed" } });
+    expect(search).toHaveBeenCalledOnce();
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("a result that came from elsewhere meanwhile is not written over", async () => {
+    const elsewhere = { ...finished, claimId: "waiting", text: "Claim 2." };
+    search.mockImplementationOnce(async () => {
+      await save({ ...stored, claims: [finished, elsewhere] });
+      return evidenceFor("Claim 2.");
+    });
+
+    await expect(check()).rejects.toMatchObject({ error: { reason: "unknown_claim" } });
+    expect((await storedWorkspace())?.research?.claims).toEqual([finished, elsewhere]);
+  });
+
   it("needs a search source", async () => {
     job.to = { ...confirmed, searchSource: "none" };
 
@@ -123,7 +143,7 @@ describe("checking one claim", () => {
   it("a result that was discarded meanwhile does not come back", async () => {
     search.mockImplementationOnce(async () => {
       await save({ ...stored, researchId: "research-2" });
-      return { pages: [], searches: 1 };
+      return { pages: [], searches: 1, summarisedBy: null };
     });
 
     await expect(check()).rejects.toMatchObject({ error: { reason: "unknown_claim" } });

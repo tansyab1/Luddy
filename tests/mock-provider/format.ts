@@ -13,6 +13,8 @@ export type MockAnswer = Readonly<{
     title: string;
     /** Words of the page. */
     text?: string;
+    /** The model cites it, but the search has not found it. */
+    isOnlyCited?: boolean;
     /** As `2025-04-30`. Each format writes it in its own way, if it has dates. */
     date?: string;
   }>[];

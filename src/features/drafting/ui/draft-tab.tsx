@@ -14,7 +14,7 @@ import { Button } from "@/shared/ui/button";
 import { DestinationLine } from "@/shared/ui/destination-line";
 import { InlineQuestion } from "@/shared/ui/inline-question";
 import { needsTextNote } from "@/shared/ui/source-text";
-import { DraftError, isRepeated } from "./draft-error";
+import { DraftError, isRepeated, type OpenRoute } from "./draft-error";
 import { KeptDrafts } from "./kept-drafts";
 import { PageNotice, SourceForm } from "./source-form";
 import type { DraftWork } from "./use-draft-work";
@@ -125,7 +125,7 @@ type DraftTabProps = Readonly<{
   /** The page beside the panel, as far as Luddy knows it. */
   page: PublicState["page"];
   /** Opens the page of the app page that can put something right. */
-  onOpenApp: (route: "providers" | "consent") => void;
+  onOpenApp: (route: OpenRoute) => void;
 }>;
 
 const lineOf = ({ draftText, icon }: Destination) =>

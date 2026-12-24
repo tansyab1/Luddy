@@ -1,7 +1,7 @@
 /** Code, not the model, decides what a claim is shown as (SR-13). */
 import type { CheckedClaim, UnverifiedClaim } from "@/shared/messaging/contracts";
 import type { Comparison, FoundClaim } from "./answers";
-import { type RegisteredSource, sourceOf } from "./evidence";
+import { type Evidence, type RegisteredSource, sourceOf } from "./evidence";
 
 export type NumberedClaim = FoundClaim & Readonly<{ claimId: string }>;
 type Registry = readonly RegisteredSource[];
@@ -18,13 +18,16 @@ export const insufficient = (
   sources: registry.map(sourceOf),
 });
 
+/** What the comparison has seen. */
+export type Compared = Readonly<{ registry: Registry }> & Pick<Evidence, "summarisedBy">;
+
 /**
  * Supported, disputed or mixed needs a reason and at least one source of this claim's own search
  * whose words the comparison has seen. Everything else is insufficient evidence.
  */
 export function verdictOf(
   claim: NumberedClaim,
-  registry: Registry,
+  { registry, summarisedBy }: Compared,
   { status, reason, sourceIds }: Comparison,
 ): CheckedClaim {
   const named = new Set(sourceIds);
@@ -33,7 +36,7 @@ export function verdictOf(
     .map(sourceOf);
   if (status === "insufficient" || reason === "" || !first) return insufficient(claim, registry);
   const { claimId, text } = claim;
-  return { claimId, text, status, reason, sources: [first, ...others] };
+  return { claimId, text, status, reason, summarisedBy, sources: [first, ...others] };
 }
 
 /** The check of this claim has not finished. */

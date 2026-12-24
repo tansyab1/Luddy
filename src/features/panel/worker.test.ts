@@ -6,7 +6,10 @@ import type { ReadResult } from "@/shared/storage/records";
 import { panelWorker } from "./worker";
 
 // As in a release: no search service is part of it.
-vi.mock("@/features/research/infrastructure/search-services", () => ({ SEARCH_SERVICES: [] }));
+vi.mock("@/features/research/domain/search-service", async (importActual) => ({
+  ...(await importActual<object>()),
+  SERVICE_DESCRIPTIONS: [],
+}));
 
 type Stored = Readonly<{ settings: ReadResult<never>; consent: ReadResult<never> }>;
 const NOTHING: Stored = { settings: { status: "missing" }, consent: { status: "missing" } };
@@ -109,24 +112,25 @@ describe("state.get", () => {
         researchText: "Sends to OpenAI, model-a, including its web search.",
       },
       textBudget: { maxChars: 12_000, maxBytes: null },
-      search: { source: "native", label: "OpenAI", needsNotice: true },
+      search: { source: "native", service: "openai", label: "OpenAI", needsNotice: true },
     });
     expect(MESSAGES["state.get"].response.safeParse(answer).success).toBe(true);
   });
 
-  it("the notice is needed only until it was accepted for this source", async () => {
-    const value = { ...settings, searchNoticeAcceptedFor: "native" };
+  it.each([
+    ["openai", false],
+    ["anthropic", true],
+  ])("a notice that was accepted for %s is needed again: %s", async (service, needsNotice) => {
+    const value = { ...settings, searchNoticeAcceptedFor: service };
 
-    expect(await stateWith({ status: "ok", value })).toMatchObject({
-      search: { needsNotice: false },
-    });
+    expect(await stateWith({ status: "ok", value })).toMatchObject({ search: { needsNotice } });
   });
 
   it("a search service that this build cannot use counts as none", async () => {
     const value = { ...settings, searchSource: "tavily" };
 
     expect(await stateWith({ status: "ok", value })).toMatchObject({
-      search: { source: "none", label: null, needsNotice: false },
+      search: { source: "none", service: null, label: null, needsNotice: false },
     });
   });
 
@@ -137,7 +141,7 @@ describe("state.get", () => {
       page: "unknown",
       destination: null,
       textBudget: null,
-      search: { source: "none", label: null, needsNotice: false },
+      search: { source: "none", service: null, label: null, needsNotice: false },
     });
   });
 

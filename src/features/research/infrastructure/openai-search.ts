@@ -18,6 +18,10 @@ import { parseAddress } from "@/shared/lib/address";
 import { type Evidence, type EvidenceSource, EXCERPT_MAX_CHARS } from "../domain/evidence";
 import { searchRequest } from "../domain/prompt";
 
+const PROVIDER = "openai";
+/** The most searches in one request. Each one costs money. */
+const SEARCHES_MAX_COUNT = 2;
+
 const searchCall = z.object({
   type: z.literal("web_search_call"),
   action: z.object({ type: z.literal("search"), sources: z.array(z.unknown()).nullish() }),
@@ -49,28 +53,63 @@ function sameAddress(url: string): string {
 }
 
 const ENDINGS = " \t\n([,;";
-/** Without the brackets and commas that stand between two links. Empty: there are no words. */
+/** Fewer say nothing about a page: "Sources:", "and", "See also". */
+const WORDS_MIN_COUNT = 3;
+const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+
+function hasEnoughWords(text: string): boolean {
+  let count = 0;
+  for (const { isWordLike } of segmenter.segment(text)) {
+    if (isWordLike) count += 1;
+    if (count === WORDS_MIN_COUNT) return true;
+  }
+  return false;
+}
+
+/** Without the brackets and commas that stand between two links. Empty: it says nothing. */
 function wordsIn(text: string): string {
   const start = text.search(/[\p{L}\p{N}]/u);
   if (start < 0) return "";
   let end = text.length;
   while (ENDINGS.includes(text.charAt(end - 1))) end -= 1;
-  return text.slice(start, end);
+  const words = text.slice(start, end);
+  return hasEnoughWords(words) ? words : "";
+}
+
+/** Between links to the same sentence: "([one]; [two])". */
+const BETWEEN_LINKS = /^[ \t,;()[\]]*$/;
+
+/**
+ * Whether the place holds the link to this page. OpenAI does not say in which unit it counts, and an
+ * emoji before a link is one or two. If it counts in another one than this text, no place is right.
+ */
+function isAtItsLink(text: string, { url, start_index, end_index }: Citation): boolean {
+  const mark = text.slice(start_index, end_index);
+  if (!/^[[(][^]*[\])]$/.test(mark)) return false;
+  return !mark.includes("://") || mark.includes(parseAddress(url)?.host ?? url);
 }
 
 type Named = Readonly<{ title: string | null; excerpt: string }>;
 
-/** What the answer says right before the link to each page, by address. */
+/**
+ * What the answer says right before the link to each page, by address. Only links that follow each
+ * other directly share a sentence. Any other link without words of its own has none, so that its
+ * page cannot carry a verdict that rests on another page. With one wrong place, no page of this text
+ * gets words: they could be those about another page.
+ */
 function namedPages(text: string, annotations: readonly unknown[]): ReadonlyMap<string, Named> {
   const pages = new Map<string, Named>();
+  const citations = those(citation, annotations).sort(
+    (one, other) => one.start_index - other.start_index,
+  );
+  const isTrusted = citations.every((one) => isAtItsLink(text, one));
   let readTo = 0;
   let words = "";
-  const inOrder = (one: Citation, other: Citation) => one.start_index - other.start_index;
-  for (const { url, title, start_index, end_index } of those(citation, annotations).sort(inOrder)) {
-    if (end_index > text.length || start_index < readTo) continue;
+  for (const { url, title, start_index, end_index } of citations) {
+    if (!isTrusted || start_index < readTo) continue;
     const before = text.slice(readTo, start_index);
-    // Several links in a row belong to the same words.
-    words = wordsIn(before.slice(before.lastIndexOf("\n") + 1)) || words;
+    const isSameSentence = readTo > 0 && BETWEEN_LINKS.test(before);
+    if (!isSameSentence) words = wordsIn(before.slice(before.lastIndexOf("\n") + 1));
     readTo = end_index;
     const address = sameAddress(url);
     const { excerpt = "", title: earlier } = pages.get(address) ?? {};
@@ -100,11 +139,11 @@ function evidenceOf(output: readonly OutputItem[]): Evidence {
         excerpt: found.map(({ excerpt }) => excerpt).join(" "),
       };
     });
-  return { pages, searches: calls.length };
+  return { pages, searches: calls.length, summarisedBy: PROVIDER };
 }
 
 export function openaiSearch(deps: ProviderDeps): EvidenceSource {
-  const call = createProviderCall("openai", deps);
+  const call = createProviderCall(PROVIDER, deps);
   return {
     search: ({ claim }, context) =>
       call(
@@ -121,6 +160,7 @@ export function openaiSearch(deps: ProviderDeps): EvidenceSource {
             tools: [{ type: "web_search" }],
             // Without it the model may answer from memory.
             tool_choice: "required",
+            max_tool_calls: SEARCHES_MAX_COUNT,
             include: ["web_search_call.action.sources"],
           },
           read: async (response) => evidenceOf(await readOutput(response)),

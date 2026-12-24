@@ -25,6 +25,8 @@ export type Setup = Readonly<{
   mode: "side-panel" | "in-page";
   /** Null: no AI is connected. */
   provider: keyof typeof PROVIDERS | null;
+  /** Where searches go. Without it, the source that a new Luddy has. */
+  search?: "native" | "tavily";
 }>;
 
 async function send(app: Page, message: object): Promise<unknown> {
@@ -71,9 +73,21 @@ async function connect(app: Page, provider: keyof typeof PROVIDERS): Promise<voi
   await send(app, { type: "settings.use-provider", provider });
 }
 
+async function connectSearch(app: Page, source: NonNullable<Setup["search"]>): Promise<void> {
+  if (source === "native")
+    return void (await send(app, { type: "settings.set-search-source", source }));
+  const baseUrl = "https://api.tavily.com";
+  const key = { value: MADE_UP_KEY, keyMode: "stored", baseUrl };
+  await send(app, { type: "secret.set", id: "search:tavily", ...key });
+  // A test that works makes the service the source. The ID is that of `search-service.ts`, which
+  // cannot be loaded here: it needs the constants of a build.
+  await testConnection(app, source, `search-${source}`);
+}
+
 /** Does the setup from `app`, a tab with the app page. The mock provider must answer the test. */
-export async function setUp(app: Page, { mode, provider }: Setup): Promise<void> {
+export async function setUp(app: Page, { mode, provider, search }: Setup): Promise<void> {
   await send(app, { type: "consent.agree", disclosureVersion: DISCLOSURE_VERSION });
   await send(app, { type: "mode.set", mode });
   if (provider) await connect(app, provider);
+  if (search) await connectSearch(app, search);
 }

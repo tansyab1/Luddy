@@ -29,6 +29,8 @@ type Options = Readonly<{
   samples?: readonly string[];
   /** The page beside the panel shows private messages: nothing may be sent. */
   isOff: boolean;
+  /** Research is working on this text, so another one must wait. */
+  isTextInUse?: boolean;
   /** What is stored has changed, or must be read again. */
   onStored: () => void;
 }>;
@@ -171,13 +173,13 @@ function adjustingWith(job: AdjustJob, last: Adjustment | null, parts: Parts) {
  * it holds the text that was typed, and leaving it ends a running job.
  */
 export function useDraftWork(options: Options) {
-  const { tabId, workspace, incoming, isOff, onStored } = options;
+  const { tabId, workspace, incoming, isOff, isTextInUse = false, onStored } = options;
   const draftJob = useDraftJob(onStored);
   const adjustJob = useJob();
   const [adjustment, setAdjustment] = useState<Adjustment | null>(null);
   useStoredAfter(adjustJob.state, onStored);
   const isRunning = draftJob.state.status === "running";
-  const text = useSource({ workspace, incoming, isRunning });
+  const text = useSource({ workspace, incoming, isRunning: isRunning || isTextInUse });
   const drafts = useDraftSet({
     ...{ tabId, workspace, adjustment },
     ...{ sent: draftJob.sent, draftJob: draftJob.state, adjustJob: adjustJob.state },

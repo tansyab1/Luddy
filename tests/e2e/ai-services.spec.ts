@@ -1,15 +1,23 @@
 /** ST1 and the forms with an address of their own, in the real extension with the mock provider. */
 import type { Page } from "@playwright/test";
 import { madeUpAnswer } from "../mock-provider/answers";
+import type { MockProvider } from "../mock-provider/server";
 import { expectFitAndAccessible, PAGE_WIDTHS } from "./support/screens";
-import { expect, test } from "./support/setup";
+import { expect, type Setup, test } from "./support/setup";
 
 const ANSWER = { kind: "success", content: madeUpAnswer } as const;
 const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
 const press = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
 const row = (page: Page, name: string) => page.getByRole("listitem", { name, exact: true });
 
-test("add, switch and remove, with the keyboard", async ({
+const openProviders = async (page: Page, extensionId: string) => {
+  await page.goto(`chrome-extension://${extensionId}/app.html#/providers`);
+  await expect(h1(page)).toHaveText("AI providers");
+};
+const openForm = (page: Page, extensionId: string) =>
+  page.goto(`chrome-extension://${extensionId}/app.html#/connect`);
+
+test("add a provider, with the keyboard", async ({
   context,
   extensionId,
   provider,
@@ -18,7 +26,7 @@ test("add, switch and remove, with the keyboard", async ({
   await readyExtension({ mode: "side-panel", provider: "openai" });
   provider.use(ANSWER);
   const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/app.html#/providers`);
+  await openProviders(page, extensionId);
   await expect(row(page, "OpenAI")).toContainText("Active");
   await expect(row(page, "OpenAI")).toContainText("Saved, ends in wxyz");
 
@@ -33,7 +41,13 @@ test("add, switch and remove, with the keyboard", async ({
   await page.getByRole("region", { name: "Ollama" }).getByRole("button", { name: "Close" }).click();
   await expect(row(page, "Ollama")).toContainText("On this device");
   await expect(row(page, "OpenAI")).toContainText("Active");
+});
 
+test("switch the provider, with the keyboard", async ({ context, extensionId, readyExtension }) => {
+  await readyExtension({ mode: "side-panel", provider: "ollama" });
+  await readyExtension({ mode: "side-panel", provider: "openai" });
+  const page = await context.newPage();
+  await openProviders(page, extensionId);
   await row(page, "Ollama").getByRole("button", { name: "Use this" }).focus();
   await page.keyboard.press("Enter");
   await expect(row(page, "Ollama")).toContainText("Active");
@@ -44,7 +58,17 @@ test("add, switch and remove, with the keyboard", async ({
   await expect(
     page.getByText("Stays on this device: Ollama, made-up-model:8b.", { exact: true }),
   ).toBeVisible();
+});
 
+test("remove the active provider and then the last one, with the keyboard", async ({
+  context,
+  extensionId,
+  readyExtension,
+}) => {
+  await readyExtension({ mode: "side-panel", provider: "openai" });
+  await readyExtension({ mode: "side-panel", provider: "ollama" });
+  const page = await context.newPage();
+  await openProviders(page, extensionId);
   await row(page, "Ollama").getByRole("button", { name: "Remove" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
@@ -61,27 +85,38 @@ test("add, switch and remove, with the keyboard", async ({
   expect(await stored()).toMatchObject({ data: { providers: [], tried: [] } });
 });
 
-test(
-  "every state of ST1 and the forms of OB3 fit and are accessible",
-  { tag: "@a11y" },
-  async ({ context, extensionId, provider, readyExtension }) => {
-    test.slow();
-    await readyExtension({ mode: "side-panel", provider: null });
-    const page = await context.newPage();
-    await page.goto(`chrome-extension://${extensionId}/app.html#/providers`);
-    await expect(h1(page)).toHaveText("AI providers");
+type State = Readonly<{
+  page: Page;
+  extensionId: string;
+  provider: MockProvider;
+  connect: (name: NonNullable<Setup["provider"]>) => Promise<void>;
+}>;
+const withList = async ({ page, extensionId, connect }: State) => {
+  await connect("compatible");
+  await connect("openai");
+  await openProviders(page, extensionId);
+  await expect(row(page, "OpenAI")).toContainText("Active");
+};
+const STATES: Readonly<Record<string, (state: State) => Promise<void>>> = {
+  "ST1 empty": async ({ page, extensionId }) => {
+    await openProviders(page, extensionId);
     await expect(page.getByRole("button", { name: "Connect an AI" })).toBeVisible();
-    await expectFitAndAccessible(page, PAGE_WIDTHS, "ST1 empty");
-
-    await page.goto(`chrome-extension://${extensionId}/app.html#/connect`);
+  },
+  "OB3 wrong address": async ({ page, extensionId }) => {
+    await openForm(page, extensionId);
     await page.getByRole("radio", { name: "OpenAI-compatible" }).check();
     await page.getByLabel("Base URL").fill("http://192.168.0.5:1234");
     await press(page, "Test connection");
     await expect(page.getByText(/^Plain HTTP works only/)).toBeVisible();
-    await expectFitAndAccessible(page, PAGE_WIDTHS, "OB3 wrong address");
+  },
+  "OB3 Ollama": async ({ page, extensionId }) => {
+    await openForm(page, extensionId);
     await page.getByRole("radio", { name: "Ollama" }).check();
     await expect(page.getByRole("combobox", { name: "Model" })).toBeVisible();
-    await expectFitAndAccessible(page, PAGE_WIDTHS, "OB3 Ollama");
+  },
+  "OB3 origin fix": async ({ page, extensionId, provider }) => {
+    await openForm(page, extensionId);
+    await page.getByRole("radio", { name: "Ollama" }).check();
     provider.use({ kind: "error", code: "E12" });
     await page.getByRole("combobox", { name: "Model" }).click();
     await page.getByRole("option").first().click();
@@ -91,19 +126,31 @@ test(
     await expect(
       page.getByText(`OLLAMA_ORIGINS=chrome-extension://${extensionId}`, { exact: true }).first(),
     ).toBeVisible();
-    await expectFitAndAccessible(page, PAGE_WIDTHS, "OB3 origin fix");
-
-    await readyExtension({ mode: "side-panel", provider: "compatible" });
-    await readyExtension({ mode: "side-panel", provider: "openai" });
-    await page.goto(`chrome-extension://${extensionId}/app.html#/providers`);
-    await expect(row(page, "OpenAI")).toContainText("Active");
-    await expectFitAndAccessible(page, PAGE_WIDTHS, "ST1 list");
-    await row(page, "OpenAI").getByRole("button", { name: "Edit" }).click();
-    await expect(page.getByLabel("API key").and(page.locator("input"))).toBeFocused();
-    await expectFitAndAccessible(page, PAGE_WIDTHS, "ST1 edit");
-    await row(page, "OpenAI").getByRole("button", { name: "Close" }).first().click();
-    await row(page, "OpenAI").getByRole("button", { name: "Remove" }).click();
-    await expect(page.getByRole("alertdialog")).toBeVisible();
-    await expectFitAndAccessible(page, PAGE_WIDTHS, "ST1 question");
   },
-);
+  "ST1 list": withList,
+  "ST1 edit": async (state) => {
+    await withList(state);
+    await row(state.page, "OpenAI").getByRole("button", { name: "Edit" }).click();
+    const key = state.page.getByLabel("API key").and(state.page.locator("input"));
+    await expect(key).toBeFocused();
+  },
+  "ST1 question": async (state) => {
+    await withList(state);
+    await row(state.page, "OpenAI").getByRole("button", { name: "Remove" }).click();
+    await expect(state.page.getByRole("alertdialog")).toBeVisible();
+  },
+};
+for (const [name, reach] of Object.entries(STATES)) {
+  test(
+    `${name} fits and is accessible`,
+    { tag: "@a11y" },
+    async ({ context, extensionId, provider, readyExtension }) => {
+      await readyExtension({ mode: "side-panel", provider: null });
+      const page = await context.newPage();
+      const connect: State["connect"] = (one) =>
+        readyExtension({ mode: "side-panel", provider: one });
+      await reach({ page, extensionId, provider, connect });
+      await expectFitAndAccessible(page, PAGE_WIDTHS, name);
+    },
+  );
+}

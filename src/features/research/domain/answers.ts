@@ -5,7 +5,7 @@ import { addressesIn } from "@/features/drafting/domain/text";
 import { CLAIMS_MAX_COUNT, SEARCH_QUERY_MAX_CHARS } from "@/shared/config/limits";
 import { cutAt } from "@/shared/lib/text-budget";
 import { jobEvent } from "@/shared/messaging/contracts";
-import { cleanLine, cleanText } from "./text";
+import { cleanLine, cleanQuery, cleanText } from "./text";
 
 export type FoundClaim = Readonly<{ text: string; query: string }>;
 export type Analysis = Readonly<{
@@ -31,6 +31,8 @@ export const comparisonShape = z.strictObject({
 });
 
 const OPINIONS_MAX_COUNT = 20;
+/** One statement of fact is shorter. It goes to a search and is shown as a heading's text. */
+const CLAIM_MAX_CHARS = 500;
 /** For the text as it comes from the model, before anything else reads it (SR-21). */
 const rawText = z.string().max(ANSWER_TEXT_MAX_CHARS);
 /** The limits of the contract, so that an answer fails here and not on its way to the screen. */
@@ -45,12 +47,13 @@ const rawAnalysis = z.object({
     .transform((list) => list.slice(0, 2 * CLAIMS_MAX_COUNT)),
 });
 
+const HAS_WORD = /[\p{L}\p{N}]/u;
 const isFirst = (claim: FoundClaim, index: number, all: readonly FoundClaim[]) =>
   all.findIndex(({ text }) => text.toLowerCase() === claim.text.toLowerCase()) === index;
 
 /**
  * For `readAnswer`: the summary, and at most five different claims. `source` is the text that was
- * read. Addresses that it does not hold are removed.
+ * read. Addresses that it does not hold are removed, and from a query all of them.
  */
 export function analysisAnswer(source: string): z.ZodType<Analysis> {
   const own = addressesIn(source);
@@ -60,11 +63,12 @@ export function analysisAnswer(source: string): z.ZodType<Analysis> {
       summary: cleanText(summary, own),
       opinions: opinions.map(lineOf).filter(Boolean).slice(0, OPINIONS_MAX_COUNT),
       claims: claims
-        .map(({ text, query }) => ({ text: lineOf(text), query: lineOf(query) }))
-        .filter(({ text }) => text !== "")
+        .map(({ text, query }) => ({ text: cutAt(lineOf(text), CLAIM_MAX_CHARS), query }))
+        .map(({ text, query }) => ({ text, query: cleanQuery(lineOf(query)) || cleanQuery(text) }))
+        .filter(({ text, query }) => text !== "" && HAS_WORD.test(query))
         .filter(isFirst)
         .slice(0, CLAIMS_MAX_COUNT)
-        .map(({ text, query }) => ({ text, query: cutAt(query || text, SEARCH_QUERY_MAX_CHARS) })),
+        .map(({ text, query }) => ({ text, query: cutAt(query, SEARCH_QUERY_MAX_CHARS) })),
     }))
     .pipe(
       z.object({

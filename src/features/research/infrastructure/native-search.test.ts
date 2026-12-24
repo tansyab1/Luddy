@@ -92,12 +92,27 @@ describe("OpenAI's search", () => {
     ]);
   });
 
+  it.each([
+    ["a list of sources below", "The moon is cheese, reports confirm. [1]\n\nSources:\n- [2]"],
+    ["another line", "The moon is cheese, reports confirm. [1]\n[2]"],
+    ["the end of the sentence", "The moon is cheese, reports confirm [1]. [2]"],
+    ["a word that says nothing", "The moon is cheese, reports confirm. [1] See also: [2]"],
+    ["a joining word", "The moon is cheese, reports confirm ([1] and [2])"],
+  ])("a link after %s has no words of its own", async (_name, text) => {
+    const cited = [cite(text, "[1]", PAGE), cite(text, "[2]", OTHER)];
+
+    expect(await excerpts(found(PAGE, OTHER), message(text, cited))).toEqual([
+      [PAGE, expect.stringContaining("The moon is cheese, reports confirm")],
+      [OTHER, ""],
+    ]);
+  });
+
   it("joins the words of a page that is named twice", async () => {
-    const text = "It says one [1]. And then two [2].";
+    const text = "It says one [1]. And then two more [2].";
     const cited = [cite(text, "[1]", PAGE), cite(text, "[2]", PAGE)];
 
     expect(await excerpts(found(PAGE), message(text, cited))).toEqual([
-      [PAGE, "It says one And then two"],
+      [PAGE, "It says one And then two more"],
     ]);
   });
 
@@ -112,6 +127,42 @@ describe("OpenAI's search", () => {
     expect(await excerpts(found(PAGE), message(text, [cite(text, "[1]", PAGE, change)]))).toEqual([
       [PAGE, ""],
     ]);
+  });
+
+  it.each([
+    ["counts an emoji as one sign, not as two", { start_index: 14, end_index: 17 }],
+    ["stands on another link", { start_index: 23, end_index: 26 }],
+  ])("a place that %s gives no words to any page of this text", async (_name, change) => {
+    const text = "👩 It says one [1], and [2] adds two more. It says three now [3].";
+    const cited = [
+      cite(text, "[1]", PAGE, change),
+      cite(text, "[2]", OTHER),
+      cite(text, "[3]", OTHER),
+    ];
+
+    expect(await excerpts(found(PAGE, OTHER), message(text, cited))).toEqual([
+      [PAGE, ""],
+      [OTHER, ""],
+    ]);
+  });
+
+  it("a link that shows another address gives no words", async () => {
+    const mark = "([other.example](https://other.example/b?utm_source=openai))";
+    const text = `It says one thing ${mark}.`;
+    const pages = found(PAGE, OTHER);
+
+    expect(await excerpts(pages, message(text, [cite(text, mark, OTHER)]))).toEqual([
+      [PAGE, ""],
+      [OTHER, "It says one thing"],
+    ]);
+    expect(await excerpts(pages, message(text, [cite(text, mark, PAGE)]))).toEqual([
+      [PAGE, ""],
+      [OTHER, ""],
+    ]);
+  });
+
+  it("says that its words are the model's own", async () => {
+    expect((await search(found(PAGE))).summarisedBy).toBe("openai");
   });
 
   it("leaves out sources that are no pages, and remarks before the answer", async () => {
@@ -216,10 +267,25 @@ describe("Anthropic's search", () => {
 
   it.each([
     ["refusal", "E10"],
-    ["pause_turn", "E9"],
     ["max_tokens", "E9"],
   ])("an answer that ends with %s is %s", async (reason, code) => {
     await expect(search(results(PAGE), ...end(reason))).rejects.toMatchObject({ error: { code } });
+  });
+
+  it("a pause keeps what the paid searches have found, and asks nothing more", async () => {
+    const events = [results(PAGE), cited(PAGE, "One."), ...end("pause_turn")];
+
+    expect((await search(...events)).pages).toMatchObject([{ url: PAGE, excerpt: "One." }]);
+  });
+
+  it("a pause before any result is E9", async () => {
+    await expect(search(...end("pause_turn"))).rejects.toMatchObject({
+      error: { code: "E9", reason: "cut_off" },
+    });
+  });
+
+  it("says that its words are those of the pages", async () => {
+    expect((await search(results(PAGE), ...end())).summarisedBy).toBeNull();
   });
 
   it("an error in the middle of the answer is recognised", async () => {

@@ -34,6 +34,7 @@ it("a build with the service holds all of its signs, so the search below can fin
 
 it.each([
   ["is told so", { LUDDY_SEARCH_SERVICES: "none" }],
+  ["is told nothing", {}],
   [
     "is for the beta channel and is told nothing about it",
     { LUDDY_CHANNEL: "beta", LUDDY_PRIVACY_POLICY_URL: "https://example.org/privacy" },

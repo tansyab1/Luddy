@@ -4,12 +4,21 @@
  */
 import { destination as text } from "@/shared/i18n/en/destination";
 import { providers } from "@/shared/i18n/en/providers";
-import type { Destination, PublicState } from "@/shared/messaging/contracts";
+import type { Destination, PublicState, SearchingService } from "@/shared/messaging/contracts";
 import type { ProviderType, SearchServiceId } from "@/shared/messaging/errors";
 import type { JobDestination } from "@/shared/messaging/jobs";
 import { allowedAddress, isLoopback } from "@/shared/net/address-rules";
 
 type SearchSource = PublicState["search"]["source"];
+
+/** Who gets the search queries. Null: nobody. */
+export function searchedBy(
+  source: SearchSource,
+  provider: ProviderType | null,
+): SearchingService | null {
+  if (source === "none") return null;
+  return source === "native" ? provider : source;
+}
 
 /** What Ollama's list says about a model. `unknown`: it is not in the list, or there is none. */
 export type ModelFact = JobDestination["modelFact"];
@@ -44,7 +53,11 @@ export type ReadyLine = Lines &
     providerLabel: string;
     model: string;
     /** The search that will really be used, with the name of the service that gets the queries. */
-    search: Readonly<{ source: SearchSource; label: string | null }>;
+    search: Readonly<{
+      source: SearchSource;
+      service: SearchingService | null;
+      label: string | null;
+    }>;
   }>;
 export type UnsetLine = Lines &
   Readonly<{ key: "DL13"; isReady: false; missing: "provider" | "model" }>;
@@ -165,7 +178,11 @@ export async function describeDestination(input: DestinationInput): Promise<Dest
     destinationId: await idOf([line.key, provider, model, address.href, source]),
     providerLabel: provider === "compatible" ? address.host : names[provider],
     model,
-    search: { source, label: search.kind === "service" ? search.label : ownLabel },
+    search: {
+      source,
+      service: searchedBy(source, provider),
+      label: search.kind === "service" ? search.label : ownLabel,
+    },
   };
 }
 

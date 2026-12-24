@@ -136,6 +136,36 @@ describe("workspaces", () => {
     expect(await store.updateWorkspace(2, change)).toBe(false);
   });
 
+  it("what does not fit the contract never replaces what is there", async () => {
+    await store.saveWorkspace(1, workspaceFor("one"));
+    const wrong = (one: Workspace): Workspace => ({
+      ...one,
+      source: { ...one.source, text: "x".repeat(50_001) },
+    });
+
+    await expect(store.saveWorkspace(1, wrong(workspaceFor("")))).rejects.toThrow(StorageError);
+    await expect(store.updateWorkspace(1, wrong)).rejects.toThrow(StorageError);
+    await expect(
+      store.saveEdit(1, { setId: "set-1", draftId: "draft-1", text: "" }),
+    ).rejects.toThrow(StorageError);
+    expect(await store.readWorkspace(1)).toEqual({ status: "ok", value: workspaceFor("one") });
+  });
+
+  it("saves what is made from the stored one in the same step", async () => {
+    await store.saveWorkspace(1, workspaceFor("one"));
+    const texts: (string | undefined)[] = [];
+    const next = (current: Workspace | null) => {
+      texts.push(current?.source.text);
+      return workspaceFor(`${current?.source.text ?? "nothing"}, more`);
+    };
+    await Promise.all([store.saveWorkspace(1, next), store.saveWorkspace(1, next)]);
+    await store.saveWorkspace(2, next);
+
+    expect(texts).toEqual(["one", "one, more", undefined]);
+    expect(await textOf(1)).toBe("one, more, more");
+    expect(await textOf(2)).toBe("nothing, more");
+  });
+
   it("discard removes one, with its waiting draft from findings", async () => {
     await store.saveWorkspace(1, workspaceFor("one"));
     await store.saveWorkspace(2, workspaceFor("two"));

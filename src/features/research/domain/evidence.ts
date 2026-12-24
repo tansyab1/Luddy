@@ -7,6 +7,7 @@ import { SOURCES_PER_CLAIM_MAX_COUNT } from "@/shared/config/limits";
 import { parseAddress } from "@/shared/lib/address";
 import { cutAt } from "@/shared/lib/text-budget";
 import { LABEL_MAX_CHARS, type Source } from "@/shared/messaging/contracts";
+import type { ProviderType } from "@/shared/messaging/errors";
 import { cleanLine } from "./text";
 
 /** One claim and nothing else: no post, no other claim, no voice (NR-110). */
@@ -22,12 +23,17 @@ export type Page = Readonly<{
   url: string;
   title: string | null;
   date: string | null;
-  /** Words of the page, as the search gives them. Empty: it gave none. */
+  /** Words about the page, as the search gives them. Empty: it gave none. */
   excerpt: string;
 }>;
 
 export type Evidence = Readonly<{
   pages: readonly Page[];
+  /**
+   * The provider whose model wrote the excerpts in its own words. Null: they are quoted from the
+   * pages. A verdict on a summary has to say so.
+   */
+  summarisedBy: ProviderType | null;
   /** How many searches the provider reports. Null: it did not say. */
   searches: number | null;
 }>;
@@ -106,7 +112,7 @@ export function buildRegistry(pages: readonly Page[]): readonly RegisteredSource
     .slice(0, SOURCES_PER_CLAIM_MAX_COUNT)
     .map(({ address, title, date, excerpt }, index) => ({
       sourceId: `s${index + 1}`,
-      title: cutAt(cleanLine(beginningOf(title ?? "")), LABEL_MAX_CHARS) || address.host,
+      title: cutAt(cleanLine(beginningOf(title ?? "")) || address.host, LABEL_MAX_CHARS),
       url: address.href,
       date: readableDay(date),
       excerpt: cutAt(excerpt, EXCERPT_MAX_CHARS),

@@ -60,6 +60,24 @@ describe("the answer with summary and claims", () => {
     expect(found?.query).toBe(`a b${"c".repeat(197)}`);
   });
 
+  it("a claim is cut after 500 characters", () => {
+    expect(read({ claims: [claim("c".repeat(900))] }).claims[0]?.text).toBe("c".repeat(500));
+  });
+
+  it("no mail or web address gets into a query, also not one of the post", () => {
+    const post = "Ask anna@firma.example or see https://example.com/anna?id=1 and Booking.com.";
+    const text = "Booking.com grew, says anna@firma.example (https://example.com/anna?id=1).";
+    const [found] = read({ claims: [claim(text, text)] }, post).claims;
+
+    expect(found?.text).toBe(text);
+    expect(found?.query).toBe("Booking com grew, says.");
+  });
+
+  it("a claim of which no query is left is not listed", () => {
+    const post = "anna@firma.example";
+    expect(read({ claims: [claim(post, post)] }, post).claims).toEqual([]);
+  });
+
   it("without a query the claim itself is the query", () => {
     const text = "d".repeat(300);
     expect(read({ claims: [claim(text, " ")] }).claims[0]?.query).toBe("d".repeat(200));
@@ -69,7 +87,6 @@ describe("the answer with summary and claims", () => {
     ["no summary", { summary: "" }],
     ["a summary of hidden characters", { summary: "\u200b" }],
     ["too long a summary", { summary: "s".repeat(2_001) }],
-    ["too long a claim", { claims: [claim("c".repeat(2_001))] }],
     ["text far beyond any answer", { summary: "\u200b".repeat(30_000) }],
     ["no list of claims", { claims: null }],
   ])("with %s is refused", (_name, fields) => {

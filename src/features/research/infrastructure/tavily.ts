@@ -6,11 +6,9 @@ import { z } from "zod";
 import type { ErrorRules } from "@/features/providers/domain/errors";
 import { createProviderCall } from "@/features/providers/infrastructure/provider-call";
 import { SEARCH_QUERY_MAX_CHARS, SOURCES_PER_CLAIM_MAX_COUNT } from "@/shared/config/limits";
-import { tavilyDataNotice, tavilyLabel } from "@/shared/i18n/en/tavily";
 import { cutAt } from "@/shared/lib/text-budget";
+import { tavilyDescription } from "../domain/tavily-description";
 import type { SearchService } from "./search-services";
-
-const ORIGIN = "https://api.tavily.com";
 
 /** The status says enough. 432 is the limit of the key or the plan, 433 the one of pay-as-you-go. */
 const RULES: ErrorRules = {
@@ -36,52 +34,45 @@ const headers = (key: string) => ({
   "content-type": "application/json",
 });
 
-export const tavily: SearchService = {
-  id: "tavily",
-  label: tavilyLabel,
-  origin: ORIGIN,
-  pricingUrl: "https://docs.tavily.com/documentation/api-credits",
-  dataNotice: tavilyDataNotice,
-  create: (deps) => {
-    const call = createProviderCall("tavily", deps, RULES);
-    const answer = createAnswer();
-    return {
-      search: ({ query }, context) =>
-        call(
-          {
-            url: `${ORIGIN}/search`,
-            method: "POST",
-            headers,
-            body: {
-              query: cutAt(query, SEARCH_QUERY_MAX_CHARS),
-              search_depth: "basic",
-              max_results: SOURCES_PER_CLAIM_MAX_COUNT,
-              include_answer: false,
-            },
-            read: async (response) => {
-              const { results } = answer.parse(JSON.parse(await response.text()));
-              const pages = results.map(({ url, title, content, published_date }) => ({
-                url,
-                title: title ?? null,
-                date: published_date ?? null,
-                excerpt: content ?? "",
-              }));
-              return { pages, searches: 1 };
-            },
+export const createTavily: SearchService["create"] = (deps) => {
+  const call = createProviderCall("tavily", deps, RULES);
+  const answer = createAnswer();
+  return {
+    search: ({ query }, context) =>
+      call(
+        {
+          url: `${tavilyDescription.origin}/search`,
+          method: "POST",
+          headers,
+          body: {
+            query: cutAt(query, SEARCH_QUERY_MAX_CHARS),
+            search_depth: "basic",
+            max_results: SOURCES_PER_CLAIM_MAX_COUNT,
+            include_answer: false,
           },
-          context,
-        ),
-      test: (context) =>
-        call(
-          {
-            url: `${ORIGIN}/usage`,
-            method: "GET",
-            headers,
-            // The status has shown that the key works. The body is read to its end, not used.
-            read: async (response) => void (await response.text()),
+          read: async (response) => {
+            const { results } = answer.parse(JSON.parse(await response.text()));
+            const pages = results.map(({ url, title, content, published_date }) => ({
+              url,
+              title: title ?? null,
+              date: published_date ?? null,
+              excerpt: content ?? "",
+            }));
+            return { pages, searches: 1, summarisedBy: null };
           },
-          context,
-        ),
-    };
-  },
+        },
+        context,
+      ),
+    test: (context) =>
+      call(
+        {
+          url: `${tavilyDescription.origin}/usage`,
+          method: "GET",
+          headers,
+          // The status has shown that the key works. The body is read to its end, not used.
+          read: async (response) => void (await response.text()),
+        },
+        context,
+      ),
+  };
 };

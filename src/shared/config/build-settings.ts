@@ -34,6 +34,11 @@ const settingsSchema = z
   .refine((input) => !input.LUDDY_CHANNEL || input.LUDDY_PRIVACY_POLICY_URL, {
     path: ["LUDDY_PRIVACY_POLICY_URL"],
     error: "is needed for a release channel (RS-28)",
+  })
+  // The list of approved services does not exist yet. Until it does, a release can have none.
+  .refine((input) => !input.LUDDY_CHANNEL || !input.LUDDY_SEARCH_SERVICES?.length, {
+    path: ["LUDDY_SEARCH_SERVICES"],
+    error: "must be empty: no search service has been approved for a release (RS-25)",
   });
 
 export type BuildMode = z.infer<typeof buildMode>;
@@ -55,7 +60,9 @@ type BuildInput = Readonly<{ mode: string; env: Readonly<Record<string, string |
 
 /**
  * Validates the settings, or throws an error that names each wrong one. Without a channel every
- * part is included (RS-25). A channel build holds only the parts that are switched on by name.
+ * part is included (RS-25), except that a production build holds a search service only if it is
+ * named. A channel build holds only the parts that are switched on by name. The variables may also
+ * come from a `.env` file, so the same rules hold for those.
  */
 export function readBuildSettings({ mode, env }: BuildInput): BuildSettings {
   const variables = Object.entries(env).filter(
@@ -67,11 +74,12 @@ export function readBuildSettings({ mode, env }: BuildInput): BuildSettings {
   }
   const input = result.data;
   const isIncludedByDefault = input.LUDDY_CHANNEL === undefined;
+  const servicesByDefault = isIncludedByDefault && input.mode !== "production";
   return {
     mode: input.mode,
     channel: input.LUDDY_CHANNEL ?? null,
     parts: {
-      searchServices: input.LUDDY_SEARCH_SERVICES ?? (isIncludedByDefault ? SEARCH_SERVICES : []),
+      searchServices: input.LUDDY_SEARCH_SERVICES ?? (servicesByDefault ? SEARCH_SERVICES : []),
       gemini: input.LUDDY_GEMINI ?? isIncludedByDefault,
       inPage: input.LUDDY_IN_PAGE ?? isIncludedByDefault,
     },

@@ -115,6 +115,8 @@ const verdict = z.strictObject({
   ...claimBase,
   status: z.enum(["supported", "disputed", "mixed"]),
   reason: filledText(SENTENCES_MAX_CHARS),
+  /** The provider whose model wrote what the verdict rests on. Null: words of the pages themselves. */
+  summarisedBy: providerType.nullable(),
   sources: z.tuple([source], source).refine((list) => list.length <= SOURCES_PER_CLAIM_MAX_COUNT),
 });
 const insufficient = z.strictObject({
@@ -197,6 +199,8 @@ export const panelJobRequest = z.discriminatedUnion("kind", [
     mode: z.enum(["search", "claims-only"]),
     source: postContext,
     ...partNotice,
+    /** The set with edits, made from another text, that the user gives up (AC-006c). */
+    replaces: id.optional(),
   }),
   z.strictObject({
     ...jobBase,
@@ -278,6 +282,8 @@ export const jobEvent = z.discriminatedUnion("type", [
 // Settings, keys and voice
 const accessMode = z.enum(["in-page", "side-panel"]);
 const searchSource = z.union([z.literal("native"), searchServiceId, z.literal("none")]);
+/** Who runs the searches: the company of the provider in use, or a search service. */
+const searchingService = z.union([providerType, searchServiceId]);
 const secretId = z.enum([
   ...PROVIDER_TYPES.map((type) => `provider:${type}` as const),
   ...searchServiceId.options.map((service) => `search:${service}` as const),
@@ -352,6 +358,8 @@ const publicState = z.strictObject({
   textBudget: textBudget.nullable(),
   search: z.strictObject({
     source: searchSource,
+    /** Null: nobody. The notice is accepted for this one only (R-014). */
+    service: searchingService.nullable(),
     label: label.nullable(),
     needsNotice: z.boolean(),
   }),
@@ -527,6 +535,8 @@ export const MESSAGES = {
       /** What was entered and has not passed a test. The next test uses it, and nothing else does. */
       tried: z.array(providerEntry).max(PROVIDER_TYPES.length),
       searchSecrets: z.array(secretInfo).max(searchServiceId.options.length),
+      /** Entered, and not yet tested well. */
+      triedSearchSecrets: z.array(secretInfo).max(searchServiceId.options.length),
     }),
   },
   /** The address rules of SR-16 are checked where the settings are saved. */
@@ -564,7 +574,9 @@ export const MESSAGES = {
     response: nothing,
   },
   "settings.accept-search-notice": {
-    requests: { panel: message("settings.accept-search-notice", { source: searchSource }) },
+    requests: {
+      panel: message("settings.accept-search-notice", { service: searchingService }),
+    },
     response: nothing,
   },
 
@@ -638,6 +650,7 @@ export type JobRequest = PageJobRequest | PanelJobRequest | AppJobRequest;
 export type JobResult = z.infer<typeof jobResult>;
 export type JobEvent = z.infer<typeof jobEvent>;
 export type JobStep = (typeof JOB_STEPS)[number];
+export type SearchingService = z.infer<typeof searchingService>;
 export type Destination = z.infer<typeof destination>;
 export type TextBudget = z.infer<typeof textBudget>;
 export type Incoming = z.infer<typeof incoming>;

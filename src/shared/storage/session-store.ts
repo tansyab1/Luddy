@@ -128,8 +128,11 @@ function workspacesPart({ area, inTurn }: Tools) {
     const { data } = workspaceRecord.safeParse(stored);
     return data ? { status: "ok", value: data } : unreadable;
   };
-  const save = (tabId: number, workspace: Workspace) =>
-    keepFor(area, tabId, { [workspaceKey(tabId)]: workspace });
+  /** Only what can be read again: one wrong field would make all of it unreadable, also the edits. */
+  const save = async (tabId: number, workspace: Workspace) => {
+    if (!workspaceRecord.safeParse(workspace).success) throw new StorageError("NotAWorkspace");
+    await keepFor(area, tabId, { [workspaceKey(tabId)]: workspace });
+  };
   /** False: there is no readable workspace, or `change` refused it by returning null. */
   const update = (tabId: number, change: (workspace: Workspace) => Workspace | null) =>
     inTurn(async (): Promise<boolean> => {
@@ -145,7 +148,19 @@ function workspacesPart({ area, inTurn }: Tools) {
         if (error instanceof StorageError) return unreadable;
         throw error;
       }),
-    saveWorkspace: (tabId: number, workspace: Workspace) => inTurn(() => save(tabId, workspace)),
+    /**
+     * A function gets what is stored now, or null, and nothing can come between. Use it for all that
+     * depends on the stored one. If it throws, nothing changes.
+     */
+    saveWorkspace: (
+      tabId: number,
+      next: Workspace | ((current: Workspace | null) => Workspace),
+    ): Promise<void> =>
+      inTurn(async () => {
+        if (typeof next !== "function") return save(tabId, next);
+        const stored = await read(tabId);
+        return save(tabId, next(stored.status === "ok" ? stored.value : null));
+      }),
     updateWorkspace: update,
     saveEdit: (tabId: number, edit: Edit) => update(tabId, (one) => withEdit(one, edit)),
     discardWorkspace: (tabId: number) =>

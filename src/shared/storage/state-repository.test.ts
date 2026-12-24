@@ -69,6 +69,37 @@ describe("round trip", () => {
     });
   });
 
+  it("a change that depends on what is stored, all or nothing", async () => {
+    await repository.updateSettings(settings);
+    await repository.changeSettings((now) => ({ ...now, searchSource: "none" }));
+    const refusal = new Error("made up");
+    const refuse = () => {
+      throw refusal;
+    };
+    onWrite.mockClear();
+
+    await expect(repository.changeSettings(refuse)).rejects.toBe(refusal);
+    expect(onWrite).not.toHaveBeenCalled();
+    expect(await repository.readSettings()).toMatchObject({
+      value: { ...settings, searchSource: "none" },
+    });
+  });
+
+  it("an accepted notice in an older form counts as none, and the rest stays", async () => {
+    await repository.updateSettings(settings);
+    const { schemaVersion } = (await rawRecords("state")).settings as { schemaVersion: number };
+    await putRaw("state", "settings", {
+      schemaVersion,
+      ...settings,
+      searchNoticeAcceptedFor: "native",
+    });
+
+    expect(await repository.readSettings()).toEqual({
+      status: "ok",
+      value: { ...settings, searchNoticeAcceptedFor: null },
+    });
+  });
+
   it("two changes at the same time are both kept", async () => {
     await Promise.all([
       repository.updateSettings({ mode: "in-page" }),

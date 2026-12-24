@@ -1,8 +1,9 @@
 /** Everything around a research job is made up here, except the storage. */
 import { vi } from "vitest";
 import type { GenerateRequest, ModelProvider } from "@/features/providers/domain/provider";
+import { searchedBy } from "@/features/providers/domain/destination";
 import type { ClaimQuery, Evidence } from "@/features/research/domain/evidence";
-import type { PostContext, Workspace } from "@/shared/messaging/contracts";
+import type { PostContext, SearchingService, Workspace } from "@/shared/messaging/contracts";
 import type { JobContext, JobDestination } from "@/shared/messaging/jobs";
 import { createSessionStore, type SessionStore } from "@/shared/storage/session-store";
 import { createFakeSessionArea } from "./session-area";
@@ -48,7 +49,7 @@ type Search = (query: ClaimQuery, context: Readonly<{ signal: AbortSignal }>) =>
 export const search = vi.fn<Search>();
 export const serviceSearch = vi.fn<Search>();
 export const lendServiceKey = vi.fn();
-export const readNoticeAcceptedFor = vi.fn<() => Promise<JobDestination["searchSource"] | null>>();
+export const readNoticeAcceptedFor = vi.fn<() => Promise<SearchingService | null>>();
 const adapter: ModelProvider = {
   capabilities: { nativeSearch: true, jsonMode: "schema" },
   generate,
@@ -74,7 +75,10 @@ export function prepareResearchJob() {
       return request(signal, job.to);
     },
   );
-  readNoticeAcceptedFor.mockImplementation(() => Promise.resolve(job.to.searchSource));
+  readNoticeAcceptedFor.mockImplementation(() => {
+    const { searchSource, providerType } = job.to;
+    return Promise.resolve(searchedBy(searchSource, providerType));
+  });
   search.mockImplementation(({ claim }) => Promise.resolve(evidenceFor(claim)));
   serviceSearch.mockImplementation(({ query }) => Promise.resolve(evidenceFor(query)));
   lendServiceKey.mockReturnValue("the lender of the service's key");
@@ -103,6 +107,7 @@ export const evidenceFor = (text: string): Evidence => ({
     },
   ],
   searches: 2,
+  summarisedBy: null,
 });
 const isAnalysis = ({ answer: { name } }: GenerateRequest) => name === "analysis";
 /** The model finds this many claims, and supports each one. */

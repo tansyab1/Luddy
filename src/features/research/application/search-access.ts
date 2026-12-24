@@ -1,12 +1,12 @@
 /** The one place that starts a search, with the provider or with a search service. */
 import { type CallContext, contextFor } from "@/features/providers/domain/provider";
-import type { PublicState } from "@/shared/messaging/contracts";
+import { searchedBy } from "@/features/providers/domain/destination";
+import type { SearchingService } from "@/shared/messaging/contracts";
 import { AppFailure, type ProviderType, type SearchServiceId } from "@/shared/messaging/errors";
 import type { JobDestination } from "@/shared/messaging/jobs";
 import type { ClaimQuery, Evidence, EvidenceSource } from "../domain/evidence";
 import { notAvailable } from "./ask-model";
 
-type SearchSource = PublicState["search"]["source"];
 type ServiceContext = Pick<CallContext, "signal" | "withKey">;
 
 export type SearchOptions = Readonly<{
@@ -15,12 +15,12 @@ export type SearchOptions = Readonly<{
   services: ReadonlyMap<SearchServiceId, EvidenceSource<ServiceContext>>;
   withKeyOf: (provider: ProviderType) => CallContext["withKey"];
   withServiceKeyOf: (service: SearchServiceId) => CallContext["withKey"];
-  /** The source whose first-search notice the user has accepted. */
-  readNoticeAcceptedFor: () => Promise<SearchSource | null>;
+  /** The service whose first-search notice the user has accepted. */
+  readNoticeAcceptedFor: () => Promise<SearchingService | null>;
 }>;
 
 export type SearchAccess = Readonly<{
-  /** Fails unless the user has accepted the notice for the source that is used now (AC-014e). */
+  /** Fails unless the user has accepted the notice for the service that is used now (AC-014e). */
   requireNotice: (to: JobDestination) => Promise<void>;
   search: (query: ClaimQuery, signal: AbortSignal, to: JobDestination) => Promise<Evidence>;
 }>;
@@ -28,8 +28,10 @@ export type SearchAccess = Readonly<{
 export function createSearchAccess(options: SearchOptions): SearchAccess {
   const { native, services, withKeyOf, withServiceKeyOf, readNoticeAcceptedFor } = options;
   return {
-    requireNotice: async ({ searchSource }) => {
-      if (searchSource === "none" || (await readNoticeAcceptedFor()) === searchSource) return;
+    requireNotice: async ({ searchSource, providerType }) => {
+      if (searchSource === "none") return;
+      const service = searchedBy(searchSource, providerType);
+      if (service !== null && (await readNoticeAcceptedFor()) === service) return;
       throw new AppFailure({ code: "policy", reason: "notice_needed" });
     },
     search: async (query, signal, to) => {

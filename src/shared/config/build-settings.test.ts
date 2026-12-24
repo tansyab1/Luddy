@@ -14,13 +14,36 @@ const ALL_PARTS = { searchServices: ["tavily"], gemini: true, inPage: true };
 const PRIVACY_POLICY = "https://luddy.invalid/privacy";
 
 describe("readBuildSettings", () => {
-  it.each(["dev", "e2e", "production"])("includes every part in %s without a channel", (mode) => {
+  it.each(["dev", "e2e"])("includes every part in %s", (mode) => {
     expect(readBuildSettings({ mode, env: {} })).toEqual({
       mode,
       channel: null,
       parts: ALL_PARTS,
       privacyPolicyUrl: "",
     });
+  });
+
+  it("a production build holds a search service only if it is told so", () => {
+    const servicesWith = (env: Record<string, string>) =>
+      readBuildSettings({ mode: "production", env }).parts;
+
+    expect(servicesWith({})).toEqual({ ...ALL_PARTS, searchServices: [] });
+    expect(servicesWith({ LUDDY_SEARCH_SERVICES: "tavily" })).toEqual(ALL_PARTS);
+  });
+
+  it.each(["beta", "public"])("a %s build with a search service cannot be made", (channel) => {
+    const env = {
+      LUDDY_CHANNEL: channel,
+      LUDDY_PRIVACY_POLICY_URL: PRIVACY_POLICY,
+      LUDDY_SEARCH_SERVICES: "tavily",
+    };
+    const make = () => readBuildSettings({ mode: "production", env });
+
+    expect(make).toThrow("no search service has been approved for a release");
+    expect(make).toThrow("LUDDY_SEARCH_SERVICES");
+    expect(() =>
+      readBuildSettings({ mode: "production", env: { ...env, LUDDY_SEARCH_SERVICES: "none" } }),
+    ).not.toThrow();
   });
 
   it("reads each part", () => {
@@ -57,7 +80,7 @@ describe("readBuildSettings", () => {
 
     expect(readBuildSettings({ mode: "production", env })).toMatchObject({
       channel: null,
-      parts: ALL_PARTS,
+      parts: { ...ALL_PARTS, searchServices: [] },
     });
   });
 
@@ -168,11 +191,12 @@ describe("compile-time parts", () => {
     });
   });
 
-  it("puts every part in the package by default", async () => {
+  it("puts every part but the search services in the package by default", async () => {
     const code = await bundle({});
 
     expect(code).toContain("gemini-address");
-    expect(code).toContain("tavily-address");
+    expect(code).not.toContain("tavily");
+    expect(await bundle({ LUDDY_SEARCH_SERVICES: "tavily" })).toContain("tavily-address");
     expect(code).toContain("in-page-code");
   });
 

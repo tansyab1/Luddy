@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { AppFailure } from "@/shared/messaging/errors";
 import type { PostContext } from "@/shared/messaging/contracts";
 import {
   access,
@@ -22,7 +23,7 @@ import {
 } from "../../../../tests/setup/research-job";
 import { createResearchJobs } from "./research-jobs";
 
-const research = (source = post, extra: { isPartKnown?: boolean } = {}) =>
+const research = (source = post, extra: { isPartKnown?: boolean; replaces?: string } = {}) =>
   createResearchJobs(access()).research(
     {
       from: "panel",
@@ -217,6 +218,36 @@ describe("what the tab keeps", () => {
     expect(await storedWorkspace()).toMatchObject({ draftSet });
   });
 
+  it("edited drafts that the user gives up go with the result, and not before", async () => {
+    const draftSet = draftsWith("My own words.");
+    const workspace = {
+      task: "comment",
+      source: { ...post, text: "Another post." },
+      draftSet,
+      research: null,
+    } as const;
+    await setup.session.saveWorkspace(TAB, workspace);
+    generate.mockRejectedValueOnce(new AppFailure({ code: "E6", reason: "made_up" }));
+    await expect(research(post, { replaces: draftSet.setId })).rejects.toBeInstanceOf(AppFailure);
+    expect(await storedWorkspace()).toEqual(workspace);
+
+    await research(post, { replaces: draftSet.setId });
+    expect(await storedWorkspace()).toMatchObject({ source: post, draftSet: null });
+  });
+
+  it("another set of edited drafts than the one given up is not lost", async () => {
+    await setup.session.saveWorkspace(TAB, {
+      task: "comment",
+      source: { ...post, text: "Another post." },
+      draftSet: draftsWith("My own words."),
+      research: null,
+    });
+
+    await expect(research(post, { replaces: "an-older-set" })).rejects.toMatchObject({
+      error: { reason: "edited_drafts" },
+    });
+  });
+
   it("drafts that were edited while the request ran are not lost either", async () => {
     generate.mockImplementation(async () => {
       await setup.session.saveWorkspace(TAB, {
@@ -230,6 +261,29 @@ describe("what the tab keeps", () => {
 
     await expect(research()).rejects.toMatchObject({ error: { reason: "edited_drafts" } });
     expect(await storedWorkspace()).toMatchObject({ source: { text: "Another post." } });
+  });
+
+  it("an edit that comes while the result is stored is kept too", async () => {
+    const draftSet = draftsWith(null);
+    await setup.session.saveWorkspace(TAB, {
+      task: "comment",
+      source: post,
+      draftSet,
+      research: null,
+    });
+    const edit = { setId: "set-1", draftId: "insight", text: "My own words." };
+    let isEdited: Promise<boolean> = Promise.resolve(false);
+    store.mockImplementation((write: () => Promise<void>) => {
+      const writing = write();
+      isEdited = setup.session.saveEdit(TAB, edit);
+      return writing;
+    });
+    await research();
+
+    expect(await isEdited).toBe(true);
+    const workspace = await storedWorkspace();
+    expect(workspace?.research?.mode).toBe("claims-only");
+    expect(workspace?.draftSet?.drafts[0]?.editedText).toBe("My own words.");
   });
 
   it("a comment can be researched when the post is not visible", async () => {

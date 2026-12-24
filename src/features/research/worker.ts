@@ -2,10 +2,23 @@ import { lendServiceKey, providerAccess, providerDeps } from "@/features/provide
 import type { FeatureWorker } from "@/shared/messaging/gate";
 import type { FeatureJobs } from "@/shared/messaging/jobs";
 import { createResearchJobs } from "./application/research-jobs";
+import { createSearchSetup } from "./application/search-setup";
 import { createNativeSearch } from "./infrastructure/native-search";
 import { SEARCH_SERVICES } from "./infrastructure/search-services";
 
-export const researchWorker: FeatureWorker = () => ({});
+export const researchWorker: FeatureWorker = (services) => {
+  const { setSource, acceptNotice } = createSearchSetup(services);
+  return {
+    "settings.set-search-source": async ({ message: { source } }) => {
+      await setSource(source);
+      return {};
+    },
+    "settings.accept-search-notice": async ({ message: { service } }) => {
+      await acceptNotice(service);
+      return {};
+    },
+  };
+};
 
 export const researchJobs: FeatureJobs = (services) => {
   const { state, vault, session } = services;

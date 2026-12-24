@@ -26,7 +26,8 @@ const ageOf = (date?: string) =>
 
 /** The search, its results, and one text block with a citation for each page. */
 function searchEventsOf(sources: MockAnswer["sources"]): Event[] {
-  const results = sources.map(({ url, title, date }) => ({
+  const found = sources.filter(({ isOnlyCited = false }) => !isOnlyCited);
+  const results = found.map(({ url, title, date }) => ({
     ...{ type: "web_search_result", url, title, encrypted_content: "x" },
     page_age: ageOf(date) ?? null,
   }));

@@ -107,12 +107,18 @@ function quotesOf(events: readonly Used[]): ReadonlyMap<string, string> {
   return quotes;
 }
 
-/** The pages come from the results alone. A quote only adds words to a page that is in them. */
+/**
+ * The pages come from the results alone. A quote only adds words to a page that is in them.
+ *
+ * `pause_turn`: Anthropic has stopped a long turn and waits for another request to go on. That would
+ * be one more than the notice promises (RS-17), so what was found until then has to do.
+ */
 function evidenceOf(events: readonly Used[]): Evidence {
   const ends = events.flatMap((one) => (one.type === "message_delta" ? [one] : []));
-  checkEnd(ends.at(-1)?.delta.stop_reason ?? null);
+  const reason = ends.at(-1)?.delta.stop_reason ?? null;
   const outcomes = outcomesOf(events);
   const lists = outcomes.flatMap((one) => (Array.isArray(one) ? [one] : []));
+  if (reason !== "pause_turn" || lists.length === 0) checkEnd(reason);
   const [failure] = outcomes.flatMap((one) => (Array.isArray(one) ? [] : [one.error_code]));
   if (lists.length === 0 && failure !== undefined) {
     const problem = SEARCH_ERRORS.get(failure);
@@ -125,7 +131,8 @@ function evidenceOf(events: readonly Used[]): Evidence {
     date: page_age ?? null,
     excerpt: quotes.get(url) ?? "",
   }));
-  return { pages, searches: ends.at(-1)?.usage?.server_tool_use?.web_search_requests ?? null };
+  const searches = ends.at(-1)?.usage?.server_tool_use?.web_search_requests ?? null;
+  return { pages, searches, summarisedBy: null };
 }
 
 export function anthropicSearch(deps: ProviderDeps): EvidenceSource {

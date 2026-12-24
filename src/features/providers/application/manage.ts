@@ -80,10 +80,15 @@ async function readShown({ state, vault, readModelFact }: Services): Promise<Set
     const trial = await state.readTrial(type);
     return trial.status === "ok" ? [await entryOf(trial.value, vault.trial)] : [];
   };
-  const [providers, tried, searchSecrets] = await Promise.all([
+  const serviceKeys = async (keys: Keys) => {
+    const found = searchServiceId.options.map((id) => keys.describeSecret(`search:${id}`));
+    return (await Promise.all(found)).filter((secret) => secret !== null);
+  };
+  const [providers, tried, searchSecrets, triedSearchSecrets] = await Promise.all([
     Promise.all(PROVIDERS_IN_BUILD.map(savedEntry)),
     Promise.all(PROVIDERS_IN_BUILD.map(triedEntry)),
-    Promise.all(searchServiceId.options.map((id) => vault.describeSecret(`search:${id}`))),
+    serviceKeys(vault),
+    serviceKeys(vault.trial),
   ]);
   const isInBuild = activeProvider !== null && PROVIDERS_IN_BUILD.includes(activeProvider);
   return {
@@ -91,7 +96,8 @@ async function readShown({ state, vault, readModelFact }: Services): Promise<Set
     searchSource,
     providers: providers.flat(),
     tried: tried.flat(),
-    searchSecrets: searchSecrets.filter((secret) => secret !== null),
+    searchSecrets,
+    triedSearchSecrets,
   };
 }
 
@@ -141,11 +147,20 @@ export const manageProviders = (services: Services) => ({
   ...trialPart(services),
   readSettings: () => readShown(services),
 
-  useProvider: async (provider: ProviderType): Promise<void> => {
-    const stored = await services.state.readProvider(provider);
-    if (stored.status !== "ok") throw refusal("provider_missing");
-    await services.state.updateSettings({ activeProvider: provider });
-  },
+  useProvider: (provider: ProviderType): Promise<void> =>
+    inSetupTurn(async () => {
+      const stored = await services.state.readProvider(provider);
+      if (stored.status !== "ok") throw refusal("provider_missing");
+      await services.state.changeSettings((now) => {
+        // Its own search is another company's, so the user has to agree to that one (R-014).
+        const isNewSearch = now.searchSource === "native" && now.activeProvider !== provider;
+        return {
+          ...now,
+          activeProvider: provider,
+          ...(isNewSearch && { searchNoticeAcceptedFor: null }),
+        };
+      });
+    }),
 
   /**
    * After a test that worked. What was tested becomes the saved provider and key, together. If a

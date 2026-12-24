@@ -70,5 +70,7 @@ export function useSource({ workspace, incoming, isRunning }: Options) {
   return {
     ...{ fields, source, origin, isShortened, isChanged, isFolded, missing },
     ...{ change, check, fold, unfold },
+    /** The text came with a comment whose post is not visible. */
+    isWithoutPost: base.source?.text === "" && base.source.target !== null,
   };
 }

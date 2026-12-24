@@ -18,6 +18,23 @@ export type JobState =
   | Readonly<{ status: "error"; error: AppError }>
   | Readonly<{ status: "cancelled" }>;
 
+type SummaryEvent = Extract<JobEvent, { type: "summary" }>;
+type ClaimEvent = Extract<JobEvent, { type: "claim" }>;
+/** What a research job has found so far. The claims are in the order in which they were finished. */
+export type JobFindings = Readonly<{
+  summary: Pick<SummaryEvent, "summary" | "opinions" | "claimCount"> | null;
+  claims: readonly ClaimEvent["claim"][];
+}>;
+const NO_FINDINGS: JobFindings = { summary: null, claims: [] };
+
+/** With what this event brings. The same object: nothing. */
+function findingsAfter(found: JobFindings, event: JobEvent): JobFindings {
+  if (event.type === "claim") return { ...found, claims: [...found.claims, event.claim] };
+  if (event.type !== "summary") return found;
+  const { summary, opinions, claimCount } = event;
+  return { ...found, summary: { summary, opinions, claimCount } };
+}
+
 const lost = (reason: string): JobState => ({ status: "error", error: { code: "E9", reason } });
 
 /** The state after this event. Null: nothing changed. */
@@ -34,8 +51,13 @@ function stateAfter(event: JobEvent): JobState | null {
   }
 }
 
+type Listeners = Readonly<{
+  onState: (state: JobState) => void;
+  onEvent: (event: JobEvent) => void;
+}>;
+
 /** Opens a port for one job. The returned function closes it, which cancels the job. */
-function openJob(fields: JobFields, onState: (state: JobState) => void): () => void {
+function openJob(fields: JobFields, { onState, onEvent }: Listeners): () => void {
   const requestId = crypto.randomUUID();
   let isOpen = true;
   const port = chrome.runtime.connect({ name: "job" });
@@ -45,6 +67,7 @@ function openJob(fields: JobFields, onState: (state: JobState) => void): () => v
   };
   port.onMessage.addListener((event: JobEvent) => {
     if (!isOpen || event.requestId !== requestId) return;
+    onEvent(event);
     const state = stateAfter(event);
     if (!state) return;
     if (state.status !== "running") close();
@@ -60,6 +83,7 @@ function openJob(fields: JobFields, onState: (state: JobState) => void): () => v
 
 export function useJob() {
   const [state, setState] = useState<JobState>({ status: "idle" });
+  const [findings, setFindings] = useState(NO_FINDINGS);
   const closeRef = useRef<(() => void) | null>(null);
 
   const leave = useCallback(() => {
@@ -72,8 +96,12 @@ export function useJob() {
     (fields: JobFields) => {
       leave();
       setState({ status: "running", progress: null });
+      setFindings(NO_FINDINGS);
       try {
-        closeRef.current = openJob(fields, setState);
+        closeRef.current = openJob(fields, {
+          onState: setState,
+          onEvent: (event) => setFindings((found) => findingsAfter(found, event)),
+        });
       } catch {
         // Chrome does this in a page that is older than the installed version.
         setState(lost("worker_unavailable"));
@@ -86,5 +114,5 @@ export function useJob() {
     setState((now) => (now.status === "running" ? { status: "cancelled" } : now));
   }, [leave]);
 
-  return { state, start, cancel };
+  return { state, findings, start, cancel };
 }

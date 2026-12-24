@@ -70,6 +70,23 @@ describe("useJob", () => {
     expect(hook.current.state).toBe(state);
   });
 
+  it("collects what a research job reports on the way, also after Cancel", () => {
+    const { result: hook } = started();
+    expect(hook.current.findings).toEqual({ summary: null, claims: [] });
+    const summary = { summary: "It says so.", opinions: ["I like it."], claimCount: 2 };
+    const claims = ["one", "two"].map((claimId) => ({
+      ...{ claimId, text: `Claim ${claimId}.`, status: "not-verified", query: "a query" },
+    }));
+    answer({ type: "summary", ...summary });
+    for (const claim of claims) answer({ type: "claim", claim });
+    act(() => hook.current.cancel());
+
+    expect(hook.current.state).toEqual({ status: "cancelled" });
+    expect(hook.current.findings).toEqual({ summary, claims });
+    act(() => hook.current.start(test));
+    expect(hook.current.findings).toEqual({ summary: null, claims: [] });
+  });
+
   it("ends with the result and closes the port", () => {
     const { result: hook } = started();
     answer({ type: "result", result });

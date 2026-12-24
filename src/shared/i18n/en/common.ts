@@ -50,6 +50,7 @@ export const common = {
     hide: "Hide",
     openData: "Open Privacy and data",
     show: "Show",
+    switchProvider: "Switch provider",
     tryAgain: "Try again",
     undo: "Undo",
   },

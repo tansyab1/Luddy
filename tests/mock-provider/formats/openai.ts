@@ -16,6 +16,7 @@ const askedOf = (body: unknown): Asked => {
   };
 };
 
+const isFound = ({ isOnlyCited = false }: MockAnswer["sources"][number]) => !isOnlyCited;
 const searchCall = (sources: MockAnswer["sources"]) => ({
   id: "ws_mock",
   type: "web_search_call",
@@ -23,7 +24,7 @@ const searchCall = (sources: MockAnswer["sources"]) => ({
   action: {
     type: "search",
     query: "a made-up query",
-    sources: sources.map(({ url }) => ({ type: "url", url })),
+    sources: sources.filter(isFound).map(({ url }) => ({ type: "url", url })),
   },
 });
 

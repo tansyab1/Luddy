@@ -180,7 +180,7 @@ describe("a running job", () => {
     const received = await startJob();
     await change();
 
-    expect(worker.sent?.aborted).toBe(true);
+    await vi.waitFor(() => expect(worker.sent?.aborted).toBe(true));
     await vi.waitFor(() =>
       expect(received).toEqual([
         expect.objectContaining({ type: "error", error: { code: "policy", reason } }),
@@ -193,6 +193,19 @@ describe("a running job", () => {
     await services().state.updateSettings({ activeProvider: "openai" });
 
     expect(worker.sent?.aborted).toBe(false);
+  });
+
+  it("no write waits for a program that is asked again", async () => {
+    await startJob();
+    const { state } = services();
+    const never = new Promise<never>(() => {});
+    // The check of the running job reads the consent first, as it can ask Ollama later.
+    vi.spyOn(state, "consentStatus").mockReturnValue(never);
+    const written = state.updateSettings({ activeProvider: "openai" }).then(() => "written");
+
+    expect(await Promise.race([written, new Promise((done) => setTimeout(done, 200))])).toBe(
+      "written",
+    );
   });
 
   it("tells the screens about every write", async () => {

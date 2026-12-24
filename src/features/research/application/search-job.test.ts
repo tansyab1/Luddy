@@ -86,6 +86,7 @@ describe("five claims", () => {
         claimId: expect.any(String) as string,
         text: `Claim ${number}.`,
         status: "supported",
+        summarisedBy: null,
         reason: "The page says so.",
         sources: [
           {
@@ -162,7 +163,7 @@ describe("the search", () => {
 
   it("a claim without a page is insufficient, and is not compared (AC-012b)", async () => {
     answerAll(1);
-    search.mockResolvedValue({ pages: [], searches: 1 });
+    search.mockResolvedValue({ pages: [], searches: 1, summarisedBy: null });
     const { research } = await run();
 
     expect(research.claims).toMatchObject([{ status: "insufficient", sources: [] }]);
@@ -212,7 +213,8 @@ describe("the notice (AC-014e)", () => {
 
   it.each([
     ["nothing", null],
-    ["another source", "tavily"],
+    ["another service", "tavily"],
+    ["the search of another provider", "anthropic"],
   ] as const)(
     "a search is refused if it was accepted for %s, and nothing is sent",
     async (_name, source) => {
@@ -225,7 +227,7 @@ describe("the notice (AC-014e)", () => {
   );
 
   it("is looked at before every request", async () => {
-    readNoticeAcceptedFor.mockResolvedValueOnce("native").mockResolvedValue(null);
+    readNoticeAcceptedFor.mockResolvedValueOnce("openai").mockResolvedValue(null);
 
     await expect(run()).rejects.toMatchObject(notice);
     expect(generate).toHaveBeenCalledOnce();

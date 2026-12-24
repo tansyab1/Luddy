@@ -147,7 +147,7 @@ describe("saving a key", () => {
 
   it.each([
     ["a provider that is not saved", "provider:openai", "provider_missing"],
-    ["a search service, which its own task adds", "search:tavily", "not_available"],
+    ["a search service, which has its own setup", "search:tavily", "not_available"],
   ] as const)("refuses one for %s", async (_name, id, reason) => {
     await expect(
       manage.saveKey({ id, value: KEY, keyMode: "stored", baseUrl: OPENAI }),
@@ -280,6 +280,7 @@ describe("what the settings show", () => {
       providers: [],
       tried: [],
       searchSecrets: [],
+      triedSearchSecrets: [],
     });
   });
 
@@ -406,6 +407,48 @@ describe("changes from two pages at once", () => {
 
     expect(await state.readTrial("openai")).toMatchObject({ value: { model: "model-b" } });
     expect(await vault.trial.describeSecret("provider:openai")).toMatchObject({ status: "ok" });
+  });
+
+  it("a provider that is being removed cannot become the active one meanwhile", async () => {
+    await save();
+    await recordTest();
+    const { until, release } = pause();
+    const { removeProvider } = removeProviders({ state, vault, removeAccess: () => until });
+    const removal = removeProvider({ provider: "openai" });
+    await idle();
+    const use = manage.useProvider("openai").then(
+      () => "used",
+      (error: unknown) => (error as AppFailure).error.reason,
+    );
+    await idle();
+    release();
+    await removal;
+
+    expect(await use).toBe("provider_missing");
+    expect(await state.readSettings()).toEqual({ status: "missing" });
+  });
+
+  it("a key is not deleted in the middle of another change", async () => {
+    await save();
+    await saveKey();
+    const { until, release } = pause();
+    const slow: typeof state = {
+      ...state,
+      readTrial: async (type) => {
+        const read = await state.readTrial(type);
+        await until;
+        return read;
+      },
+    };
+    const key = saveKey(manageProviders({ state: slow, vault, readModelFact }));
+    await idle();
+    const { deleteKey } = removeProviders({ state, vault, removeAccess: () => until });
+    const deletion = deleteKey("provider:openai");
+    await idle();
+    release();
+    await Promise.all([key, deletion]);
+
+    expect(await vault.trial.describeSecret("provider:openai")).toBeNull();
   });
 
   it("nobody waits for a program that does not answer", async () => {

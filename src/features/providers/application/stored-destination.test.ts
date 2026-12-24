@@ -215,8 +215,21 @@ describe("jobDestination", () => {
     );
   });
 
-  it("is null for a search service, which no build can test yet, and if nothing is set up", async () => {
-    expect(await jobDestination(services)(jobOf({ kind: "test", target: "tavily" }))).toBeNull();
+  it("a search service has a fixed place, and a key that is saved or tried", async () => {
+    const test = jobOf({ kind: "test", target: "tavily" });
+    describeSecret.mockResolvedValue(null);
+    expect(await jobDestination(services)(test)).toMatchObject({
+      destinationId: "search-tavily",
+      providerType: null,
+      baseUrl: "https://api.tavily.com",
+      isLoopback: false,
+      hasKey: false,
+    });
+    describeTrial.mockResolvedValue({ ...savedKey, id: "search:tavily" });
+    expect(await jobDestination(services)(test)).toMatchObject({ hasKey: true });
+  });
+
+  it("is null if nothing is set up", async () => {
     readProvider.mockResolvedValue({ status: "missing" });
     expect(await jobDestination(services)(draft)).toBeNull();
   });

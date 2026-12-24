@@ -88,13 +88,21 @@ async function readUsage(): Promise<ReadResult<UsageRecord[]>> {
 
 type Write = (work: (store: Store) => Promise<void>) => Promise<void>;
 
+type SettingsChange = (now: Settings) => Settings;
+
+const settingsChange = (change: SettingsChange) => async (store: Store) => {
+  const settings = await current(store, SETTINGS, settingsRecord, NOTHING_CHOSEN);
+  await store.put(toRecord(settingsRecord, change(settings)), SETTINGS);
+};
+
 const settingsPart = (write: Write) => ({
   readSettings: () => read(SETTINGS, settingsRecord),
   updateSettings: (change: Partial<Settings>) =>
-    write(async (store) => {
-      const settings = await current(store, SETTINGS, settingsRecord, NOTHING_CHOSEN);
-      await store.put(toRecord(settingsRecord, { ...settings, ...change }), SETTINGS);
-    }),
+    write(settingsChange((now) => ({ ...now, ...change }))),
+  /** For a change that depends on what is stored. If `change` throws, nothing changes. */
+  changeSettings: (change: SettingsChange) => write(settingsChange(change)),
+  /** The same for `keepTrial` of the vault, which changes a key in the same transaction. */
+  settingsChange,
   /** Also removes the configuration of every provider (architecture §6, "View and delete"). */
   deleteSettings: () =>
     write(async (store) => {

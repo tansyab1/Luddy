@@ -13,6 +13,7 @@ export const SCHEMA_VERSION = 1;
 
 const { mode } = MESSAGES["mode.set"].requests.app.shape;
 const { source: searchSource } = MESSAGES["settings.set-search-source"].requests.app.shape;
+const { service: acceptedFor } = MESSAGES["settings.accept-search-notice"].requests.panel.shape;
 const { model, baseUrl } = MESSAGES["settings.save-provider"].requests.app.shape;
 const { activatedWithin24h, consent, installedAt, usage } = MESSAGES["data.list"].response.shape;
 const moment = installedAt.unwrap();
@@ -22,8 +23,11 @@ export const settingsRecord = z.object({
   mode: mode.nullable(),
   activeProvider: providerType.nullable(),
   searchSource,
-  /** The search source whose first-search notice the user has accepted. */
-  searchNoticeAcceptedFor: searchSource.nullable(),
+  /**
+   * Whose first-search notice the user has accepted: a provider's own search, or a search service. A
+   * value that names nobody, as an older version wrote it, counts as none, so the notice comes again.
+   */
+  searchNoticeAcceptedFor: acceptedFor.nullable().catch(null),
 });
 
 export const providerRecord = z.object({

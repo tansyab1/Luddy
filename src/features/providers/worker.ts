@@ -1,3 +1,6 @@
+import { createSearchSetup } from "@/features/research/application/search-setup";
+import { createServiceTest } from "@/features/research/application/service-test";
+import { SEARCH_SERVICES } from "@/features/research/infrastructure/search-services";
 import type { FeatureWorker, WorkerServices } from "@/shared/messaging/gate";
 import type { SecretId } from "@/shared/messaging/contracts";
 import type { ProviderType, SearchServiceId } from "@/shared/messaging/errors";
@@ -8,7 +11,7 @@ import { createConnectionTest } from "./application/connection-test";
 import { createContextSize } from "./application/context-size";
 import { manageProviders } from "./application/manage";
 import { createModelList } from "./application/model-list";
-import { jobDestination } from "./application/stored-destination";
+import { isProvider, jobDestination } from "./application/stored-destination";
 import { removeProviders } from "./application/remove";
 import { providerFailure } from "./domain/errors";
 import type { CallContext } from "./domain/provider";
@@ -36,9 +39,12 @@ export const modelFactReader = (): ReadModelFact => createReadModelFact(provider
 export const contextSizeReader = () =>
   createContextSize(createOllamaFacts(providerDeps()).contextSize);
 
+const isServiceKey = (id: SecretId) => id.startsWith("search:");
+
 export const providersWorker: FeatureWorker = (services) => {
   const manage = manageProviders({ ...services, readModelFact: modelFactReader() });
   const { removeProvider, deleteKey } = removeProviders({ ...services, removeAccess });
+  const searchSetup = createSearchSetup(services);
   const listModels = createModelList(ollama(providerDeps()).listModels);
   return {
     "settings.get": () => manage.readSettings(),
@@ -52,9 +58,10 @@ export const providersWorker: FeatureWorker = (services) => {
       await removeProvider(message);
       return {};
     },
-    "secret.set": ({ message }) => manage.saveKey(message),
+    "secret.set": ({ message }) =>
+      (isServiceKey(message.id) ? searchSetup : manage).saveKey(message),
     "secret.delete": async ({ message: { id } }) => {
-      await deleteKey(id);
+      await (isServiceKey(id) ? searchSetup.deleteKey(id) : deleteKey(id));
       return {};
     },
   };
@@ -71,7 +78,7 @@ export const providerAccess = ({ vault }: Readonly<{ vault: Pick<Vault, "withSec
  * For a test: the key that was entered last, or else the saved one, and only one of this origin. With
  * neither there is no key, as for an endpoint that has moved and needs none.
  */
-export const keyForTest = (vault: Vault) => (provider: ProviderType) => {
+export const keyForTest = (vault: Vault) => (owner: ProviderType | SearchServiceId) => {
   let lent: string | null = null;
   const withSecret: Vault["withSecret"] = async (id, origin, work) => {
     lent = null;
@@ -90,16 +97,30 @@ export const keyForTest = (vault: Vault) => (provider: ProviderType) => {
       throw isForeign ? new VaultError("missing") : error;
     }
   };
-  return { withKey: lendKey({ withSecret }, provider), revision: () => lent };
+  const withKey = isProvider(owner)
+    ? lendKey({ withSecret }, owner)
+    : lendServiceKey({ withSecret }, owner);
+  return { withKey, revision: () => lent };
 };
 
-export const providersJobs: FeatureJobs = (services) => ({
-  test: createConnectionTest({
-    providers: createProviders(providerDeps()),
+/** One kind of job for both: a provider, or the key of a search service. */
+export const providersJobs: FeatureJobs = (services) => {
+  const deps = providerDeps();
+  const testProvider = createConnectionTest({
+    providers: createProviders(deps),
     keyForTest: keyForTest(services.vault),
     recordTest: manageProviders({ ...services, readModelFact: modelFactReader() }).recordTest,
-  }),
-});
+  });
+  const testService = createServiceTest({
+    services: new Map(SEARCH_SERVICES.map(({ id, create }) => [id, create(deps)])),
+    keyForTest: keyForTest(services.vault),
+    recordTest: createSearchSetup(services).recordTest,
+  });
+  return {
+    test: (call, context) =>
+      (isProvider(call.request.target) ? testProvider : testService)(call, context),
+  };
+};
 
 /** The place that a job would send to with the settings of this moment. */
 export const currentDestination = (services: WorkerServices): DestinationOf =>

@@ -104,8 +104,7 @@ async function readWorkspace(session: Options["session"], tabId: number) {
 }
 
 /** What the tab has now. Refuses if it has edits, unless they are in the set that the user gave up. */
-async function replaceable(session: Options["session"], tabId: number, setId?: string) {
-  const workspace = await readWorkspace(session, tabId);
+function replaceable(workspace: Workspace | null, setId?: string): Workspace | null {
   const set = workspace?.draftSet;
   const isEdited = set?.drafts.some(({ text, editedText }) => (editedText ?? text) !== text);
   if (isEdited && set?.setId !== setId) throw editedDrafts();
@@ -118,7 +117,7 @@ const createDraft =
     const { task, source, intentId, isPartKnown, replaces } = request;
     // Findings come with their own task. Drafts without them would not be what was asked for.
     if (tabId === null || intentId !== undefined) throw notAvailable();
-    await replaceable(session, tabId, replaces);
+    replaceable(await readWorkspace(session, tabId), replaces);
     const incoming = await session.readIncoming(tabId);
     context.report({ type: "progress", step: "drafting" });
     const texts = await ask(context, {
@@ -129,18 +128,20 @@ const createDraft =
     const drafts = texts.map((one) => ({ draftId: crypto.randomUUID(), ...one }));
     const setId = crypto.randomUUID();
     await context.store(async () => {
-      // Again, because the drafts may have been edited in another place meanwhile.
-      const earlier = await replaceable(session, tabId, replaces);
-      await session.saveWorkspace(tabId, {
-        task,
-        source,
-        draftSet: {
-          setId,
-          isUsed: false,
-          drafts: drafts.map((one) => ({ ...one, editedText: null })),
-        },
-        // Research about another post would stand below the wrong text.
-        research: earlier?.source.text === source.text ? earlier.research : null,
+      await session.saveWorkspace(tabId, (current) => {
+        // Again, because the drafts may have been edited in another place meanwhile.
+        const earlier = replaceable(current, replaces);
+        return {
+          task,
+          source,
+          draftSet: {
+            setId,
+            isUsed: false,
+            drafts: drafts.map((one) => ({ ...one, editedText: null })),
+          },
+          // Research about another post would stand below the wrong text.
+          research: earlier?.source.text === source.text ? earlier.research : null,
+        };
       });
       if (incoming) await session.dropIncoming(tabId, incoming.incomingId);
     });

@@ -42,7 +42,13 @@ const page = {
   date: "2026-03-12",
 };
 const claim = { claimId: "claim-1", text: "Remote teams ship 50 percent faster" };
-const verdict = { ...claim, status: "disputed", reason: "The source says 20.", sources: [page] };
+const verdict = {
+  ...claim,
+  status: "disputed",
+  reason: "The source says 20.",
+  summarisedBy: null,
+  sources: [page],
+};
 const notVerified = { ...claim, status: "not-verified", query: "remote team delivery speed" };
 const research = {
   mode: "search",
@@ -204,7 +210,7 @@ const ONE_SHOT: Record<
       page: "unknown",
       destination,
       textBudget,
-      search: { source: "native", label: "OpenAI", needsNotice: true },
+      search: { source: "native", service: "openai", label: "OpenAI", needsNotice: true },
     },
   },
   "worker.health": {
@@ -287,6 +293,7 @@ const ONE_SHOT: Record<
         },
       ],
       searchSecrets: [{ ...secretInfo, id: "search:tavily" }],
+      triedSearchSecrets: [],
     },
   },
   "settings.save-provider": {
@@ -308,7 +315,7 @@ const ONE_SHOT: Record<
     response: {},
   },
   "settings.set-search-source": { requests: { app: { source: "tavily" } }, response: {} },
-  "settings.accept-search-notice": { requests: { panel: { source: "native" } }, response: {} },
+  "settings.accept-search-notice": { requests: { panel: { service: "openai" } }, response: {} },
   "secret.set": {
     requests: {
       app: {

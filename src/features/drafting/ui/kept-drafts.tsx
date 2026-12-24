@@ -1,5 +1,6 @@
 import { type ReactNode, useId, useRef, useState } from "react";
 import { drafting } from "@/shared/i18n/en/drafting";
+import { excerptOf } from "@/shared/lib/excerpt";
 import { type FocusPlan, useOutcomeFocus } from "@/shared/lib/use-focus-plan";
 import { ask } from "@/shared/messaging/client";
 import type { Destination } from "@/shared/messaging/contracts";
@@ -9,16 +10,8 @@ import { type DraftAdjusting, DraftLedger } from "@/shared/ui/draft-ledger";
 import { useDraftRow } from "@/shared/ui/draft-row";
 import { FieldError } from "@/shared/ui/field";
 import { InlineQuestion } from "@/shared/ui/inline-question";
-import { DraftError } from "./draft-error";
+import { DraftError, type OpenRoute } from "./draft-error";
 import type { DraftWork } from "./use-draft-work";
-
-const EXCERPT_MAX_CHARS = 60;
-
-function excerptOf(text: string): string {
-  const letters = Array.from(text.trim().replace(/\s+/g, " "));
-  if (letters.length <= EXCERPT_MAX_CHARS) return letters.join("");
-  return `${letters.slice(0, EXCERPT_MAX_CHARS).join("").trimEnd()}…`;
-}
 
 /** Deletes the drafts after a question, because nothing brings them back. */
 function useDiscard({ tabId, drafts, onStored }: DraftWork, onDiscarded: () => void) {
@@ -68,7 +61,7 @@ type KeptDraftsProps = Readonly<{
   question: ReactNode;
   onNewDrafts: () => void;
   onDiscarded: () => void;
-  onOpenApp: (route: "providers" | "consent") => void;
+  onOpenApp: (route: OpenRoute) => void;
 }>;
 
 type AdjustErrorProps = Pick<KeptDraftsProps, "work" | "destination" | "lineId" | "onOpenApp"> &

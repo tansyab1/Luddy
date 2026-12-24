@@ -276,6 +276,20 @@ describe("a draft job", () => {
       expect(await firstEdit()).toBe("Just now.");
     });
 
+    it("an edit that comes while the new drafts are stored is never called saved and lost", async () => {
+      const { setId, drafts } = await draft();
+      let isEdited: Promise<boolean> = Promise.resolve(true);
+      store.mockImplementationOnce((write: () => Promise<void>) => {
+        const writing = write();
+        const draftId = drafts[0]?.draftId ?? "";
+        isEdited = session.saveEdit(TAB, { setId, draftId, text: "Just now." });
+        return writing;
+      });
+      await draft();
+
+      expect(await isEdited).toBe(false);
+    });
+
     it("text that is as it came is no edit", async () => {
       const { setId, drafts } = await draft();
       const [first] = drafts;

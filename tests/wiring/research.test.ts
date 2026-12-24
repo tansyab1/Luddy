@@ -140,7 +140,7 @@ describe("research in the worker", () => {
   const toolsOf = () => bodies().filter((body) => "tools" in body);
 
   it("with a search: every claim gets a verdict and its source, in five requests", async () => {
-    await state.updateSettings({ searchSource: "native", searchNoticeAcceptedFor: "native" });
+    await state.updateSettings({ searchSource: "native", searchNoticeAcceptedFor: "openai" });
     const events = await run(withSearch);
 
     expect(events.filter(({ type }) => type === "claim")).toHaveLength(2);
@@ -170,6 +170,13 @@ describe("research in the worker", () => {
       type: "error",
       error: { code: "policy", reason: "notice_needed" },
     });
+    expect(network).not.toHaveBeenCalled();
+  });
+
+  it("a notice that was accepted for another provider's search does not count (R-014)", async () => {
+    await state.updateSettings({ searchSource: "native", searchNoticeAcceptedFor: "anthropic" });
+
+    expect((await run(withSearch)).at(-1)).toMatchObject({ error: { reason: "notice_needed" } });
     expect(network).not.toHaveBeenCalled();
   });
 

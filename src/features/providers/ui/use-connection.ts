@@ -63,8 +63,8 @@ async function resultOf(job: JobState, tested: Tested): Promise<Connection> {
  * What is shown, and which run may still change it. A run ends when the user stops it, starts
  * another one or leaves, and a late answer of an earlier one then changes nothing.
  */
-function useRuns() {
-  const [connection, setConnection] = useState<Connection>(IDLE);
+export function useRuns<Shown>(idle: Shown) {
+  const [shown, setShown] = useState<Shown>(idle);
   const run = useRef(0);
   useEffect(
     () => () => {
@@ -72,26 +72,26 @@ function useRuns() {
     },
     [],
   );
-  const begin = (next: Connection) => {
+  const begin = (next: Shown) => {
     run.current += 1;
-    setConnection(next);
+    setShown(next);
   };
   /** Gives a function that shows the next state. False: this run has ended. */
   const showLater = useCallback(() => {
     const current = run.current;
-    return (next: Connection | null) => {
+    return (next: Shown | null) => {
       if (run.current !== current) return false;
-      if (next) setConnection(next);
+      if (next) setShown(next);
       return true;
     };
   }, []);
-  return { connection, begin, showLater };
+  return { shown, begin, showLater };
 }
 
 /** From the click on "Test connection" to an active provider, one step after the other. */
 export function useConnection() {
   const { state: job, start: startJob, cancel: cancelJob } = useJob();
-  const { connection, begin, showLater } = useRuns();
+  const { shown: connection, begin, showLater } = useRuns<Connection>(IDLE);
   const tested = useRef<Tested | null>(null);
 
   const stop = (next: Connection) => {

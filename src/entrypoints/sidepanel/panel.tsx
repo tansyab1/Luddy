@@ -12,6 +12,7 @@ import {
 } from "@/features/panel/ui/setup-needed";
 import { useActiveTab } from "@/features/panel/ui/use-active-tab";
 import { ResearchTab } from "@/features/research/ui/research-tab";
+import { useResearchJobs, useResearchWork } from "@/features/research/ui/use-research-work";
 import { WORKSPACES_MAX_COUNT } from "@/shared/config/limits";
 import { common } from "@/shared/i18n/en/common";
 import { panel } from "@/shared/i18n/en/panel";
@@ -43,7 +44,8 @@ function useAnnouncement(view: View): string {
 
 type WorkProps = Readonly<{
   tabId: number;
-  state: Pick<PublicState, "page" | "textBudget"> & Readonly<{ destination: Destination }>;
+  state: Pick<PublicState, "page" | "mode" | "textBudget" | "search"> &
+    Readonly<{ destination: Destination }>;
   /** The user looks at this browser tab now. */
   isActive: boolean;
   name: TabName;
@@ -68,13 +70,16 @@ function useIncomingView({ data: { incoming }, isActive, onName }: LoadedWorkPro
 function LoadedWork(props: LoadedWorkProps) {
   const { data, state, tabId, isActive, name, onName, onStored } = props;
   const { workspace, incoming } = data;
-  const { destination, page, textBudget: budget } = state;
+  const { destination, page, mode, search } = state;
   useIncomingView(props);
-  const draftWork = useDraftWork({
-    ...{ tabId, workspace, incoming, destination, onStored },
-    budget: budget ?? CLOUD_BUDGET,
+  const jobs = useResearchJobs();
+  const both = {
+    ...{ tabId, workspace, destination, onStored },
+    budget: state.textBudget ?? CLOUD_BUDGET,
     isOff: page === "messaging",
-  });
+  };
+  const draftWork = useDraftWork({ ...both, incoming, isTextInUse: jobs.isRunning });
+  const researchWork = useResearchWork({ ...both, jobs, draftWork, search });
   if (!isActive) return null;
   const items = [
     {
@@ -85,7 +90,13 @@ function LoadedWork(props: LoadedWorkProps) {
     {
       value: "research",
       label: panel.tabs.research,
-      content: <ResearchTab text={incoming?.source?.text ?? workspace?.source.text ?? null} />,
+      content: (
+        <ResearchTab
+          {...{ destination, page, mode, search }}
+          work={researchWork}
+          onOpenApp={openApp}
+        />
+      ),
     },
   ];
   return (
@@ -165,7 +176,7 @@ function PanelOfTab({ tabId }: { tabId: number }) {
           <Work
             key={one}
             tabId={one}
-            state={{ destination, page: known.page, textBudget: known.textBudget }}
+            state={{ ...known, destination }}
             isActive={canShow && one === tabId}
             name={name}
             onName={setName}

@@ -73,7 +73,7 @@ export async function checkClaim(
   { onSearched, onComparing }: Steps = {},
 ): Promise<CheckedClaim> {
   const { send, ask, access, tally } = tools;
-  const { pages } = await searchFor(claim, tools);
+  const { pages, summarisedBy } = await searchFor(claim, tools);
   onSearched?.();
   onComparing?.();
   const registry = buildRegistry(pages);
@@ -89,7 +89,7 @@ export async function checkClaim(
     tally.countRequest();
     return { request, answer: comparisonAnswer(namesOf(registry)) };
   });
-  return verdictOf(claim, registry, comparison);
+  return verdictOf(claim, { registry, summarisedBy }, comparison);
 }
 
 /** With these the next request would fail too, and could cost money. */

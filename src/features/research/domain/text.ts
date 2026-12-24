@@ -31,5 +31,26 @@ export function cleanText(text: string, allowed: readonly string[] = []): string
   return tidied(shown + plain.slice(place)).trim();
 }
 
+/** Also with an ending that no address has: "@" between two names is enough. */
+const MAIL_ADDRESS = /[^\s@]{1,64}@[^\s@]{1,255}/g;
+const HOST_ALONE = /^[^\s/@:?#\\]+$/;
+
+/**
+ * What may go to a search: no mail address and no web address, also not one of the post. They can
+ * name a person or hold a token. A name such as "Booking.com" stays as words, without its dot.
+ */
+export function cleanQuery(text: string): string {
+  const plain = withoutHidden(text).replace(MAIL_ADDRESS, "");
+  let shown = "";
+  let place = 0;
+  for (const { start, end } of findAddresses(plain)) {
+    const address = plain.slice(start, end);
+    const words = HOST_ALONE.test(address) ? address.replaceAll(".", " ") : "";
+    shown += plain.slice(place, start) + words;
+    place = end;
+  }
+  return cleanLine(tidied(shown + plain.slice(place)));
+}
+
 /** Text for one line, such as a title or a query. */
 export const cleanLine = (text: string): string => withoutHidden(text).replace(/\s+/g, " ").trim();

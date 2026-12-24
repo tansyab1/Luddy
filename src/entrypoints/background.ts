@@ -40,9 +40,10 @@ const FEATURE_JOBS = [providersJobs, draftingJobs, researchJobs];
  */
 export default defineBackground(() => {
   const broadcast = createBroadcast({ api: chrome, hasInPage: HAS_IN_PAGE });
-  /** A write may have taken consent back or changed the mode, so running jobs are checked too. */
-  const onWrite = async () => {
-    await Promise.all([broadcast(), jobs.recheck()]);
+  /** Running jobs are checked too. Nobody waits for that: it can ask Ollama. */
+  const onWrite = () => {
+    void jobs.recheck();
+    return broadcast();
   };
   const session = createSessionStore(chrome.storage.session, { onIncoming: broadcast });
   const state = createStateRepository({ onWrite });

@@ -1,5 +1,8 @@
 /** The destination of the stored settings. Screens and jobs both take it from here (FR-20). */
-import { SEARCH_SERVICES } from "@/features/research/infrastructure/search-services";
+import {
+  SERVICE_DESCRIPTIONS,
+  serviceTestDestinationId,
+} from "@/features/research/domain/search-service";
 import type { SecretId } from "@/shared/messaging/contracts";
 import { PROVIDER_TYPES, type ProviderType } from "@/shared/messaging/errors";
 import type { WorkerServices } from "@/shared/messaging/gate";
@@ -49,7 +52,7 @@ async function find(sources: Sources, target?: ProviderType, isTrialUsed = true)
     baseUrl,
     searchSource: settings?.searchSource ?? "none",
     modelFact,
-    build: { providers: PROVIDERS_IN_BUILD, searchServices: SEARCH_SERVICES },
+    build: { providers: PROVIDERS_IN_BUILD, searchServices: SERVICE_DESCRIPTIONS },
   });
   return { provider, model, baseUrl, jsonMode, modelFact, line };
 }
@@ -73,7 +76,7 @@ export const savedDestination = async (
   provider: ProviderType,
 ): Promise<DestinationLine> => (await find(sources, provider, false)).line;
 
-const isProvider = (target: string): target is ProviderType =>
+export const isProvider = (target: string): target is ProviderType =>
   PROVIDER_TYPES.some((type) => type === target);
 
 /** Whether a test uses a newly entered key. One that cannot be used counts as none. */
@@ -82,11 +85,32 @@ export const hasTriedKey = async (
   id: SecretId,
 ): Promise<boolean> => (await vault.trial.describeSecret(id))?.status === "ok";
 
+/** For the test of a search service's key. There is nothing to choose, so its place never changes. */
+async function serviceDestination({ state, vault }: Services, target: string) {
+  const service = SERVICE_DESCRIPTIONS.find(({ id }) => id === target);
+  if (!service) return null;
+  const id = `search:${service.id}` as const;
+  const isTried = await hasTriedKey(vault, id);
+  const secret = await (isTried ? vault.trial : vault).describeSecret(id);
+  const settings = await state.readSettings();
+  return {
+    destinationId: serviceTestDestinationId(service.id),
+    providerType: null,
+    model: "",
+    baseUrl: service.origin,
+    isLoopback: false,
+    hasKey: secret?.status === "ok",
+    modelFact: "unknown",
+    jsonMode: null,
+    searchSource: settings.status === "ok" ? settings.value.searchSource : "none",
+  } as const;
+}
+
 export const jobDestination =
   (services: Services): DestinationOf =>
   async ({ request }) => {
     const target = request.kind === "test" ? request.target : undefined;
-    if (target !== undefined && !isProvider(target)) return null;
+    if (target !== undefined && !isProvider(target)) return serviceDestination(services, target);
     const { provider, model, baseUrl, jsonMode, modelFact, line } = await find(services, target);
     const address = allowedAddress(baseUrl);
     if (!provider || !line.isReady || !address) return null;

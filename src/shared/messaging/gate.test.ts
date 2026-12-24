@@ -53,7 +53,7 @@ const VALID: Record<MessageType, Partial<Record<Sender, object>>> = {
   "settings.use-provider": { app: { provider: "openai" } },
   "settings.remove-provider": { app: { provider: "openai" } },
   "settings.set-search-source": { app: { source: "none" } },
-  "settings.accept-search-notice": { panel: { source: "tavily" } },
+  "settings.accept-search-notice": { panel: { service: "tavily" } },
   "secret.set": { app: { id: "provider:openai", value: "made-up", keyMode: "stored" } },
   "secret.delete": { app: { id: "provider:openai" } },
   "voice.get": { app: {} },

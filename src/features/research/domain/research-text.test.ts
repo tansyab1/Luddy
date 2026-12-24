@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PostContext } from "@/shared/messaging/contracts";
-import { fitResearchText } from "./research-text";
+import { fitResearchText, fitResearchWithin } from "./research-text";
 
 const post: PostContext = {
   origin: "page",
@@ -34,5 +34,19 @@ describe("the text that is researched", () => {
     ["the model has no room", post, 100],
   ])("is nothing if %s", (_name, source, contextTokens) => {
     expect(fitResearchText(source, contextTokens)).toBeNull();
+  });
+});
+
+describe("fitResearchWithin", () => {
+  it("says for the budget that a screen knows what the worker will say", () => {
+    const long = { ...post, text: "word ".repeat(4_000) };
+    const budget = { maxChars: 100, maxBytes: null };
+
+    expect(fitResearchWithin(post, budget)).toEqual({
+      source: fitResearchText(post, null)?.source,
+      isPartial: false,
+    });
+    expect(fitResearchWithin(long, budget)?.isPartial).toBe(true);
+    expect(fitResearchWithin({ ...post, text: "", target: null }, budget)).toBeNull();
   });
 });

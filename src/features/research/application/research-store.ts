@@ -32,30 +32,33 @@ export async function readWorkspace(
 /**
  * What the tab has for this text already. A tab works on one text at a time, so work on another one
  * goes; but words that the user has written are never thrown away without a question (AC-006c).
+ * `replaces`: the set of drafts that the user has given up.
  */
-export async function workspaceFor(
-  session: ResearchSession,
-  tabId: number,
-  source: PostContext,
-): Promise<Workspace | null> {
-  const workspace = await readWorkspace(session, tabId);
+export function workspaceFor(
+  workspace: Workspace | null,
+  { source, replaces }: Readonly<{ source: PostContext; replaces?: string | undefined }>,
+): Workspace | null {
   if (!workspace || isSameText(workspace.source, source)) return workspace;
-  if (isEdited(workspace)) throw new AppFailure({ code: "E9", reason: "edited_drafts" });
+  if (isEdited(workspace) && workspace.draftSet?.setId !== replaces)
+    throw new AppFailure({ code: "E9", reason: "edited_drafts" });
   return null;
 }
 
 export async function saveResearch(
   session: ResearchSession,
   tabId: number,
-  { source, research }: Readonly<{ source: PostContext; research: ResearchResult }>,
-): Promise<void> {
-  // Again, because the drafts may have been edited while the job ran.
-  const earlier = await workspaceFor(session, tabId, source);
-  const task = source.target ? "reply" : "comment";
-  await session.saveWorkspace(tabId, {
-    ...(earlier ?? { task, source, draftSet: null }),
+  {
+    source,
     research,
-  });
+    replaces,
+  }: Readonly<{ source: PostContext; research: ResearchResult; replaces?: string | undefined }>,
+): Promise<void> {
+  const task = source.target ? "reply" : "comment";
+  // Looked at again, because the drafts may have been edited while the job ran.
+  await session.saveWorkspace(tabId, (current) => ({
+    ...(workspaceFor(current, { source, replaces }) ?? { task, source, draftSet: null }),
+    research,
+  }));
 }
 
 /** The claim or its result has gone, or it has been checked already. */

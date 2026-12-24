@@ -143,10 +143,10 @@ const createResearch =
   (tools: Tools): NonNullable<JobHandlers["research"]> =>
   async ({ tabId, request }, context) => {
     const startedAt = performance.now();
-    const { source, mode, isPartKnown } = request;
+    const { source, mode, isPartKnown, replaces } = request;
     if (tabId === null) throw notAvailable();
     const { session } = tools;
-    await workspaceFor(session, tabId, source);
+    workspaceFor(await readWorkspace(session, tabId), { source, replaces });
     const incoming = await session.readIncoming(tabId);
     const tally = createTally();
     const reading = await read(tools, context, { source, mode, isPartKnown, tally });
@@ -159,7 +159,7 @@ const createResearch =
       ...(await findingsOf(tools, context, { reading, tally, startedAt })),
     };
     await context.store(async () => {
-      await saveResearch(session, tabId, { source, research });
+      await saveResearch(session, tabId, { source, research, replaces });
       if (incoming) await session.dropIncoming(tabId, incoming.incomingId);
     });
     return { kind: "research", research };

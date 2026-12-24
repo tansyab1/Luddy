@@ -21,6 +21,7 @@ const allDone = {
   destination,
   page: "unknown",
   textBudget: { maxChars: 12_000, maxBytes: null },
+  search: { source: "native", service: "openai", label: "OpenAI", needsNotice: false },
 };
 const noConsent = { ...allDone, consent: "missing" };
 const noMode = { ...allDone, mode: null };
@@ -314,6 +315,34 @@ describe("the tabs", () => {
     expect(h2()).toBe("Research");
   });
 
+  it("share the text, in both directions (WCAG 3.3.7)", async () => {
+    await show();
+    await userEvent.type(await screen.findByLabelText("Post text"), "Typed for a draft");
+    await userEvent.click(screen.getByRole("tab", { name: "Research" }));
+    const field = screen.getByLabelText<HTMLTextAreaElement>("Post text");
+    expect(field.value).toBe("Typed for a draft");
+    await userEvent.type(field, " and more");
+    await userEvent.click(screen.getByRole("tab", { name: "Draft" }));
+
+    expect(screen.getByDisplayValue("Typed for a draft and more")).toBeDefined();
+  });
+
+  it("a run of research goes on while the user looks at the drafts", async () => {
+    const { worker, screen: port } = createFakePort();
+    const closed = vi.fn();
+    worker.onDisconnect.addListener(closed);
+    vi.stubGlobal("chrome", { ...chrome, runtime: { ...chrome.runtime, connect: () => port } });
+    await show();
+    await userEvent.click(screen.getByRole("tab", { name: "Research" }));
+    await userEvent.type(await screen.findByLabelText("Post text"), "A post");
+    await press("Research this text");
+    await userEvent.click(screen.getByRole("tab", { name: "Draft" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Research" }));
+
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDefined();
+    expect(closed).not.toHaveBeenCalled();
+  });
+
   it("can be skipped with the first link", async () => {
     await show();
     await userEvent.tab();
@@ -448,7 +477,7 @@ describe("text that comes from the page", () => {
     workspaces = { 1: ok(incomingWith("For research", "research")) };
     await change(state);
     expect(selectedTab()).toBe("Research");
-    expect(screen.getByText("For research")).toBeDefined();
+    expect(screen.getByDisplayValue("For research")).toBeDefined();
 
     // The user may go elsewhere; the same text does not bring them back.
     await userEvent.click(screen.getByRole("tab", { name: "Draft" }));

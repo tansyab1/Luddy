@@ -12,7 +12,7 @@ import type { FeatureWorker, WorkerServices } from "@/shared/messaging/gate";
 import { openPanelWith } from "./open-panel";
 import { openSetup } from "./open-setup";
 
-const NO_SEARCH = { source: "none", label: null } as const;
+const NO_SEARCH = { source: "none", service: null, label: null } as const;
 
 type Readers = Readonly<{
   readModelFact: ReadModelFact;
@@ -58,7 +58,7 @@ async function publicState(
     textBudget: consent === "given" && place ? await budgetFor(place, contextSizeOf) : null,
     search: {
       ...search,
-      needsNotice: search.source !== "none" && settings?.searchNoticeAcceptedFor !== search.source,
+      needsNotice: search.service !== null && settings?.searchNoticeAcceptedFor !== search.service,
     },
   };
 }

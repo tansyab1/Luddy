@@ -17,7 +17,7 @@ const buttons = {
   openSidePanel: "Open the side panel",
   reviewAndDecide: "Review and decide",
   showFix: "Show the fix",
-  switchProvider: "Switch provider",
+  switchProvider: common.buttons.switchProvider,
   testAgain: "Test again",
   tryAgain: common.buttons.tryAgain,
 } as const;

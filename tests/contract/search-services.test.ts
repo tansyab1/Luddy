@@ -8,12 +8,12 @@ import {
   SEARCH_SERVICES,
   type SearchService,
 } from "@/features/research/infrastructure/search-services";
-import { tavily } from "@/features/research/infrastructure/tavily";
 import { SEARCH_QUERY_MAX_CHARS } from "@/shared/config/limits";
 import { createGuardedFetch, type Transport } from "@/shared/net/guarded-fetch";
 import { type MockProvider, startMockProvider } from "../mock-provider/server";
 import { describeSearch, failureOf, QUERY } from "./search-suite";
 
+const [tavily] = SEARCH_SERVICES as [SearchService];
 const KEY = "made-up-words-for-a-test-wxyz";
 
 /** It has another address, other words and its own way to send a query. */
@@ -41,7 +41,7 @@ const second: SearchService = {
                 ...{ url: link, title: name, excerpt: words },
                 date: null,
               }));
-              return { pages, searches: 1 };
+              return { pages, searches: 1, summarisedBy: null };
             },
           },
           context,
