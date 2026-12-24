@@ -186,6 +186,10 @@ const OpenDraft = (props: OpenDraftProps) => {
   const isBusy = kind !== null && adjusting.isBusy;
   const notice = kind !== null && !isBusy ? adjusting.notice : null;
   const focusOnDraft = () => field.current?.focus();
+  const undo = () => {
+    adjusting.undo(draftId);
+    focusOnDraft();
+  };
   return (
     <div className="flex flex-col gap-2">
       <DraftField {...props} {...{ text, isBusy, copying }} fieldRef={field} />
@@ -208,10 +212,7 @@ const OpenDraft = (props: OpenDraftProps) => {
       <DraftResult
         copied={status === "copied" ? drafting.copied[surface] : null}
         adjusted={adjusting.adjusted.get(draftId) ?? null}
-        onUndo={() => {
-          adjusting.undo(draftId);
-          focusOnDraft();
-        }}
+        onUndo={isBusy ? null : undo}
       />
       {kind !== null && adjusting.isCancelled && <Cancelled />}
       <DraftRowContext value={{ planRef, focusOnDraft }}>{notice}</DraftRowContext>

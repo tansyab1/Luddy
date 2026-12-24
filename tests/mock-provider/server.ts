@@ -13,9 +13,18 @@ import { compatible } from "./formats/compatible";
 import { gemini } from "./formats/gemini";
 import { ollama } from "./formats/ollama";
 import { openai } from "./formats/openai";
+import { secondSearch } from "./formats/second-search";
 import { tavily } from "./formats/tavily";
 
-const FORMATS: readonly MockFormat[] = [openai, anthropic, gemini, compatible, ollama, tavily];
+const FORMATS: readonly MockFormat[] = [
+  openai,
+  anthropic,
+  gemini,
+  compatible,
+  ollama,
+  tavily,
+  secondSearch,
+];
 /** Questions about a server on this computer, not to a model. */
 export const MOCK_FACT_PATHS: ReadonlySet<string> = new Set([
   "/",

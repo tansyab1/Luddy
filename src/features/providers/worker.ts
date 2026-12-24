@@ -1,5 +1,6 @@
 import type { FeatureWorker, WorkerServices } from "@/shared/messaging/gate";
-import type { ProviderType } from "@/shared/messaging/errors";
+import type { SecretId } from "@/shared/messaging/contracts";
+import type { ProviderType, SearchServiceId } from "@/shared/messaging/errors";
 import type { DestinationOf, FeatureJobs } from "@/shared/messaging/jobs";
 import { type Vault, VaultError } from "@/shared/storage/vault";
 import { createGuardedFetch } from "@/shared/net/guarded-fetch";
@@ -21,7 +22,8 @@ import {
 import type { ProviderDeps } from "./infrastructure/provider-call";
 import { createProviders } from "./infrastructure/registry";
 
-const providerDeps = (): ProviderDeps => ({
+/** For every adapter: the guarded network, and what Chrome allows. */
+export const providerDeps = (): ProviderDeps => ({
   fetch: createGuardedFetch(),
   hasAccess,
   isOnline: () => navigator.onLine,
@@ -103,20 +105,27 @@ export const providersJobs: FeatureJobs = (services) => ({
 export const currentDestination = (services: WorkerServices): DestinationOf =>
   jobDestination({ ...services, readModelFact: modelFactReader() });
 
-/**
- * Lends the saved key of a provider to one request. A key that cannot be used is E1, whose action is
- * "Check key".
- */
-export const lendKey =
-  (vault: Pick<Vault, "withSecret">, provider: ProviderType): CallContext["withKey"] =>
+/** Lends a saved key to one request. A key that cannot be used is E1, whose action is "Check key". */
+const lend =
+  (
+    vault: Pick<Vault, "withSecret">,
+    id: SecretId,
+    owner: ProviderType | SearchServiceId,
+  ): CallContext["withKey"] =>
   async (origin, work) => {
     try {
-      return await vault.withSecret(`provider:${provider}`, origin, (key) => work(key));
+      return await vault.withSecret(id, origin, (key) => work(key));
     } catch (error) {
       if (!(error instanceof VaultError)) throw error;
       // A custom endpoint may need no key. Then `work` has not run yet, and it gets an empty one.
-      if (provider === "compatible" && error.reason === "missing") return work("");
+      if (owner === "compatible" && error.reason === "missing") return work("");
       const code = error.reason === "work_failed" ? "E9" : "E1";
-      throw providerFailure(provider, { code, reason: `key_${error.reason}` });
+      throw providerFailure(owner, { code, reason: `key_${error.reason}` });
     }
   };
+
+export const lendKey = (vault: Pick<Vault, "withSecret">, provider: ProviderType) =>
+  lend(vault, `provider:${provider}`, provider);
+
+export const lendServiceKey = (vault: Pick<Vault, "withSecret">, service: SearchServiceId) =>
+  lend(vault, `search:${service}`, service);

@@ -7,7 +7,14 @@ import { timeLimit, type TimeLimitName } from "@/shared/config/time-limits";
 import { JOBS_PER_TAB_MAX_COUNT, JOBS_TOTAL_MAX_COUNT } from "@/shared/config/limits";
 import type { Logger } from "@/shared/lib/logger";
 import { isUuid } from "@/shared/lib/uuid";
-import { type JobEvent, jobEvent, type JobRequest, type JobResult, type Sender } from "./contracts";
+import {
+  type JobEvent,
+  jobEvent,
+  type JobRequest,
+  type JobResult,
+  type PublicState,
+  type Sender,
+} from "./contracts";
 import { type AppError, AppFailure, type PolicyReason, type ProviderType } from "./errors";
 import { type AdmittedJob, type Gate, reportable, type WorkerServices } from "./gate";
 import type { WorkerEvents } from "./worker-events";
@@ -33,6 +40,8 @@ export type JobDestination = Readonly<{
   modelFact: "local" | "cloud" | "unknown";
   /** How the last test got an answer in the asked shape. Null: not tested. */
   jsonMode: "schema" | "object" | "prompt" | null;
+  /** Where research searches now. A choice that cannot be used counts as `none`. */
+  searchSource: PublicState["search"]["source"];
 }>;
 export type DestinationOf = (job: AdmittedJob) => Promise<JobDestination | null>;
 

@@ -1,4 +1,5 @@
 /** The destination of the stored settings. Screens and jobs both take it from here (FR-20). */
+import { SEARCH_SERVICES } from "@/features/research/infrastructure/search-services";
 import type { SecretId } from "@/shared/messaging/contracts";
 import { PROVIDER_TYPES, type ProviderType } from "@/shared/messaging/errors";
 import type { WorkerServices } from "@/shared/messaging/gate";
@@ -48,8 +49,7 @@ async function find(sources: Sources, target?: ProviderType, isTrialUsed = true)
     baseUrl,
     searchSource: settings?.searchSource ?? "none",
     modelFact,
-    // The search task adds the descriptions of the services.
-    build: { providers: PROVIDERS_IN_BUILD, searchServices: [] },
+    build: { providers: PROVIDERS_IN_BUILD, searchServices: SEARCH_SERVICES },
   });
   return { provider, model, baseUrl, jsonMode, modelFact, line };
 }
@@ -102,5 +102,6 @@ export const jobDestination =
       hasKey: secret?.status === "ok",
       modelFact,
       jsonMode,
+      searchSource: line.search.source,
     };
   };

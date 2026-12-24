@@ -72,13 +72,16 @@ function labelProblem(label: string): string | null {
 }
 
 describe("text resources", () => {
+  /** Texts of a part that a build can leave out. Joined, they would be in every build (R-030). */
+  const LEFT_OUT = ["tavily"];
+
   it("has one file for each area, joined under the same name", () => {
     const files = globSync("src/shared/i18n/en/*.ts").map((path) => path.split("/").pop());
     const names = AREAS.map((area) =>
       area.replace(/-(\w)/g, (_, next: string) => next.toUpperCase()),
     );
 
-    expect(files.sort()).toEqual(AREAS.map((area) => `${area}.ts`).sort());
+    expect(files.sort()).toEqual([...AREAS, ...LEFT_OUT].map((area) => `${area}.ts`).sort());
     expect(Object.keys(en).sort()).toEqual(names.sort());
   });
 

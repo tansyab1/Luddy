@@ -27,19 +27,20 @@ const searchCall = (sources: MockAnswer["sources"]) => ({
   },
 });
 
+/** Each page in a line of its own, with the link behind the words, as OpenAI writes them. */
+function citedText(text: string, sources: MockAnswer["sources"]) {
+  let written = text;
+  const annotations = sources.map(({ url, title, text: words = "A made-up sentence." }) => {
+    const link = `([${title}](${url}))`;
+    const start_index = `${written}\n${words} `.length;
+    written = `${written}\n${words} ${link}`;
+    return { type: "url_citation", start_index, end_index: written.length, url, title };
+  });
+  return { type: "output_text", text: written, annotations };
+}
+
 const messagePart = (text: string, sources: MockAnswer["sources"], isRefusal: boolean) =>
-  isRefusal
-    ? { type: "refusal", refusal: text }
-    : {
-        type: "output_text",
-        text,
-        annotations: sources.map((source) => ({
-          type: "url_citation",
-          start_index: 0,
-          end_index: text.length,
-          ...source,
-        })),
-      };
+  isRefusal ? { type: "refusal", refusal: text } : citedText(text, sources);
 
 function responseOf(asked: Asked, answer: MockAnswer) {
   const isSearch = asked.tools.some(({ type }) => type?.startsWith("web_search"));

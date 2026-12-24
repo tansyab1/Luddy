@@ -20,12 +20,20 @@ import { readEvents } from "./events";
 import { createProviderCall, type ProviderFactory } from "./provider-call";
 
 const PROVIDER = "anthropic";
-const ADDRESS = `${FIXED_ORIGINS.anthropic}/v1/messages`;
+/** The address, the headers and the limit of every request. Search uses them too. */
+export const ANTHROPIC_ADDRESS = `${FIXED_ORIGINS.anthropic}/v1/messages`;
 const VERSION = "2026-10-21";
+export const anthropicHeaders = (key: string) => ({
+  "x-api-key": key,
+  "anthropic-version": VERSION,
+  // Without it, Anthropic refuses every request that carries an `Origin` header.
+  "anthropic-dangerous-direct-browser-access": "true",
+  "content-type": "application/json",
+});
 /** The field is required. It also counts the model's thinking, which is on by default. */
-const MAX_TOKENS = 16_000;
+export const MAX_TOKENS = 16_000;
 
-const RULES: ErrorRules = {
+export const ANTHROPIC_RULES: ErrorRules = {
   statuses: COMMON_STATUSES,
   openStatuses: { 400: ["E3", "E14"], 401: ["E8"], 429: ["E3"] },
   words: errorWords({
@@ -78,7 +86,8 @@ async function readMessage(response: GuardedResponse): Promise<Answer> {
     if (!USED_TYPES.has(anyEvent.parse(data).type)) continue;
     const event = usedEvent.parse(data);
     if (event.type === "message_stop") break;
-    if (event.type === "error") throw fail(wordProblem(wordsOfError(event.error, RULES), RULES));
+    if (event.type === "error")
+      throw fail(wordProblem(wordsOfError(event.error, ANTHROPIC_RULES), ANTHROPIC_RULES));
     if (event.type === "message_delta") {
       answer = { ...answer, stopReason: event.delta.stop_reason ?? answer.stopReason };
     } else if (event.delta.type === "text_delta") {
@@ -88,29 +97,28 @@ async function readMessage(response: GuardedResponse): Promise<Answer> {
   return answer;
 }
 
-function textOf({ text, stopReason }: Answer): string {
+/** Fails unless the model has ended its answer itself. */
+export function checkEnd(stopReason: string | null): void {
   if (stopReason === "refusal") throw fail({ code: "E10", reason: "refused" });
   // Every other reason, also one that does not exist yet, means that the answer is not whole.
   if (stopReason !== "end_turn") throw fail({ code: "E9", reason: "cut_off" });
+}
+
+function textOf({ text, stopReason }: Answer): string {
+  checkEnd(stopReason);
   if (text === "") throw fail({ code: "E9", reason: "empty_answer" });
   return text;
 }
 
 export const anthropic: ProviderFactory = (deps): ModelProvider => {
-  const call = createProviderCall(PROVIDER, deps, RULES);
+  const call = createProviderCall(PROVIDER, deps, ANTHROPIC_RULES);
 
   const generate: ModelProvider["generate"] = async ({ instructions, input, answer }, context) => {
     const text = await call(
       {
-        url: ADDRESS,
+        url: ANTHROPIC_ADDRESS,
         method: "POST",
-        headers: (key) => ({
-          "x-api-key": key,
-          "anthropic-version": VERSION,
-          // Without it, Anthropic refuses every request that carries an `Origin` header.
-          "anthropic-dangerous-direct-browser-access": "true",
-          "content-type": "application/json",
-        }),
+        headers: anthropicHeaders,
         body: {
           model: context.model,
           max_tokens: MAX_TOKENS,

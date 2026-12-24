@@ -283,14 +283,16 @@ describe("mock provider", () => {
     });
   });
 
-  it.each([["tavily", "/search"]])(
-    "%s is prepared: it is recognised, and says that it is not written yet",
-    async (name, path) => {
-      const response = await fetch(provider.httpOrigin + path, { method: "POST", body: "{}" });
+  it("answers a search of Tavily with the pages, and the use of a key without them", async () => {
+    const sources = [{ url: "https://news.example/a", title: "A page", date: "2025-03-11" }];
+    provider.use({ kind: "success", sources });
+    const search = await fetch(`${provider.httpOrigin}/search`, { method: "POST", body: "{}" });
+    const usage = await fetch(`${provider.httpOrigin}/usage`);
 
-      expect(response.status).toBe(501);
-      expect(await response.text()).toContain(name);
-      expect(provider.requests()[0]?.format).toBe(name);
-    },
-  );
+    expect(await search.json()).toMatchObject({
+      results: [{ title: "A page", published_date: "Tue, 11 Mar 2025 00:00:00 GMT" }],
+    });
+    expect(await usage.json()).not.toHaveProperty("results");
+    expect(provider.requests().map(({ format }) => format)).toEqual(["tavily", "tavily"]);
+  });
 });

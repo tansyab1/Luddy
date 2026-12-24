@@ -17,11 +17,18 @@ import { readEvents } from "./events";
 import { createProviderCall, type ProviderFactory } from "./provider-call";
 
 const PROVIDER = "openai";
-const ADDRESS = "https://api.openai.com/v1/responses";
+/** The address and the headers of every request. Search uses them too. */
+export const OPENAI_ADDRESS = "https://api.openai.com/v1/responses";
+export const openaiHeaders = (key: string) => ({
+  authorization: `Bearer ${key}`,
+  "content-type": "application/json",
+});
 
 const word = z.string().nullish();
-const part = z.object({ type: z.string(), text: z.string().optional() });
-const item = z.object({ type: z.string(), phase: word, content: z.array(part).optional() });
+/** Fields that are not named here stay, because the search reads some of them. */
+const part = z.looseObject({ type: z.string(), text: z.string().optional() });
+const item = z.looseObject({ type: z.string(), phase: word, content: z.array(part).optional() });
+export type OutputItem = Readonly<z.infer<typeof item>>;
 
 /** The four events that can end an answer. New fields are no error. */
 const lastEvent = z.discriminatedUnion("type", [
@@ -56,7 +63,9 @@ async function readLastEvent(response: GuardedResponse): Promise<LastEvent> {
   throw new NetworkFailure("incomplete");
 }
 
-function textOf(event: LastEvent): string {
+/** Everything in an answer that ended well: the message, and the searches before it. */
+export async function readOutput(response: GuardedResponse): Promise<readonly OutputItem[]> {
+  const event = await readLastEvent(response);
   if (event.type === "error") throw fail(wordProblem([event.code ?? ""]));
   if (event.type === "response.failed") {
     throw fail(wordProblem([event.response.error?.code ?? ""]));
@@ -67,12 +76,23 @@ function textOf(event: LastEvent): string {
       isFiltered ? { code: "E10", reason: "filtered" } : { code: "E9", reason: "cut_off" },
     );
   }
+  return event.response.output;
+}
+
+/** The parts of the message. A refusal is no answer. */
+export function messageParts(output: readonly OutputItem[]) {
   // A model may write remarks before its answer. They are marked, and are not part of it.
-  const parts = event.response.output
+  const parts = output
     .filter(({ type, phase }) => type === "message" && phase !== "commentary")
     .flatMap(({ content = [] }) => content);
   if (parts.some(({ type }) => type === "refusal")) throw fail({ code: "E10", reason: "refused" });
-  const text = parts.map((one) => one.text ?? "").join("");
+  return parts;
+}
+
+function textOf(output: readonly OutputItem[]): string {
+  const text = messageParts(output)
+    .map((one) => one.text ?? "")
+    .join("");
   if (text === "") throw fail({ code: "E9", reason: "empty_answer" });
   return text;
 }
@@ -86,12 +106,9 @@ export const openai: ProviderFactory = (deps): ModelProvider => {
   ): Promise<GenerateResult> => {
     const text = await call(
       {
-        url: ADDRESS,
+        url: OPENAI_ADDRESS,
         method: "POST",
-        headers: (key) => ({
-          authorization: `Bearer ${key}`,
-          "content-type": "application/json",
-        }),
+        headers: openaiHeaders,
         body: {
           model: context.model,
           instructions,
@@ -101,7 +118,7 @@ export const openai: ProviderFactory = (deps): ModelProvider => {
           stream: true,
           text: { format: { type: "json_schema", strict: true, ...answer } },
         },
-        read: async (response) => textOf(await readLastEvent(response)),
+        read: async (response) => textOf(await readOutput(response)),
       },
       context,
     );

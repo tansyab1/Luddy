@@ -27,6 +27,7 @@ const confirmed: JobDestination = {
   hasKey: true,
   modelFact: "unknown",
   jsonMode: "schema",
+  searchSource: "none",
 };
 
 const generate = vi.fn<ModelProvider["generate"]>();

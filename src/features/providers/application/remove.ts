@@ -6,6 +6,7 @@
 import type { RequestFrom, SecretId } from "@/shared/messaging/contracts";
 import { PROVIDER_TYPES, type ProviderType } from "@/shared/messaging/errors";
 import type { WorkerServices } from "@/shared/messaging/gate";
+import { inSetupTurn } from "./in-turn";
 
 type Services = Pick<WorkerServices, "state" | "vault"> &
   Readonly<{ removeAccess: (origin: string) => Promise<void> }>;
@@ -27,24 +28,26 @@ async function readPlaces(state: Services["state"]): Promise<readonly Place[]> {
 }
 
 export function removeProviders({ state, vault, removeAccess }: Services) {
+  const remove = async ({ provider, onlyTried }: Removal): Promise<void> => {
+    const id = `provider:${provider}` as const;
+    await (onlyTried ? vault.trial : vault).deleteSecret(id);
+
+    const places = await readPlaces(state);
+    const isRemoved = (place: Place) =>
+      place.provider === provider && (!onlyTried || place.slot === "tried");
+    const kept = places.filter((place) => !isRemoved(place)).map(({ origin }) => origin);
+    const origins = new Set(places.filter(isRemoved).map(({ origin }) => origin));
+    for (const origin of origins) {
+      if (!kept.includes(origin)) await removeAccess(origin);
+    }
+
+    await (onlyTried ? state.deleteTrial : state.deleteProvider)(provider);
+  };
   return {
-    removeProvider: async ({ provider, onlyTried }: Removal): Promise<void> => {
-      const id = `provider:${provider}` as const;
-      await (onlyTried ? vault.trial : vault).deleteSecret(id);
-
-      const places = await readPlaces(state);
-      const isRemoved = (place: Place) =>
-        place.provider === provider && (!onlyTried || place.slot === "tried");
-      const kept = places.filter((place) => !isRemoved(place)).map(({ origin }) => origin);
-      const origins = new Set(places.filter(isRemoved).map(({ origin }) => origin));
-      for (const origin of origins) {
-        if (!kept.includes(origin)) await removeAccess(origin);
-      }
-
-      await (onlyTried ? state.deleteTrial : state.deleteProvider)(provider);
-    },
+    /** In turn: a key that is saved between the steps would stay behind, and nobody would see it. */
+    removeProvider: (removal: Removal): Promise<void> => inSetupTurn(() => remove(removal)),
 
     /** Both the saved key and one that is tried: a leftover must not come into use unseen. */
-    deleteKey: (id: SecretId): Promise<void> => vault.deleteSecret(id),
+    deleteKey: (id: SecretId): Promise<void> => inSetupTurn(() => vault.deleteSecret(id)),
   };
 }

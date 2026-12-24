@@ -52,7 +52,7 @@ const research = {
   claims: [
     verdict,
     { ...claim, status: "insufficient", query: "remote teams", sources: [] },
-    { ...claim, status: "not-checked" },
+    { ...claim, status: "not-checked", query: "remote teams" },
   ],
   inputShortened: false,
   usage: { aiRequests: 6, searches: 5 },
@@ -116,7 +116,11 @@ const JOBS: Sample[] = [
       source,
     },
   ],
-  ["research", panelJobRequest, { ...JOB, ...TAB, kind: "research", mode: "search", source }],
+  [
+    "research",
+    panelJobRequest,
+    { ...JOB, ...TAB, kind: "research", mode: "search", source, isPartKnown: true },
+  ],
   [
     "check claim",
     panelJobRequest,
@@ -540,6 +544,15 @@ describe("rules for the content of a job", () => {
 });
 
 describe("rules for results", () => {
+  it("a claim that was not checked keeps its query, so that it can be checked later", () => {
+    const usage = { aiRequests: 1, searches: null };
+    const result = (claim: object) => ({ kind: "check-claim", researchId: "r", claim, usage });
+    const waiting = { claimId: "c", text: "A claim.", status: "not-checked" };
+
+    expect(resultWith(result({ ...waiting, query: "a claim" }))).toBe(true);
+    expect(resultWith(result(waiting))).toBe(false);
+  });
+
   const resultWith = (result: object) =>
     jobEvent.safeParse({ ...EVENT, type: "result", result }).success;
 

@@ -102,6 +102,55 @@ describe("Shorter", () => {
     expect(document.activeElement).toBe(button("Offer a counterpoint"));
   });
 
+  it("offers no Undo while the next change runs, so the user's words cannot be lost", async () => {
+    show({ workspace: workspaceWith({ one: "My own words." }) });
+    await press("Shorter");
+    await adjusted("Short.");
+    await press("Shorter");
+    expect(screen.getByText("Shortened.")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(document.activeElement).toBe(button("Cancel"));
+
+    await press("Cancel");
+    expect(document.activeElement).toBe(button("Shorter"));
+    await press("Undo");
+    expect(field(INSIGHT).value).toBe("My own words.");
+  });
+
+  it("offers no Undo while the tone changes, and afterwards the one for that change", async () => {
+    show({ workspace: workspaceWith() });
+    await press("Shorter");
+    await adjusted("Short.");
+    await press("Change tone");
+    await user.click(screen.getByRole("radio", { name: "Warmer" }));
+    await press("Apply");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    // Another row can be read meanwhile, and nothing there takes the change back either.
+    await openRow("Ask a question");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+
+    await openRow("Add insight");
+    await adjusted("Short and warm.");
+    await press("Undo");
+    expect(field(INSIGHT).value).toBe("Short.");
+  });
+
+  it("stores text that waits before it sends, so nothing older arrives after the result", async () => {
+    show({ workspace: workspaceWith({ one: "My own words." }) });
+    await press("Shorter");
+    await adjusted("Short.");
+    await press("Undo");
+    await press("Shorter");
+    const saved = [expect.objectContaining({ draftId: "one", text: "My own words." }) as unknown];
+    expect(messages("workspace.save-edit")).toEqual(saved);
+
+    await adjusted("Short again.");
+    // Leaving the panel sends whatever still waits.
+    window.dispatchEvent(new Event("blur"));
+    expect(messages("workspace.save-edit")).toEqual(saved);
+    expect(field(INSIGHT).value).toBe("Short again.");
+  });
+
   it("that fails keeps the edits, and says why under that row (AC-006d)", async () => {
     show({ workspace: workspaceWith({ one: "My own words." }) });
     await press("Shorter");

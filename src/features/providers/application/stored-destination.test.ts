@@ -80,6 +80,35 @@ describe("storedDestination", () => {
     });
   });
 
+  it.each([
+    ["the provider's own search", "native", "DL1", "OpenAI"],
+    ["a search service of this build", "tavily", "DL2", "Tavily"],
+    ["no search", "none", "DL3", null],
+  ])("says that research uses %s", async (_name, searchSource, key, label) => {
+    readSettings.mockResolvedValue({ status: "ok", value: { ...settings, searchSource } });
+
+    expect(await storedDestination({ state, readModelFact })).toMatchObject({
+      key,
+      search: { source: searchSource, label },
+    });
+  });
+
+  it.each([
+    ["openai", "native", "native"],
+    ["openai", "tavily", "tavily"],
+    ["ollama", "native", "none"],
+  ])(
+    "tells a job of %s with the choice %s to search with %s",
+    async (type, choice, searchSource) => {
+      const value = { ...settings, activeProvider: type, searchSource: choice };
+      readSettings.mockResolvedValue({ status: "ok", value });
+      const baseUrl = type === "ollama" ? "http://localhost:11434" : config.baseUrl;
+      readProvider.mockResolvedValue({ status: "ok", value: { ...config, type, baseUrl } });
+
+      expect(await jobDestination(services)(draft)).toMatchObject({ searchSource });
+    },
+  );
+
   it("asks nobody about the models of other providers", async () => {
     await storedDestination({ state, readModelFact });
 
@@ -115,6 +144,7 @@ describe("jobDestination", () => {
       hasKey: true,
       modelFact: "unknown",
       jsonMode: "object",
+      searchSource: "none",
     });
     expect(describeSecret).toHaveBeenCalledExactlyOnceWith("provider:openai");
   });

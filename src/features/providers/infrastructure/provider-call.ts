@@ -1,5 +1,5 @@
 /** The part that every adapter shares: access, key, one guarded request, and clean errors. */
-import { AppFailure, type ProviderType } from "@/shared/messaging/errors";
+import { AppFailure, type ProviderType, type SearchServiceId } from "@/shared/messaging/errors";
 import { allowedAddress, isLoopback } from "@/shared/net/address-rules";
 import type { GuardedFetch, GuardedRequest, GuardedResponse } from "@/shared/net/guarded-fetch";
 import { NetworkFailure } from "@/shared/net/network-failure";
@@ -68,7 +68,7 @@ const cleanerFor =
   };
 
 export function createProviderCall(
-  provider: ProviderType,
+  provider: ProviderType | SearchServiceId,
   deps: ProviderDeps,
   rules: ErrorRules = OPENAI_RULES,
 ) {

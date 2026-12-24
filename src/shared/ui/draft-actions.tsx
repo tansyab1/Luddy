@@ -173,7 +173,8 @@ type ResultProps = Readonly<{
   copied: string | null;
   /** What was done to the draft last, while it can be undone. */
   adjusted: DraftChange["kind"] | null;
-  onUndo: () => void;
+  /** Null while the draft changes again: its result would replace the text that Undo brings back. */
+  onUndo: (() => void) | null;
 }>;
 
 const Words = ({ children }: { children: ReactNode }) => (
@@ -190,7 +191,7 @@ export const DraftResult = ({ copied, adjusted, onUndo }: ResultProps) => (
       {adjusted && <Words>{drafting.adjusted[adjusted]}</Words>}
       {copied && <Words>{copied}</Words>}
     </p>
-    {adjusted && (
+    {adjusted && onUndo && (
       <Button variant="link" size="sm" className="px-0" onClick={onUndo}>
         {common.buttons.undo}
       </Button>

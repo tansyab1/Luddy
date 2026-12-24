@@ -27,6 +27,7 @@ const confirmed: JobDestination = {
   hasKey: true,
   modelFact: "unknown",
   jsonMode: "schema",
+  searchSource: "none",
 };
 let changes: Partial<ModelProvider> = {};
 const { signal } = new AbortController();

@@ -3,7 +3,12 @@
  * status and code words. The provider's own text is never passed on.
  */
 import { z } from "zod";
-import { AppFailure, type ErrorCode, type ProviderType } from "@/shared/messaging/errors";
+import {
+  AppFailure,
+  type ErrorCode,
+  type ProviderType,
+  type SearchServiceId,
+} from "@/shared/messaging/errors";
 import type { NetworkFailureReason } from "@/shared/net/network-failure";
 
 /** `reason` is Luddy's own code word for diagnostics. */
@@ -128,5 +133,8 @@ export function networkProblem(
   return { code: NETWORK_CODES[reason] ?? "E9", reason };
 }
 
-export const providerFailure = (provider: ProviderType, { code, reason }: Problem) =>
-  new AppFailure({ code, reason, provider });
+/** A search service fails in the same ways as a provider. */
+export const providerFailure = (
+  provider: ProviderType | SearchServiceId,
+  { code, reason }: Problem,
+) => new AppFailure({ code, reason, provider });

@@ -8,7 +8,14 @@ export type MockAnswer = Readonly<{
   /** An object is sent as JSON text, which is how structured output arrives. */
   content: unknown;
   /** What a web search finds. Used only when the request allows a search. */
-  sources: readonly Readonly<{ url: string; title: string }>[];
+  sources: readonly Readonly<{
+    url: string;
+    title: string;
+    /** Words of the page. */
+    text?: string;
+    /** As `2025-04-30`. Each format writes it in its own way, if it has dates. */
+    date?: string;
+  }>[];
   /** `cut-off`: the model reached its limit. `refusal`: it declined, and `content` says why. */
   end: "complete" | "cut-off" | "refusal";
 }>;
@@ -35,15 +42,3 @@ export type MockFormat = Readonly<{
   /** The errors that this provider has, by the code that Luddy must show. */
   errors: Partial<Record<ErrorCode, Readonly<{ status: number; body: unknown }>>>;
 }>;
-
-/** For a format that its own task still has to write. A test that uses it by mistake fails. */
-export const notWrittenYet = (name: string, path: RegExp): MockFormat => ({
-  name,
-  matches: (request) => path.test(request.path),
-  answer: () => ({
-    status: 501,
-    contentType: "text/plain",
-    chunks: [`The mock format ${name} is not written yet.`],
-  }),
-  errors: {},
-});

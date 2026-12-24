@@ -10,9 +10,34 @@ export const DRAFTS = {
     "Releasing twice as often is not always better. A larger team may ship fewer, bigger changes and still help its users just as much. [your own example]",
 };
 
+/** The two claims have searches of their own, so a test can tell them apart. */
+export const ANALYSIS = {
+  summary:
+    "The post says that small teams release more often than large ones. It gives the number of handovers as the reason.",
+  opinions: ["Handovers are the real problem."],
+  claims: [
+    {
+      text: "Small teams release twice as often as large ones.",
+      query: "release frequency small teams compared with large teams",
+    },
+    {
+      text: "A survey of 300 teams was made in 2025.",
+      query: "survey 2025 300 software teams release frequency",
+    },
+  ],
+};
+/** Right for every claim whose search found a page. */
+export const COMPARISON = {
+  status: "supported",
+  reason: "The first page reports the same number.",
+  source_ids: ["s1"],
+};
+
 const ANSWERS: Readonly<Record<string, object>> = {
   connection_test: { ok: true },
   drafts: DRAFTS,
+  analysis: ANALYSIS,
+  comparison: COMPARISON,
   draft: { text: "Fewer handovers explain it: whoever hears the problem also fixes it." },
 };
 

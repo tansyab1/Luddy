@@ -15,6 +15,7 @@ import { providerAddress } from "../domain/addresses";
 import { publicDestination } from "../domain/destination";
 import type { ReadModelFact } from "../infrastructure/ollama-model-facts";
 import { PROVIDERS_IN_BUILD } from "../infrastructure/registry";
+import { inSetupTurn } from "./in-turn";
 import { savedDestination, storedDestination } from "./stored-destination";
 
 type ProviderFields = Pick<
@@ -108,11 +109,14 @@ const trialPart = ({ state, vault, readModelFact }: Services) => ({
     const { provider, model, baseUrl } = fields;
     if (!PROVIDERS_IN_BUILD.includes(provider)) throw refusal("not_available");
     if (!providerAddress(provider, baseUrl)) throw refusal("address_refused");
-    // A key goes nowhere but to the origin that it was entered for.
-    await vault.trial.keepOnlyFor(`provider:${provider}`, new URL(baseUrl).origin);
-    const before = await state.readProvider(provider);
-    const { jsonMode, lastTestedAt } = lastTestOf(before, fields);
-    await state.saveTrial({ type: provider, model, baseUrl, jsonMode, lastTestedAt });
+    await inSetupTurn(async () => {
+      // A key goes nowhere but to the origin that it was entered for.
+      await vault.trial.keepOnlyFor(`provider:${provider}`, new URL(baseUrl).origin);
+      const before = await state.readProvider(provider);
+      const { jsonMode, lastTestedAt } = lastTestOf(before, fields);
+      await state.saveTrial({ type: provider, model, baseUrl, jsonMode, lastTestedAt });
+    });
+    // Outside, because it can ask Ollama.
     const destination = await storedDestination({ state, readModelFact }, provider);
     return { destination: publicDestination(destination) };
   },
@@ -121,15 +125,16 @@ const trialPart = ({ state, vault, readModelFact }: Services) => ({
    * For the next test. `baseUrl` is the address that the user saw beside the key. If another page
    * has changed it meanwhile, the key is refused, and never bound to that other address.
    */
-  saveKey: async ({ id, value, keyMode, baseUrl }: KeyFields): Promise<{ last4: string }> => {
-    const tried = await readTried(state, providerOf(id));
-    if (!tried) throw refusal("provider_missing");
-    if (tried.baseUrl !== baseUrl) throw refusal("address_changed");
-    // So that the settings show that there is something to test, or to remove.
-    await state.saveTrial(tried);
-    await vault.trial.putSecret(id, { value, origin: new URL(baseUrl).origin, keyMode });
-    return { last4: (await vault.trial.describeSecret(id))?.last4 ?? "" };
-  },
+  saveKey: ({ id, value, keyMode, baseUrl }: KeyFields): Promise<{ last4: string }> =>
+    inSetupTurn(async () => {
+      const tried = await readTried(state, providerOf(id));
+      if (!tried) throw refusal("provider_missing");
+      if (tried.baseUrl !== baseUrl) throw refusal("address_changed");
+      // So that the settings show that there is something to test, or to remove.
+      await state.saveTrial(tried);
+      await vault.trial.putSecret(id, { value, origin: new URL(baseUrl).origin, keyMode });
+      return { last4: (await vault.trial.describeSecret(id))?.last4 ?? "" };
+    }),
 });
 
 export const manageProviders = (services: Services) => ({
@@ -152,7 +157,9 @@ export const manageProviders = (services: Services) => ({
     const config = { type: provider, model, baseUrl, jsonMode, lastTestedAt };
     const key = { origin: new URL(baseUrl).origin, revision: keyRevision };
     const change = services.state.replaceProvider(config);
-    const isKept = await services.vault.keepTrial(`provider:${provider}`, key, change);
+    const isKept = await inSetupTurn(() =>
+      services.vault.keepTrial(`provider:${provider}`, key, change),
+    );
     if (!isKept) throw refusal("trial_changed");
   },
 });

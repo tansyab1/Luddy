@@ -5,6 +5,9 @@ import type { WorkerServices } from "@/shared/messaging/gate";
 import type { ReadResult } from "@/shared/storage/records";
 import { panelWorker } from "./worker";
 
+// As in a release: no search service is part of it.
+vi.mock("@/features/research/infrastructure/search-services", () => ({ SEARCH_SERVICES: [] }));
+
 type Stored = Readonly<{ settings: ReadResult<never>; consent: ReadResult<never> }>;
 const NOTHING: Stored = { settings: { status: "missing" }, consent: { status: "missing" } };
 

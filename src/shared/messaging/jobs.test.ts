@@ -24,6 +24,7 @@ const cloud: JobDestination = {
   hasKey: true,
   modelFact: "unknown",
   jsonMode: "schema",
+  searchSource: "none",
 };
 
 const test = {
@@ -61,7 +62,7 @@ const testDone = { kind: "test", target: "openai" } as const;
 const claimDone = {
   kind: "check-claim",
   researchId: "research-1",
-  claim: { claimId: "claim-1", text: "A claim", status: "not-checked" },
+  claim: { claimId: "claim-1", text: "A claim", status: "not-checked", query: "a claim" },
   usage: { aiRequests: 1, searches: null },
 } as const;
 

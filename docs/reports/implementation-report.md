@@ -6,7 +6,7 @@
 | Commit range | Not known yet: the conductor commits. Filled in with T-087 |
 | CI run | Not run. CI needs a push to GitHub by the project owner |
 
-This report grows with each task. So far it covers T-001 to T-044, the review of T-026 to T-034 and the security review of T-035 to T-039.
+This report grows with each task. So far it covers T-001 to T-049, the review of T-026 to T-034, the security review of T-035 to T-039 and the review of T-040 to T-044.
 
 ## 1. Task status
 No pull requests exist, so the PR column says "none". Every test file named here was run and seen to fail before the code was written.
@@ -62,8 +62,27 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-042 | R-018, R-024, R-031, R-034, NR-107 | done | none | `src/features/panel`: 3 files without their module | `106 passed` with the session store, 8 in `tests/wiring/messages.test.ts`; `tests/e2e/drafting.spec.ts`: a selection reaches the panel, one from `/messaging/` is not stored, a page opens the setup in one tab |
 | T-043 | R-010, R-018, R-024, R-031, R-033 | done | none | Worker part: 2 files without their module, 7 tests of `draft-jobs.test.ts` failed. Panel, with T-044: `41 failed \| 3 passed (44)` | Worker part: `2632 passed` over all worker folders. Panel: `371 passed` in the dom project; `tests/e2e/drafting.spec.ts` |
 | T-044 | R-005, R-006, R-023, NR-004 | done | none | The same run as T-043. Discarding only the drafts: `1 failed \| 7 passed` in `drafting/worker.test.ts` | The same runs; `460 passed` in the folder. The tests inside a shadow root (`draft-ledger.test.tsx`) were written after the code and passed at once |
+| T-045 | R-011, R-012, R-013, R-015, NR-112, NR-113 | done | none | `6 failed (6)`, no tests: the modules did not exist | `87 passed` in 6 files. `research/domain`: 100% lines and branches. The first coverage run had 97.27% of the lines, because `namesOf` had no test |
+| T-046 | R-011, R-015, R-023 | done | none | `research-jobs.test.ts` without its module, `1 failed` in the contract tests. Wiring: `1 failed \| 1 passed` | `140 passed` in the research folder and `tests/wiring` |
+| T-047 | R-013, R-014, NR-110 | done | none | 2 files without their module | `472 passed \| 11 skipped` in `tests/contract`, `tests/mock-provider` and the research folder |
+| T-048 | R-014, R-029, R-030, NR-110 | done, mocks only | none | `search-services.test.ts` without its module, `3 failed` in the bundle test, `1 failed` for the destination line. With the first code a build without the service still held "Tavily" and `published_date` | Service tests pass. The positive half of the bundle test needed the wiring of T-049. In a real `pnpm build` with `LUDDY_SEARCH_SERVICES=none` no file holds `Tavily`, `tavily.com`, `search_depth`, `include_answer` or `published_date` |
+| T-049 | R-011, R-012, R-014, R-023, NR-003, NR-107 | done | none | Every test of `search-job.test.ts` and `check-claim.test.ts` failed | `3300 passed \| 11 skipped` over all unit tests |
+| Review of T-040 to T-044 | R-006, R-019 | done | none | See the table "Review of T-040 to T-044" below | See the same table |
 | Security review of T-035 to T-039 | AC-005d, AC-006c, SR-9, SR-11, SR-21 | done | none | See the table "Security review of T-035 to T-039" below | See the same table |
 | Unstable test, `finish-setup.test.tsx` | T-033 | fixed | none | Failed once under load in the batch before: it checked a call without waiting | It waits for the call. No time limit was changed |
+
+### Review of T-040 to T-044
+Findings M1, L1 and L2. Each fix was written after a test that failed.
+
+| Finding | What was done | RED | GREEN |
+|---|---|---|---|
+| M1: Undo while the same draft changes again loses the user's words | A busy row offers no Undo. After Cancel it is back. The focus is on Cancel by then, so it cannot be lost with the button. The delayed save of old text needed no change: what waits is sent before each request, and a new test shows that nothing older follows a result. That test passed at once | `2 failed \| 22 passed` | `313 passed` in the drafting screens and `shared/ui` |
+| L1: a key that is saved while its provider is removed stays behind unseen | Saving a provider, saving a key, keeping a tested key, removing a provider and deleting a key run one after the other (`application/in-turn.ts`). The key is now refused with `provider_missing` | `2 failed \| 29 passed` for L1 and L2, `in-turn.test.ts` without its module | `386 passed` in the providers folder and `tests/wiring` |
+| L2: saving a key can bring back an older model | The same queue. A failed step does not stop the next one. A step that never ends holds it for at most 5 s. Neither a connection test nor the question to Ollama holds it while waiting for the network | See L1 | See L1 |
+
+The reviewer's own scripts were not run again. The new tests cover the same steps in a fixed order.
+
+**Known limit, for the owner and T-059/T-060:** the rule for private pages looks only at the address of the page. Text that is selected by right-click in LinkedIn's floating chat window on an ordinary page would be accepted. This was not changed.
 
 ### Security review of T-035 to T-039
 Findings on commit f50a2e2. Each fix was written after a test that failed.
@@ -182,6 +201,12 @@ What Chrome fills in `sender`, read with a small test extension. Messages and po
 | T-042 | `src/features/panel/{open-panel,open-setup,selection,worker}.ts`, `src/shared/storage/session-store.ts`, `src/entrypoints/background.ts`, `src/entrypoints/sidepanel/panel.tsx`, `tests/wiring/messages.test.ts`, `tests/e2e/drafting.spec.ts` |
 | T-043 | `src/features/drafting/`: `domain/{draft-budget,fit-source}.ts`, `application/draft-jobs.ts`, `ui/{source-fields,source-form,use-source,use-draft-set,use-draft-work,draft-tab,kept-drafts}`; `src/features/providers/application/context-size.ts`, `src/shared/ui/source-text.tsx` |
 | T-044 | `src/shared/ui/{draft-ledger,draft-actions,draft-row,inline-question,fill-in-notice}`, `src/shared/lib/{gaps,use-focus-plan,use-escape}.ts` (two of them moved out of the drafting folder), `application/draft-set.ts`, `tests/gallery/drafts.tsx` |
+| T-045 | `src/features/research/domain/{text,evidence,answers,verdict,prompt,research-text}.ts`, each with a test, `src/shared/messaging/contracts.ts` |
+| T-046 | `src/features/research/application/{ask-model,research-jobs,research-store}.ts`, `src/features/research/worker.ts`, `tests/setup/research-job.ts`, `tests/wiring/research.test.ts`, `tests/mock-provider/answers.ts` |
+| T-047 | `src/features/research/infrastructure/{native-search,openai-search,anthropic-search}.ts`, `src/features/providers/infrastructure/{openai,anthropic}.ts`, `tests/contract/{search-suite,native-search.test}.ts`, mock formats of both providers |
+| T-048 | `src/features/research/infrastructure/{search-services,tavily}.ts`, `search-services-build.test.ts`, `src/shared/i18n/en/tavily.ts`, `tests/contract/search-services.test.ts`, mock formats `tavily` and `second-search`, wider types in `providers/domain/errors.ts` and `provider-call.ts` |
+| T-049 | `src/features/research/application/{check-claims,search-access,research-jobs,research-store}.ts`, `search-job.test.ts`, `check-claim.test.ts`, `searchSource` in `src/shared/messaging/jobs.ts` and `stored-destination.ts`, `providers/worker.ts` |
+| Review of T-040 to T-044 | `src/features/providers/application/{in-turn,manage,remove}.ts`, `src/shared/ui/{draft-actions,draft-ledger}.tsx` |
 | Security review | `drafting/domain/{web-addresses,answers,text}.ts`, `src/shared/storage/{vault,database,state-repository}.ts`, `providers/application/{manage,connection-test}.ts`, `infrastructure/compatible.ts`, `vault-trial.test.ts`, `web-addresses.test.ts` |
 
 ## 2. Checks actually run
@@ -290,6 +315,22 @@ The conductor's full check failed once: `tests/e2e/gallery.spec.ts:70`, light, 3
 | Checks | Format, lint, types and build: exit 0. `playwright test`, all three projects, one run: 187 passed, 9 skipped, 0 failed. Unit tests were not run again, because only end-to-end tests changed |
 | Still long | "every state of ST1 and the forms of OB3" (`ai-services.spec.ts`) took 28.7 s in Chrome 116. It is marked `test.slow()`, so its limit is 90 s. Not changed |
 
+**State after T-045 to T-049 and the review fixes, 2026-12-24**
+
+| Check | Command | Result | Output / log |
+|---|---|---|---|
+| Build | `pnpm build:all` | pass | Exit 0. Also `pnpm build` with `LUDDY_SEARCH_SERVICES=none`: nothing of Tavily but the lower-case ID in the worker |
+| Format, lint, typecheck, tokens | `format:check`, `lint`, `tsc --noEmit`, `tokens:check` | pass | Exit 0 each |
+| Unit + integration | `pnpm test` | pass | 107 files, 3399 passed, 11 skipped |
+| Coverage | `pnpm test:coverage` | pass | Lines 98.58%, branches 95.71%. Required files: 100% lines and branches |
+| Size, manifest | `size-limit`, `check-manifest.mjs` | pass | Worker 75.56 kB of 120 kB, side panel 112.16 kB and app page 154.34 kB of 300 kB |
+| Dependency audit, secret scan | `audit:deps`, `secrets:scan` | pass | Exit 0 each |
+| E2E, full run | `playwright test`, projects chromium, production-build and chrome-116 | **fail** | 186 passed, 9 skipped, 1 failed: "add, switch and remove, with the keyboard" in Chrome 116 reached its 30 s while the last provider was being removed. The load of the machine was between 43 and 85 |
+| E2E, the failed test | The same test, 8 times in Chromium and 8 times in Chrome 116 | pass | 16 passed, 3.5 to 5.7 s each, with no change to code or test |
+| E2E, Chrome 116 again | `playwright test --project=chrome-116` | pass | 85 passed, 2 skipped. The load is the likely cause of the failure, but this is not proven. The full run was not repeated |
+| Research in a real browser | | not run | It has no screen yet. The worker is tested with a made-up Chrome and network |
+| Real providers, real Ollama, Tavily, nightly, performance, visual, Lighthouse, CI | | not run | No real service may be called. The others are not part of this task group |
+
 ## 3. Acceptance criteria status
 | Requirement | Criteria met? | Evidence |
 |---|---|---|
@@ -300,6 +341,7 @@ The conductor's full check failed once: `tests/e2e/gallery.spec.ts:70`, light, 3
 | R-004, R-009, R-018 | partial | Pasted text only: `tests/e2e/slice.spec.ts`, on Chromium and Chrome 116. T-042 adds the selection and T-043 replies: `tests/e2e/drafting.spec.ts`. The click in the native menu cannot be tested; Chrome's event is sent in the worker. The page itself comes with T-059 to T-063 |
 | R-005, R-006, R-010, R-033 | in the panel | `draft-tab-states.test.tsx`, `draft-tab-actions.test.tsx`, `tests/e2e/drafting.spec.ts`. The in-page card comes with T-062 to T-066 |
 | R-019 to R-021, R-025 | in the app page | `tests/e2e/ai-services.spec.ts` and the tests of `src/features/providers`. No real provider or Ollama was called |
+| R-011 to R-015 | worker only | `src/features/research/application`, `tests/contract/{native-search,search-services}.test.ts`, `tests/wiring/research.test.ts`. The screens come with T-050 to T-052. No real provider or search service was called |
 | NR-013 | partial | Same spec: no request but one connection test and one draft request, and the LinkedIn page's DOM is unchanged |
 
 All other requirements: not started, or only prepared. The full table is filled in with T-087.
@@ -419,6 +461,18 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-044 | An adjusted draft counts as edited, and its first text is kept | "New drafts" must ask then too | not approved |
 | T-044 | One request at a time: while one draft is changed, "New drafts" and the other drafts' "Shorter" wait. Reading, typing and copying go on | AC-006 allows one busy row | not approved |
 | Security review H1 | A symbol or emoji directly before an address goes away with it. "e.g.co-founder" and a Korean sentence without a space after the dot become a gap | Removing an injected link matters more | not approved |
+| T-045 | A claim that was not checked keeps its `query` in the contract | "Check this claim" needs it (AC-014f) | not approved |
+| T-045 | A verdict needs a named source whose words the comparison has seen, not only a known ID | Without words there was nothing to compare | not approved |
+| T-045 | Research reads the post alone, or the answered comment if there is no post. More than five claims are cut to the first five, not refused | R-011 speaks of one post and at most five claims | not approved |
+| T-046, T-049 | Files are named by their job: `research-jobs.ts`, `check-claims.ts`, `search-access.ts` and others, not `claims-job.ts` and `search-job.ts` | Both modes share the first step | not approved |
+| T-046 | Research about another text is refused (`edited_drafts`) while the tab holds edited drafts. Unedited drafts for another text go | One tab holds one text, and AC-006c forbids losing edits | not approved |
+| T-047 | The adapters of OpenAI and Anthropic now export their address, headers, limits, error rules and reading of the answer. The task allows additions in the new file only | The alternative was a second copy of the error rules. The bodies of the old requests did not change | not approved |
+| T-047 | OpenAI gives no words of a page. The words are what the model wrote right before the link to that page. Pages come only from the list of the search | Without them no claim could get a verdict with OpenAI | not approved |
+| T-048 | The ID `tavily` stays in every build, in the list of known names of the message contract. Name, address, texts and adapter do not | A stored choice must stay readable in a build without the service (AC-030d) | not approved |
+| T-048 | The link for prices goes to the page about credits in Tavily's documentation | It is the page that was read | not approved |
+| T-049 | The first search runs alone. The others start when it has ended | AC-014d: no second search after a failure. It costs the time of one search | not approved |
+| T-049 | Checks stop after 95% of the job's limit (228 s) | The rest is for storing what is finished | not approved |
+| T-049 | After an error that would come again (key, credit, connection, limits, access) no new claim is started. If no claim was finished and a search failed, the result is "claims only" | AC-014d and the user's costs | not approved |
 
 ## 6. Known issues & risks
 - **Dependency audit: settled by an override.** `htmlparser2@10>domutils` is set to 4.1.2 in `pnpm-workspace.yaml`, with the six advisory IDs. htmlparser2 10 asked for domutils 3, so this pair is not tested by its makers. It runs only at build time, through `wxt > linkedom`. Remove it when linkedom uses a fixed version.
@@ -459,3 +513,10 @@ Nobody has approved these. They are listed for the conductor and the project own
 - For T-066: drafts made in the page must send the change signal, so that an open panel reads them.
 - For T-070: the writing samples go into the option `samples` of `useDraftWork`; the notice about left-out samples is ready.
 - For T-073: "delete everything" must include tried keys, tried configurations, and the session records `incoming:*` and `setup-openings`.
+- **Whether Tavily may be used at all is open (Q8, S1).** It ran against made-up answers only. Nothing was written into `release/policy.json`. A development build without a channel does contain it; a channel build does not unless it is named.
+- **Research has never run against a real provider.** The shapes come from the documentation of OpenAI, Anthropic and Tavily, read on 2026-12-24. Not known: whether OpenAI counts the places of its links in the text as JavaScript does. If not, the words of a page can be shifted by a few characters after an emoji.
+- Anthropic's documentation still describes `web_search_20250305`, so the version in the task was kept. An account whose administrator has switched web search off gets "claims only".
+- A request that fails before it leaves, for example because the key is missing, is still in the counts for the line at the end of the results.
+- For T-050: the key of a search service cannot be saved or tested yet. `SearchService.test` asks `/usage`; `jobDestination` still gives null for the target `tavily`, and `manage.ts` refuses `search:tavily`. Saving that key should use `inSetupTurn`.
+- For T-050 to T-052: `settings.accept-search-notice` has no handler yet, so research with a search is refused in the real extension until one is written. No task names it.
+- For T-051 and T-052: `useJob` does not pass on `summary` and `claim`. `claim` comes once for each finished claim, in the order in which they end; the result has the order of the text. After Cancel nothing is stored, so what stood on the screen is only there. `edited_drafts` can now also come from research. The usage of `check-claim` is that of this check; the stored result has the sum.

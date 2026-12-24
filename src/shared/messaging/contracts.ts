@@ -124,8 +124,8 @@ const insufficient = z.strictObject({
   /** Pages that were read and did not settle the claim. */
   sources,
 });
-/** The job stopped before this claim. */
-const notChecked = z.strictObject({ ...claimBase, status: z.literal("not-checked") });
+/** The job stopped before this claim. "Check this claim" needs the query. */
+const notChecked = z.strictObject({ ...claimBase, status: z.literal("not-checked"), query });
 /** No search ran. This type has no reason and no source, so it cannot hold a verdict. */
 const notVerified = z.strictObject({ ...claimBase, status: z.literal("not-verified"), query });
 
@@ -196,6 +196,7 @@ export const panelJobRequest = z.discriminatedUnion("kind", [
     kind: z.literal("research"),
     mode: z.enum(["search", "claims-only"]),
     source: postContext,
+    ...partNotice,
   }),
   z.strictObject({
     ...jobBase,

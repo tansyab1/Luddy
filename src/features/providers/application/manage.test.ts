@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useEmptyDatabase } from "../../../../tests/setup/indexed-db";
 import { createFakeSessionArea } from "../../../../tests/setup/session-area";
-import type { ProviderType } from "@/shared/messaging/errors";
+import type { AppFailure, ProviderType } from "@/shared/messaging/errors";
 import type { AdmittedJob } from "@/shared/messaging/gate";
 import { createStateRepository } from "@/shared/storage/state-repository";
 import { createVault } from "@/shared/storage/vault";
 import { manageProviders } from "./manage";
+import { removeProviders } from "./remove";
 import { jobDestination } from "./stored-destination";
 
 // As in a build without Gemini.
@@ -350,5 +351,72 @@ describe("what the settings show", () => {
     await expect(settings()).rejects.toMatchObject({
       error: { code: "E9", reason: "settings_unreadable" },
     });
+  });
+});
+
+/** Two setup pages at the same time. Each step here waits in the middle, so the order is certain. */
+describe("changes from two pages at once", () => {
+  const pause = () => {
+    let release = () => {};
+    const until = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return { until, release: () => release() };
+  };
+  const idle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const saveKey = (from = manage) =>
+    from.saveKey({ id: "provider:openai", value: KEY, keyMode: "stored", baseUrl: OPENAI });
+
+  it("a provider that is being removed takes no new key, so none is left behind unseen", async () => {
+    await save();
+    const { until, release } = pause();
+    const { removeProvider } = removeProviders({ state, vault, removeAccess: () => until });
+    const removal = removeProvider({ provider: "openai" });
+    await idle();
+    const key = saveKey().then(
+      () => "saved",
+      (error: unknown) => (error as AppFailure).error.reason,
+    );
+    await idle();
+    release();
+    await removal;
+
+    expect(await key).toBe("provider_missing");
+    expect(await vault.trial.describeSecret("provider:openai")).toBeNull();
+    expect(await state.readTrial("openai")).toEqual({ status: "missing" });
+  });
+
+  it("saving a key does not bring back an older model", async () => {
+    await save();
+    const { until, release } = pause();
+    const slow: typeof state = {
+      ...state,
+      readTrial: async (type) => {
+        const read = await state.readTrial(type);
+        await until;
+        return read;
+      },
+    };
+    const key = saveKey(manageProviders({ state: slow, vault, readModelFact }));
+    await idle();
+    const newer = save({ model: "model-b" });
+    await idle();
+    release();
+    await Promise.all([key, newer]);
+
+    expect(await state.readTrial("openai")).toMatchObject({ value: { model: "model-b" } });
+    expect(await vault.trial.describeSecret("provider:openai")).toMatchObject({ status: "ok" });
+  });
+
+  it("nobody waits for a program that does not answer", async () => {
+    const waiting = manageProviders({ state, vault, readModelFact: () => new Promise(() => {}) });
+    void waiting.saveProvider({
+      provider: "ollama",
+      model: "model-a",
+      baseUrl: "http://localhost:11434",
+    });
+    await save();
+
+    expect(await saveKey()).toEqual({ last4: "wxyz" });
   });
 });
