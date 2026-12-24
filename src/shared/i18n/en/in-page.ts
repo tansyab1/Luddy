@@ -8,5 +8,9 @@ export const inPage = {
     denied:
       "Chrome did not give Luddy access to linkedin.com, so in-page mode is off. Try again, or choose Side panel only.",
   },
+  finish: {
+    steps: ["Open LinkedIn.", "Find the Luddy control on a post.", "Choose Draft comments."],
+    reload: "Reload LinkedIn tabs that are already open.",
+  },
   buttons: {},
 } as const;

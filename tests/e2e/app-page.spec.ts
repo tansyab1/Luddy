@@ -1,14 +1,14 @@
 /** The frame of the app page in a real browser: layout, accessibility and the first route. */
-import AxeBuilder from "@axe-core/playwright";
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
+import { overflowOf, PAGE_WIDTHS, problemsOf } from "./support/screens";
 import { loadWorkerCode, type WorkerCode } from "./support/worker-code";
 
 declare const luddyTestCode: WorkerCode;
 
-const SETUP = ["consent", "mode", "connect", "finish"];
+/** The last step shows itself only after the others: `slice.spec.ts` looks at it. */
+const SETUP = ["consent", "mode", "connect"];
 const SETTINGS = ["providers", "search", "voice", "appearance", "data"];
-const WIDTHS = [320, 768, 1024, 1440];
 const CONTENT_MAX_WIDTH = 1120;
 
 const openApp = async (context: BrowserContext, extensionId: string, hash = "") => {
@@ -16,13 +16,6 @@ const openApp = async (context: BrowserContext, extensionId: string, hash = "") 
   await page.goto(`chrome-extension://${extensionId}/app.html${hash}`);
   return page;
 };
-
-const problemsOf = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  return violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join(" ")}`);
-};
-const overflowOf = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(
@@ -34,7 +27,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       for (const route of [...SETUP, ...SETTINGS]) {
         await page.goto(`chrome-extension://${extensionId}/app.html#/${route}`);
         await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-        for (const width of WIDTHS) {
+        for (const width of PAGE_WIDTHS) {
           await page.setViewportSize({ width, height: 800 });
           expect(await overflowOf(page), `${route} at ${width}`).toBe(0);
         }

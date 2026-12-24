@@ -1,38 +1,14 @@
 /** OB1 to OB3 and the side panel page, from the install to a connected AI, with the mock provider. */
-import AxeBuilder from "@axe-core/playwright";
-import type { BrowserContext, Page, Worker } from "@playwright/test";
+import type { Page, Worker } from "@playwright/test";
 import { expect, test } from "./support/fixtures";
+import { installTab, openPanelPage, overflowOf, PANEL_WIDTHS, problemsOf } from "./support/screens";
 
 const KEY = "made-up-words-for-a-test-wxyz";
 const AGREE = "I am 18 or older and I agree";
 
-const PANEL_WIDTHS = [320, 400, 560];
-
 const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
 /** The label also names the button that shows the key. */
 const keyField = (page: Page) => page.getByLabel("API key").and(page.locator("input"));
-const problemsOf = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  return violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join(" ")}`);
-};
-const overflowOf = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-
-/** Chrome opens it by itself after the install. */
-const installTab = async (context: BrowserContext) => {
-  const isIt = (page: Page) => page.url().endsWith("/app.html#/consent");
-  await expect.poll(() => context.pages().filter(isIt).length).toBe(1);
-  const page = context.pages().find(isIt);
-  if (!page) throw new Error("There is no setup tab");
-  await page.bringToFront();
-  return page;
-};
-/** The page that Chrome shows in the side panel, in a tab: Playwright cannot reach the panel itself. */
-const openPanelPage = async (context: BrowserContext, extensionId: string) => {
-  const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/sidepanel.html`);
-  return page;
-};
 const storedAnywhere = (worker: Worker) =>
   worker.evaluate(async () =>
     JSON.stringify([await chrome.storage.local.get(null), await chrome.storage.session.get(null)]),
@@ -76,7 +52,8 @@ test("setup from the install to a connected AI, with the keyboard", async ({
 
   // The panel had no reload.
   await expect(panel.getByRole("tab")).toHaveText(["Draft", "Research"]);
-  await expect(panel.getByRole("status")).toHaveText("Luddy is ready.");
+  // The first region is the panel's own. The Draft tab has one for its work.
+  await expect(panel.getByRole("status").first()).toHaveText("Luddy is ready.");
 });
 
 test("Not now keeps Luddy off, and nothing is sent", async ({ context, provider }) => {

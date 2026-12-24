@@ -1,12 +1,21 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createFakePort } from "../../../tests/setup/fake-port";
 import { Panel } from "./panel";
 
 type Listener = (message: unknown) => void;
 type Message = { type: string; tabId?: number };
 
-const allDone = { consent: "given", mode: "side-panel", destination: { model: "model-a" } };
+const destination = {
+  destinationId: "shown",
+  providerLabel: "OpenAI",
+  model: "model-a",
+  draftText: "Sends to OpenAI, model-a.",
+  researchText: "Sends to OpenAI, model-a.",
+  icon: "cloud",
+};
+const allDone = { consent: "given", mode: "side-panel", destination };
 const noConsent = { ...allDone, consent: "missing" };
 const noMode = { ...allDone, mode: null };
 const noProvider = { ...allDone, destination: null };
@@ -254,6 +263,44 @@ describe("the browser tab", () => {
     await activate(2);
 
     await waitFor(() => expect(h2()).toBe("Research"));
+  });
+
+  it("keeps typed text and a running job while the user looks elsewhere", async () => {
+    const { worker, screen: port } = createFakePort();
+    const requests: { requestId: string }[] = [];
+    const closed = vi.fn();
+    worker.onMessage.addListener((request: { requestId: string }) => void requests.push(request));
+    worker.onDisconnect.addListener(closed);
+    vi.stubGlobal("chrome", { ...chrome, runtime: { ...chrome.runtime, connect: () => port } });
+    await show();
+    await userEvent.type(await screen.findByLabelText("Post text"), "Typed for A");
+    await activate(2);
+    expect((await screen.findByLabelText<HTMLTextAreaElement>("Post text")).value).toBe("");
+    await activate(1);
+    expect(await screen.findByDisplayValue("Typed for A")).toBeDefined();
+
+    await press("Draft comments");
+    await activate(2);
+    await userEvent.click(screen.getByRole("tab", { name: "Research" }));
+    expect(screen.queryByText(/^Writing three drafts/)).toBeNull();
+    const drafts = ["insight", "question", "counterpoint"].map((angle) => ({
+      draftId: angle,
+      angle,
+      text: `A made-up ${angle}.`,
+    }));
+    act(() =>
+      worker.postMessage({
+        v: 1,
+        requestId: requests[0]?.requestId,
+        type: "result",
+        result: { kind: "draft", setId: "set-1", drafts },
+      }),
+    );
+    await activate(1);
+    await userEvent.click(screen.getByRole("tab", { name: "Draft" }));
+
+    expect(await screen.findByRole("heading", { name: "Drafts for “Typed for A”" })).toBeDefined();
+    expect(requests).toHaveLength(1);
   });
 
   it("stops listening when the panel closes", async () => {

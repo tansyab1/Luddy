@@ -15,7 +15,12 @@ export const PROVIDER_ORIGINS = [
 export const OLLAMA_ORIGIN = "http://127.0.0.1:11434";
 const OLLAMA_ORIGINS = [OLLAMA_ORIGIN, "http://localhost:11434"];
 
-type Servers = Readonly<{ linkedin: LinkedInFixture; provider: MockProvider }>;
+type Servers = Readonly<{
+  linkedin: LinkedInFixture;
+  provider: MockProvider;
+  /** WXT's server on this computer, for a development build only. */
+  devServer?: string;
+}>;
 
 const portOf = (origin: string) => {
   const { protocol, port } = new URL(origin);
@@ -26,7 +31,7 @@ const portOf = (origin: string) => {
  * For Chrome's `--host-resolver-rules`. The first rule that fits is used, and the last one takes
  * everything else away: names, IP addresses and other servers on this computer.
  */
-export function hostRules({ linkedin, provider }: Servers): string {
+export function hostRules({ linkedin, provider, devServer }: Servers): string {
   const map = (origins: readonly string[], port: string | number) =>
     origins.map((origin) => `MAP ${new URL(origin).hostname}:${portOf(origin)} 127.0.0.1:${port}`);
   const httpPort = portOf(provider.httpOrigin);
@@ -34,6 +39,7 @@ export function hostRules({ linkedin, provider }: Servers): string {
     ...map([LINKEDIN_ORIGIN], linkedin.port),
     ...map(PROVIDER_ORIGINS, provider.httpsPort ?? 0),
     ...map([...OLLAMA_ORIGINS, provider.httpOrigin], httpPort),
+    ...(devServer ? [`MAP ${new URL(devServer).host} ${new URL(devServer).host}`] : []),
     "MAP * ~NOTFOUND",
   ].join(", ");
 }

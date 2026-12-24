@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { DraftTab } from "@/features/drafting/ui/draft-tab";
+import { useDraftWork } from "@/features/drafting/ui/use-draft-work";
+import { openApp } from "@/features/panel/ui/open-app";
 import { PanelLayout } from "@/features/panel/ui/panel-layout";
 import {
   Loading,
@@ -10,8 +12,10 @@ import {
 } from "@/features/panel/ui/setup-needed";
 import { useActiveTab } from "@/features/panel/ui/use-active-tab";
 import { ResearchTab } from "@/features/research/ui/research-tab";
+import { WORKSPACES_MAX_COUNT } from "@/shared/config/limits";
 import { common } from "@/shared/i18n/en/common";
 import { panel } from "@/shared/i18n/en/panel";
+import type { Destination, Workspace } from "@/shared/messaging/contracts";
 import { useWorkerData } from "@/shared/messaging/use-state";
 import { Tabs } from "@/shared/ui/tabs";
 
@@ -35,18 +39,28 @@ function useAnnouncement(view: View): string {
   return words;
 }
 
-type WorkProps = Readonly<{ tabId: number; name: TabName; onName: (name: TabName) => void }>;
+type WorkProps = Readonly<{
+  tabId: number;
+  destination: Destination;
+  /** The user looks at this browser tab now. */
+  isActive: boolean;
+  name: TabName;
+  onName: (name: TabName) => void;
+}>;
 
-/** The two views on the work of one browser tab. */
-function Work({ tabId, name, onName }: WorkProps) {
-  const work = useWorkerData("workspace.get", { tabId });
-  if (work.status === "loading") return <Loading />;
-  if (work.status === "error") {
-    return <ReadError title={panel.cannotReadTab} onTryAgain={work.askAgain} />;
-  }
-  const { workspace } = work.data;
+type LoadedWorkProps = WorkProps & Readonly<{ workspace: Workspace | null; onStored: () => void }>;
+
+/** Holds the work of one browser tab also while another tab is active, and shows nothing then. */
+function LoadedWork(props: LoadedWorkProps) {
+  const { workspace, destination, isActive, name, onName } = props;
+  const draftWork = useDraftWork(props);
+  if (!isActive) return null;
   const items = [
-    { value: "draft", label: panel.tabs.draft, content: <DraftTab workspace={workspace} /> },
+    {
+      value: "draft",
+      label: panel.tabs.draft,
+      content: <DraftTab work={draftWork} destination={destination} onOpenApp={openApp} />,
+    },
     {
       value: "research",
       label: panel.tabs.research,
@@ -63,13 +77,38 @@ function Work({ tabId, name, onName }: WorkProps) {
   );
 }
 
+/** The two views on the work of one browser tab. */
+function Work(props: WorkProps) {
+  const { tabId, isActive } = props;
+  const work = useWorkerData("workspace.get", { tabId });
+  if (work.status === "ready") {
+    const { workspace } = work.data;
+    return <LoadedWork {...props} workspace={workspace} onStored={work.askAgain} />;
+  }
+  if (!isActive) return null;
+  if (work.status === "loading") return <Loading />;
+  return <ReadError title={panel.cannotReadTab} onTryAgain={work.askAgain} />;
+}
+
+/** The browser tabs that the user has looked at since the panel opened, this one included. */
+function useVisitedTabs(tabId: number): readonly number[] {
+  const [visited, setVisited] = useState<readonly number[]>([tabId]);
+  if (visited.at(-1) === tabId) return visited;
+  // The worker keeps no more than this either.
+  const next = [...visited.filter((one) => one !== tabId), tabId].slice(-WORKSPACES_MAX_COUNT);
+  setVisited(next);
+  return next;
+}
+
 /** The state for one browser tab: what is missing, or the work. */
 function PanelOfTab({ tabId }: { tabId: number }) {
   const state = useWorkerData("state.get", { tabId });
   const [name, setName] = useState<TabName>("draft");
+  const visited = useVisitedTabs(tabId);
   const step = state.status === "ready" ? missingStep(state.data) : null;
   const view = state.status === "ready" ? (step ?? "ready") : state.status;
   const announcement = useAnnouncement(view);
+  const destination = state.status === "ready" && !step ? state.data.destination : null;
   return (
     <>
       <p role="status" className="sr-only">
@@ -79,7 +118,17 @@ function PanelOfTab({ tabId }: { tabId: number }) {
       {view === "error" && <ReadError title={common.app.cannotRead} onTryAgain={state.askAgain} />}
       {step && <SetupNeeded step={step} />}
       {/* The key: nothing of one browser tab may be seen beside another. */}
-      {view === "ready" && <Work key={tabId} tabId={tabId} name={name} onName={setName} />}
+      {destination &&
+        visited.map((one) => (
+          <Work
+            key={one}
+            tabId={one}
+            destination={destination}
+            isActive={one === tabId}
+            name={name}
+            onName={setName}
+          />
+        ))}
     </>
   );
 }

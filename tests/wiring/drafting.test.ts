@@ -1,0 +1,163 @@
+/** Drafting through everything that `background.ts` wires. Only Chrome and the network are made up. */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import background from "@/entrypoints/background";
+import { DISCLOSURE_VERSION } from "@/shared/config/disclosure";
+import type { JobEvent } from "@/shared/messaging/contracts";
+import { createStateRepository } from "@/shared/storage/state-repository";
+import { createVault } from "@/shared/storage/vault";
+import { storedDestination } from "@/features/providers/application/stored-destination";
+import { openai } from "../mock-provider/formats/openai";
+import { createFakePort } from "../setup/fake-port";
+import { useEmptyDatabase } from "../setup/indexed-db";
+import { createFakeSessionArea } from "../setup/session-area";
+
+const ORIGIN = "https://api.openai.com";
+const TAB = 7;
+const DRAFTS = { insight: "A thought.", question: "A question?", counterpoint: "Another view." };
+const sender = {
+  id: "luddy",
+  origin: "chrome-extension://luddy",
+  url: "chrome-extension://luddy/sidepanel.html",
+} as chrome.runtime.MessageSender;
+
+const connect = vi.fn<(listener: (port: chrome.runtime.Port) => void) => void>();
+const message =
+  vi.fn<
+    (
+      listener: (
+        message: unknown,
+        sender: chrome.runtime.MessageSender,
+        answer: (response: unknown) => void,
+      ) => boolean,
+    ) => void
+  >();
+const network = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+const state = createStateRepository({ onWrite: () => Promise.resolve() });
+let area = createFakeSessionArea().area;
+
+/** The model answers with this content. */
+const answerWith = (content: unknown) =>
+  network.mockImplementation((_url, { body }) => {
+    const request = {
+      method: "POST",
+      path: "/v1/responses",
+      body: JSON.parse(body as string) as unknown,
+    };
+    const reply = openai.answer(request, { content, sources: [], end: "complete" });
+    return Promise.resolve(
+      new Response(reply.chunks.join(""), {
+        status: reply.status,
+        headers: { "content-type": reply.contentType },
+      }),
+    );
+  });
+const agree = () =>
+  state.saveConsent({ version: DISCLOSURE_VERSION, agreedAt: "2026-12-24T10:00:00.000Z" });
+
+async function connectProvider() {
+  const vault = createVault({ session: area, onWrite: () => Promise.resolve() });
+  const config = { type: "openai", model: "model-a", baseUrl: ORIGIN, jsonMode: "schema" } as const;
+  await state.saveProvider({ ...config, lastTestedAt: null });
+  await state.updateSettings({ activeProvider: "openai" });
+  await vault.putSecret("provider:openai", {
+    value: "made-up-words-for-a-test-wxyz",
+    origin: ORIGIN,
+    keyMode: "stored",
+  });
+}
+
+/** Runs one job from the side panel and gives its last event. */
+async function draft(): Promise<JobEvent> {
+  const line = await storedDestination(state);
+  const { worker, screen } = createFakePort(sender);
+  const events: JobEvent[] = [];
+  screen.onMessage.addListener((event: JobEvent) => void events.push(event));
+  connect.mock.lastCall?.[0](worker);
+  screen.postMessage({
+    v: 1,
+    requestId: "request-1",
+    destinationId: line.isReady ? line.destinationId : "none",
+    tabId: TAB,
+    kind: "draft",
+    task: "comment",
+    source: {
+      origin: "pasted",
+      text: "A made-up post.",
+      target: null,
+      comments: [],
+      isShortened: false,
+      hasMedia: false,
+    },
+  });
+  return vi.waitFor(() => {
+    const last = events.at(-1);
+    if (last?.type !== "result" && last?.type !== "error") throw new Error("still running");
+    return last;
+  });
+}
+const ask = (fields: object) =>
+  new Promise((resolve) => message.mock.lastCall?.[0]({ v: 1, ...fields }, sender, resolve));
+
+beforeEach(async () => {
+  useEmptyDatabase();
+  area = createFakeSessionArea().area;
+  network.mockReset();
+  answerWith(DRAFTS);
+  vi.stubGlobal("fetch", network);
+  vi.stubGlobal("chrome", {
+    runtime: {
+      id: "luddy",
+      sendMessage: () => Promise.resolve(),
+      onConnect: { addListener: connect },
+      onMessage: { addListener: message },
+      onInstalled: { addListener: vi.fn() },
+    },
+    permissions: { contains: () => Promise.resolve(true) },
+    storage: { session: area },
+    tabs: { query: () => Promise.resolve([]), sendMessage: () => Promise.resolve() },
+    sidePanel: { open: vi.fn(), setPanelBehavior: () => Promise.resolve() },
+  });
+  await connectProvider();
+  void background.main();
+});
+
+describe("drafting in the worker", () => {
+  it("sends one request, and the panel can read the drafts afterwards", async () => {
+    await agree();
+
+    const event = await draft();
+
+    expect(event).toMatchObject({
+      type: "result",
+      result: { kind: "draft", drafts: [{ text: "A thought." }, {}, {}] },
+    });
+    expect(network).toHaveBeenCalledOnce();
+    expect(network.mock.lastCall?.[0]).toBe(`${ORIGIN}/v1/responses`);
+    expect(await ask({ type: "workspace.get", tabId: TAB })).toMatchObject({
+      ok: true,
+      data: { workspace: { draftSet: { isUsed: false, drafts: [{ editedText: null }, {}, {}] } } },
+    });
+  });
+
+  it("a malformed answer is E9, after one request", async () => {
+    await agree();
+    answerWith({ insight: "Only one." });
+
+    expect(await draft()).toMatchObject({
+      type: "error",
+      error: { code: "E9", provider: "openai" },
+    });
+    expect(network).toHaveBeenCalledOnce();
+    expect(await ask({ type: "workspace.get", tabId: TAB })).toMatchObject({
+      data: { workspace: null },
+    });
+  });
+
+  it("without consent nothing is sent", async () => {
+    expect(await draft()).toMatchObject({
+      type: "error",
+      error: { code: "policy", reason: "consent_missing" },
+    });
+    expect(network).not.toHaveBeenCalled();
+  });
+});

@@ -24,16 +24,22 @@ export const providersWorker: FeatureWorker = (services) => {
   };
 };
 
-export const providersJobs: FeatureJobs = (services) => {
-  const isOnline = () => navigator.onLine;
-  return {
-    test: createConnectionTest({
-      providers: createProviders({ fetch: createGuardedFetch(), hasAccess, isOnline }),
-      withKeyOf: (provider) => lendKey(services.vault, provider),
-      recordTest: manageProviders(services).recordTest,
-    }),
-  };
-};
+/** Every adapter of this build, and the saved key for each. For all jobs that call a provider. */
+export const providerAccess = ({ vault }: Pick<WorkerServices, "vault">) => ({
+  providers: createProviders({
+    fetch: createGuardedFetch(),
+    hasAccess,
+    isOnline: () => navigator.onLine,
+  }),
+  withKeyOf: (provider: ProviderType) => lendKey(vault, provider),
+});
+
+export const providersJobs: FeatureJobs = (services) => ({
+  test: createConnectionTest({
+    ...providerAccess(services),
+    recordTest: manageProviders(services).recordTest,
+  }),
+});
 
 /** The place that a job would send to with the settings of this moment. */
 export const currentDestination = (services: WorkerServices): DestinationOf =>

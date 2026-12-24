@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { test as base, chromium, type Worker } from "@playwright/test";
+import { test as base, chromium, expect, type Worker } from "@playwright/test";
 import type { BuildMode } from "../../../src/shared/config/build-settings";
 import { type LinkedInFixture, startLinkedInServer } from "../../fixtures/linkedin/server";
 import { type MockProvider, startMockProvider } from "../../mock-provider/server";
@@ -27,6 +27,20 @@ type WorkerFixtures = { certificate: { key: string; cert: string } };
 
 const extensionFolder = (mode: BuildMode) =>
   fileURLToPath(new URL(`../../../.output/${mode}/chrome-mv3`, import.meta.url));
+
+/**
+ * Waits until Chrome has installed and activated the worker. In Chrome 116 Playwright hands a worker
+ * out before its script has run, and a request made at that moment crashes the worker's process. It
+ * does so with an empty extension too. A crash during this wait still fails the test.
+ */
+async function untilActivated(worker: Worker): Promise<Worker> {
+  const state = () =>
+    worker.evaluate(
+      () => (globalThis as { serviceWorker?: { state: string } }).serviceWorker?.state,
+    );
+  await expect.poll(state, "the worker is activated").toBe("activated");
+  return worker;
+}
 
 export const test = base.extend<TestFixtures & Options, WorkerFixtures>({
   buildMode: ["e2e", { option: true }],
@@ -74,7 +88,7 @@ export const test = base.extend<TestFixtures & Options, WorkerFixtures>({
 
   worker: async ({ context }, use) => {
     const [running] = context.serviceWorkers();
-    await use(running ?? (await context.waitForEvent("serviceworker")));
+    await use(await untilActivated(running ?? (await context.waitForEvent("serviceworker"))));
   },
 
   extensionId: async ({ worker }, use) => {

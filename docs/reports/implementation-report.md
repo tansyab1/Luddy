@@ -6,7 +6,7 @@
 | Commit range | Not known yet: the conductor commits. Filled in with T-087 |
 | CI run | Not run. CI needs a push to GitHub by the project owner |
 
-This report grows with each task. So far it covers T-001 to T-030.
+This report grows with each task. So far it covers T-001 to T-034.
 
 ## 1. Task status
 No pull requests exist, so the PR column says "none". Every test file named here was run and seen to fail before the code was written.
@@ -46,6 +46,11 @@ No pull requests exist, so the PR column says "none". Every test file named here
 | T-028 | R-019, R-020, NR-006, NR-102 | done | none | Worker part and `provider-forms`: modules missing | Worker part `959 passed`; `connect-provider.test` `29 passed`. `playwright test onboarding`: key saved, tested with the mock, field empty, key not in `chrome.storage`; E1 with one request |
 | T-029 | R-024, R-033, R-034, NR-004 | done | none | `panel.test`: cannot resolve `./panel`. In the browser: axe `region` on the skip link (2 failed) | `300 passed` over entry points, panel, wiring, shared UI and texts. The `workspace.get` and `setPanelBehavior` tests were written together with the code and were not seen to fail first; they fail under mutations of that code |
 | T-030 | R-004, R-005, NR-110, NR-111 | done | none | `text.test`, `drafts.test`: modules missing. "sold it.In 2020" was taken for an address: `1 failed \| 53 passed` | `vitest run src/features/drafting`: `81 passed` |
+| T-031 | R-004, R-005, R-006, R-023 | done | none | `vitest run` for the drafting worker and `tests/wiring/drafting.test.ts`: `9 failed \| 1 passed`; `draft-jobs.test`: "Cannot find module './draft-jobs'". The one that passed is the refusal without consent, which the gate already gave | `npx vitest run --project node src/features/drafting src/features/providers tests/wiring`: 15 files, `265 passed` |
+| T-032 | R-004, R-006, R-009, R-018, R-020, R-023 | done | none | `draft-tab.test`: "./use-draft-work" could not be resolved. `panel.test`: `1 failed \| 19 passed` | `npx vitest run --project dom src/features/drafting src/entrypoints src/shared`: 9 files, `194 passed` |
+| T-033 | R-016, R-017, R-034 | done | none | `finish-setup.test`, `app.test`: `8 failed \| 20 passed` | `npx vitest run --project dom src/features src/entrypoints`, three times: `129 passed` each |
+| T-034 | R-004, R-009, R-016, R-017, R-018, R-034, NR-013 | done | none | `slice.spec.ts` against a build of dcc1cba, Chromium: `6 failed \| 1 passed`; the refusal after "Not now" already worked. `dev.test`: "Cannot find module './dev.mjs'"; later `2 failed \| 9 passed` for the two faults found by running it | `playwright test --project=chromium --project=chrome-116 slice --repeat-each=10`: `140 passed`. `vitest run scripts/dev.test.ts`: `11 passed` |
+| Unstable test, "Service worker restarted" | NR-005 | fixed | none | `playwright test --project=chrome-116 smoke -g "worker's requests" --repeat-each=30 --workers=12`: `11 failed`, 199 passed | The same command: `210 passed`. Cause: §6 |
 
 **Fixes after the security review of T-021 to T-025**
 
@@ -118,6 +123,10 @@ What Chrome fills in `sender`, read with a small test extension. Messages and po
 | T-028 | `src/features/providers/{worker.ts,domain/addresses,application/{manage,connection-test}}` and tests, `src/features/providers/ui/*`, `src/shared/i18n/en/providers.ts`, `src/shared/messaging/contracts.ts`, `src/shared/ui/radio-group.tsx` |
 | T-029 | `src/entrypoints/sidepanel/{main,panel,panel.test}.tsx`, `src/features/panel/{worker.ts,ui/*}`, `src/features/{drafting/ui/draft-tab,research/ui/research-tab}.tsx`, `src/shared/ui/{skip-link,page-layout}.tsx`, `src/entrypoints/background.ts`, `src/shared/i18n/en/{panel,drafting,research}.ts` |
 | T-030 | `src/features/drafting/domain/{text,answers,prompt}.ts`, `text.test.ts`, `drafts.test.ts` |
+| T-031 | `src/features/drafting/application/{draft-jobs,draft-set}.ts`, `draft-jobs.test.ts`, `src/features/drafting/worker.ts`, `worker.test.ts`, `src/features/providers/worker.ts`, `tests/wiring/drafting.test.ts` |
+| T-032 | `src/features/drafting/ui/{draft-tab,draft-ledger,draft-error}.tsx`, `use-{draft-work,edit-saver,focus-plan}.ts`, `draft-tab.test.tsx`, `src/shared/i18n/en/drafting.ts`, `src/shared/ui/accordion.tsx`, `src/entrypoints/sidepanel/panel.tsx`, `panel.test.tsx` |
+| T-033 | `src/features/voice/ui/finish-setup.tsx`, `finish-setup.test.tsx`, `src/shared/i18n/en/{finish,in-page}.ts`, `src/shared/ui/state-notice.tsx`, `src/entrypoints/app/{start,app.test}.tsx` |
+| T-034 | `tests/e2e/slice.spec.ts`, `tests/e2e/support/{setup,set-up,screens,demo,hosts,fixtures}.ts`, `tests/e2e/{onboarding,app-page}.spec.ts`, `tests/mock-provider/answers.ts`, `scripts/dev.mjs`, `dev.test.ts`, `docs/reports/demo-m1/` |
 
 ## 2. Checks actually run
 State after T-020, on the development machine, 2026-12-23. After the review fixes only these ran again: format, lint, typecheck, tokens, coverage (which runs all unit tests), `pnpm build:all`, and `playwright test security-core smoke` in both browsers. The other rows are from before the fixes.
@@ -167,6 +176,23 @@ The last wording change of that comment in `jobs.ts` came after the build, size,
 | E2E | `playwright test`, projects chromium, production-build and chrome-116 | pass, but not stable | Last run: 125 passed, 7 skipped, 0 failed. The first of three full runs had 1 failure: see §6, "Service worker restarted" |
 | Nightly, performance, visual, Lighthouse, CI | | not run | Not part of this task group |
 
+**State after T-031 to T-034, 2026-12-24**
+
+| Check | Command | Result | Output / log |
+|---|---|---|---|
+| Build | `pnpm build:all` | pass | Exit 0 |
+| Format, lint, typecheck, tokens | `format:check`, `lint`, `tsc --noEmit`, `tokens:check` | pass | Exit 0 each |
+| Unit + integration | `pnpm test` | pass | 67 files, 2107 passed |
+| Coverage | `pnpm test:coverage` | pass | Lines 97.5%, branches 96.12%. Required files: 100% lines and branches. `scripts/dev.mjs` 58% of lines: the part that starts the real browser was run by hand only |
+| Size, manifest | `size-limit`, `check-manifest.mjs` | pass | App page 118.83 kB and side panel 102.85 kB of 300 kB, worker 48.87 kB of 120 kB, panel CSS 7.5 kB of 50 kB |
+| Dependency audit, secret scan | `audit:deps`, `secrets:scan` | pass | Exit 0 each |
+| E2E | `playwright test`, projects chromium, production-build and chrome-116 | pass | 139 passed, 7 skipped, 0 failed, in two full runs |
+| Nightly, performance, visual, Lighthouse, CI | | not run | Not part of this task group |
+
+In the first full run the coverage step failed: a new test read the message about a failed copy before the browser's answer had arrived. The fault was in the test. It failed every time when that answer was made late, and passes since it waits for it.
+
+`node scripts/dev.mjs` was started and stopped in each of these ways: Ctrl+C, Ctrl+C twice, SIGTERM, Ctrl+C during the start, the browser ended from outside, and once with a window on a virtual screen. Each time the exit code was 0, no process was left and the temporary profile was gone. In a separate run its panel wrote three drafts, a source change reached the open page, and `example.com` could not be reached.
+
 ## 3. Acceptance criteria status
 | Requirement | Criteria met? | Evidence |
 |---|---|---|
@@ -174,6 +200,8 @@ The last wording change of that comment in `jobs.ts` came after the build, size,
 | R-016, R-017, R-019, R-025, R-032 to R-034 | partial | Storage, vault, gate and change signal only: tests of T-016 to T-019. The screens and message handlers come with later tasks |
 | R-030 | partial | Build parts are validated, and left-out code is dropped: `src/shared/config/build-settings.test.ts`. A build without in-page mode has no trigger, card or font script (RS-21): `scripts/check-manifest.test.ts`. The screens come with later tasks |
 | R-014, R-023, R-027 | partial | Contract and texts only: `src/shared/messaging/contracts.test.ts`, `src/shared/i18n/en.test.ts` |
+| R-004, R-009, R-018 | partial | Pasted text only: `tests/e2e/slice.spec.ts`, on Chromium and Chrome 116. Selection from the page comes with T-042, replies with T-043, the page itself with T-059 to T-063 |
+| NR-013 | partial | Same spec: no request but one connection test and one draft request, and the LinkedIn page's DOM is unchanged |
 
 All other requirements: not started, or only prepared. The full table is filled in with T-087.
 
@@ -186,6 +214,7 @@ All other requirements: not started, or only prepared. The full table is filled 
 - T-024, seen in Chromium 160 on the gallery at 320, 768, 1024 and 1440 px, light and dark. Fixed there: the icon stood above its text, and "Change" was indented when it wrapped.
 - T-025, seen on the real app page (consent, mode and voice) at the same sizes, light and dark. Fixed there: the page did not use Inter. All nine pages were checked with axe in both themes. Not looked at: forced colours.
 - T-026 to T-029, seen in Chromium: consent, mode and connect at 320, 768, 1024 and 1440 px, and the side panel page in a tab at 320, 400 and 560 px, light and dark. No sideways overflow. Not looked at: forced colours, and the page inside Chrome's own side panel.
+- T-031 to T-034, seen in Chromium: the panel page in a tab at 320, 400 and 560 px in the states Empty, Ready, Loading, Drafts and Error, also without text, cancelled, copied and with a failed copy; the last setup step with and without an AI at 320, 768, 1024 and 1440 px. Light and dark, after every transition had ended: no washed-out look was left. axe finds nothing in any theme. Pictures: `docs/reports/demo-m1/`. Not looked at: forced colours, and the picture inside Chrome's own side panel.
 - Visual regression: not run. It starts with T-077.
 
 ## 5. Deviations from spec
@@ -249,6 +278,16 @@ Nobody has approved these. They are listed for the conductor and the project own
 | T-030 | An address that the user wrote into a draft stays when the draft is adjusted; any other becomes `[add your own link]` | SR-11 speaks of links "that the user did not select" | not approved |
 | T-030 | Names without `https://` count as addresses only with a well-known ending or with a path | "Node.js" and a missing space after a full stop are no addresses. A rare ending without a path is not found | not approved |
 | `security-core.spec.ts` | The signal test waits for the install record and counts messages of the worker only | The setup tab after the install sends messages too. The expected count is unchanged | not approved |
+| T-031 | Text above 12,000 characters is refused with E14 and nothing is sent. Above 50,000 the gate refuses it | Cutting and telling the user what is left out is T-039 | not approved |
+| T-031 | A draft request with `intentId` is refused | Findings come with T-085 | not approved |
+| T-032 | SP1 offers a comment only: no choice between comment and reply, no other comments, no gaps, no "New drafts" | T-043 and T-044 add them. "Change" and a new request replace edited drafts without a question until then | not approved |
+| T-032, own texts | Heading "Drafts for “…”", field name "Draft: Add insight", "Three drafts are ready." | The UX specification has none | not approved |
+| T-032, T-033 | Help texts name "Use selection in Luddy" | As specified, but the menu entry exists only with T-042. Pasting works | not approved |
+| T-032 | A draft field takes 12,000 characters, without a hint above LinkedIn's limit for a comment | No document names a hint | not approved |
+| T-033 | `#/finish` leads back to the first step that is still open. The step has no button for the side panel | Nothing says what an early visit shows. A button would be a useful addition | not approved |
+| T-034 | The setup lies in `support/set-up.ts`, used by the fixture in `support/setup.ts` | `scripts/dev.mjs` needs it outside Playwright's test runner | not approved |
+| T-034 | `scripts/dev.mjs` calls WXT's `createServer` with `mode: "dev"` instead of the command `wxt --mode dev` | Same build, but one program to stop | not approved |
+| T-034 | For its own run only, `scripts/dev.mjs` gives the build access to `api.openai.com`, which leads to the mock, and opens `font-src` and `connect-src` for WXT's server | Otherwise the first draft waits for Chrome's prompt, and the font and live reload are blocked. Manifests of other builds are unchanged | not approved |
 
 ## 6. Known issues & risks
 - **Dependency audit: settled by an override.** `htmlparser2@10>domutils` is set to 4.1.2 in `pnpm-workspace.yaml`, with the six advisory IDs. htmlparser2 10 asked for domutils 3, so this pair is not tested by its makers. It runs only at build time, through `wxt > linkedom`. Remove it when linkedom uses a fixed version.
@@ -270,5 +309,11 @@ Nobody has approved these. They are listed for the conductor and the project own
 - `useJob` does not pass on `summary` and `claim` events yet. The research tasks need them.
 - `PublicState.destination` has one icon and no value for "provider chosen, but no model". DL5 has two icons, and DL13 names the provider. The contract cannot carry either.
 - OpenAI requests set no reasoning effort and no output limit. A slow model could reach the 60 s limit. No real provider was called, so this is not measured.
-- Chrome 116 sometimes restarts the worker just after the start: `worker.evaluate: Service worker restarted`. The "worker's requests" specs then fail: 7 of 105 runs now, and 19 of 210 with an unchanged copy of f444a28. So it is older than these tasks. The cause is not known, and nothing was changed to hide it.
+- Fixed: "Service worker restarted" in Chrome 116. The fault was in the test harness, not in Luddy. Playwright hands out the worker of an old Chrome before its script has run, and a request made at that moment crashes the worker's process. An empty extension crashes too: 10 of 150 starts, Luddy 6 of 150. When the harness waits until the worker is `activated`: 0 of 150 for both. No retry was added and no limit raised. The wait asks the worker itself, so a crash should fail the test; this was not tried out with a crash made on purpose.
+- Tests drive `sidepanel.html` in a tab. One test writes drafts in Chrome's real side panel, on both browsers, by reaching into it from another page of the extension. Keyboard, focus, axe, widths and pictures are checked in the tab only.
+- When `sidepanel.html` runs in a tab, the active tab is that tab. Work that belongs to a LinkedIn tab is proven by unit test only.
+- The panel does not read a tab's work again when the user returns to the tab. This matters once the page can change it (T-042).
+- A failed save of an edited draft is silent; the text stays on the screen.
+- E11, E12 and E13 cannot name the address of a custom endpoint, because the public destination does not carry it (T-040).
+- `scripts/dev.mjs` cannot clean up after `kill -9`: its browser and the folder `luddy-dev-*` in the temporary folder may stay.
 - Playwright cannot press the buttons of Chrome's permission prompt. The request in the click, before any wait, is proven by unit test only.

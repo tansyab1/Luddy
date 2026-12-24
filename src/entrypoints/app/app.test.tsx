@@ -38,7 +38,6 @@ const STEPS = [
   ["#/consent", "Before you start", "Step 1 of 4"],
   ["#/mode", "Where should Luddy appear?", "Step 2 of 4"],
   ["#/connect", "Connect an AI", "Step 3 of 4"],
-  ["#/finish", "How should drafts sound?", "Step 4 of 4"],
 ] as const;
 const SETTINGS = [
   ["#/providers", "AI providers"],
@@ -55,6 +54,19 @@ describe("routes", () => {
     expect(h1().textContent).toBe(title);
     expect(document.title).toBe(`${title} – Luddy setup`);
     expect(screen.getByText(step)).toBeDefined();
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  // Its heading depends on what is set up, so it comes with the answer of the worker.
+  it("#/finish: the state of the setup, Step 4 of 4", async () => {
+    sendMessage.mockResolvedValue(answer(allDone));
+    renderAt("#/connect");
+    goTo("#/finish");
+
+    await waitFor(() => expect(document.title).toBe("Luddy is ready – Luddy setup"));
+    expect(h1().textContent).toBe("Luddy is ready.");
+    expect(document.activeElement).toBe(h1());
+    expect(screen.getByText("Step 4 of 4")).toBeDefined();
     expect(screen.queryByRole("navigation")).toBeNull();
   });
 

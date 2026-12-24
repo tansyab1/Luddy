@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { Accordion as AccordionPrimitive } from "radix-ui";
 import type { ReactNode } from "react";
 import { cn } from "@/shared/lib/cn";
+import { Skeleton } from "./skeleton";
 
 type LedgerRow = Readonly<{
   value: string;
@@ -38,13 +39,13 @@ type RowProps = Readonly<{
   headingLevel: AccordionProps["headingLevel"];
 }>;
 
+const ROW_CLASSES =
+  "relative flex border-b border-b-hairline py-2 first:border-t first:border-t-hairline";
+
 const Row = ({ row, number, isOpen, headingLevel }: RowProps) => {
   const Heading = `h${headingLevel}` as const;
   return (
-    <AccordionPrimitive.Item
-      value={row.value}
-      className="relative flex border-b border-b-hairline py-2 first:border-t first:border-t-hairline"
-    >
+    <AccordionPrimitive.Item value={row.value} className={ROW_CLASSES}>
       <MarginNumber>{number}</MarginNumber>
       <div className="min-w-0 flex-1">
         <AccordionPrimitive.Header asChild>
@@ -98,4 +99,19 @@ export const Accordion = ({ items, headingLevel, className, ...props }: Accordio
       />
     ))}
   </AccordionPrimitive.Root>
+);
+
+/** The ledger while its texts are on their way: the real labels, each above a place for its text. */
+export const LedgerPlaceholder = ({ labels }: { labels: readonly string[] }) => (
+  <ol className="@container">
+    {labels.map((label, index) => (
+      <li key={label} className={ROW_CLASSES}>
+        <MarginNumber>{index + 1}</MarginNumber>
+        <div className="min-w-0 flex-1 pb-2">
+          <p className="flex min-h-control-md items-center text-sm font-semibold">{label}</p>
+          <Skeleton lines={2} />
+        </div>
+      </li>
+    ))}
+  </ol>
 );
