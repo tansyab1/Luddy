@@ -123,13 +123,13 @@
       ]
     },
     "qa": {
-      "status": "in_progress",
+      "status": "failed",
       "approved": false,
       "approved_by": null,
       "approved_at": null,
       "approval_type": null,
       "gate_report": null,
-      "attempts": 0,
+      "attempts": 1,
       "artifacts": [],
       "evidence": []
     },
@@ -268,6 +268,13 @@
       "event": "completed",
       "stage": "implementation",
       "evidence": "Gate review 4 PASS (docs/reports/gates/implementation.md, a88b523); all checks on ab848b9 in docs/reports/implementation-report.md section 2"
+    },
+    {
+      "time": "2026-12-29T22:58:41+00:00",
+      "event": "failed",
+      "stage": "qa",
+      "reason": "Gate review docs/reports/gates/qa.md: FAIL. Nobody has used a screen reader (checklist, accessibility standard section 6, accessibility plan section 7), and the product owner sign-off is not recorded as a decision. No open blocker or critical defect in the first release. Next: a person does appendix A of the QA report, the owner signs off, QA records both, the gate is reviewed again.",
+      "attempts": 1
     }
   ]
 }
