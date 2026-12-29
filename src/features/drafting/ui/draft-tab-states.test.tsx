@@ -248,6 +248,29 @@ describe("text of the card in the page (M1)", () => {
     expect(screen.queryByLabelText("Post text")).toBeNull();
   });
 
+  it("cannot be answered while a request runs, and asks again afterwards", async () => {
+    const { change } = show();
+    await paste("Post text", "My words.");
+    change({ incoming: selected("Selected text.") });
+    expect(screen.getByRole("group", { name: QUESTION })).toBeDefined();
+    await press("Draft comments");
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    await press("Cancel");
+    await press("Use new text");
+    expect(field("Post text").value).toBe("Selected text.");
+  });
+
+  it("needs no question if there is no typed text, only another task", async () => {
+    const { change } = show();
+    await user.click(screen.getByRole("radio", { name: "A reply" }));
+    change({ incoming: selected("Selected text.") });
+    expect(screen.queryByText(QUESTION)).toBeNull();
+    expect(field("Post text").value).toBe("Selected text.");
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: "A reply" }).ariaChecked).toBe(
+      "true",
+    );
+  });
+
   it("a right-click asks too, and brings its text at once if nothing was typed", async () => {
     const { change } = show();
     change({ incoming: selected("Selected text.") });

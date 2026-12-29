@@ -232,6 +232,7 @@ const OpenDraft = ({ useInsertion = useNoInsertion, ...props }: OpenDraftProps) 
       <DraftResult
         copied={status === "copied" ? drafting.copied[surface] : null}
         adjusted={adjusting.adjusted.get(draftId) ?? null}
+        isQuoting={draft.quotesSample === true}
         onUndo={isBusy ? null : undo}
       />
       {kind !== null && adjusting.isCancelled && <Cancelled />}

@@ -209,6 +209,8 @@ type ResultProps = Readonly<{
   copied: string | null;
   /** What was done to the draft last, while it can be undone. */
   adjusted: DraftChange["kind"] | null;
+  /** The changed text may repeat a writing sample. The notice at the draft is not announced. */
+  isQuoting: boolean;
   /** Null while the draft changes again: its result would replace the text that Undo brings back. */
   onUndo: (() => void) | null;
 }>;
@@ -221,10 +223,11 @@ const Words = ({ children }: { children: ReactNode }) => (
 );
 
 /** What has just happened, in words, with the way back. */
-export const DraftResult = ({ copied, adjusted, onUndo }: ResultProps) => (
+export const DraftResult = ({ copied, adjusted, isQuoting, onUndo }: ResultProps) => (
   <div className={adjusted || copied ? "flex flex-wrap items-center gap-x-3 text-sm" : "sr-only"}>
     <p role="status" className="flex min-w-0 flex-wrap gap-x-3">
       {adjusted && <Words>{drafting.adjusted[adjusted]}</Words>}
+      {adjusted && isQuoting && <span className="sr-only">{drafting.quotesSample}</span>}
       {copied && <Words>{copied}</Words>}
     </p>
     {adjusted && onUndo && (

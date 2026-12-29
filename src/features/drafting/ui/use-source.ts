@@ -5,6 +5,7 @@ import {
   baseOf,
   fieldsOf,
   firstBase,
+  hasWords,
   isSame,
   type SourceFields,
   sourceFrom,
@@ -41,7 +42,8 @@ function useFields({ workspace, incoming, isRunning }: Options) {
 
   const isChanged = !isSame(fields, fieldsOf(base));
   /** Typed, and in no stored work: it would be lost. */
-  const isOnlyHere = isChanged && !(workspace && isSame(fields, fieldsOf(workspace)));
+  const isOnlyHere =
+    isChanged && hasWords(fields) && !(workspace && isSame(fields, fieldsOf(workspace)));
   const take = (next: Base, isUsed: boolean) => {
     setWaiting(null);
     setBase(next);
@@ -58,11 +60,15 @@ function useFields({ workspace, incoming, isRunning }: Options) {
     // Work of another place, for example of the card in the page. What the user typed here stays.
     if (workspace && !isChanged && !incoming?.source) take(workspace, workspace.draftSet !== null);
   }
-  /** Null: no other text waits for an answer of the user. */
-  const newText = waiting && {
-    keep: () => setWaiting(null),
-    use: () => take(baseOf(waiting, fields.task), false),
-  };
+  /**
+   * Null: no other text waits for an answer of the user. While a request runs, the question waits:
+   * the job would end with the text that it has sent, and the new one would be lost.
+   */
+  const newText = !isRunning &&
+    waiting && {
+      keep: () => setWaiting(null),
+      use: () => take(baseOf(waiting, fields.task), false),
+    };
   return { base, fields, setFields, isFolded, setFolded, isChanged, newText };
 }
 

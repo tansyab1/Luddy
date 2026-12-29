@@ -64,7 +64,9 @@ describe("Shorter", () => {
     const draft = { draftId: "one", angle: "insight", text: "Copied.", quotesSample: true };
     await answer({ type: "result", result: { kind: "adjust", draft } });
 
-    expect(screen.getByText(/may repeat words from one of your writing samples/)).toBeDefined();
+    const announced = screen.getByText("Shortened.").closest("[role=status]");
+    expect(announced?.textContent).toMatch(/may repeat words from one of your writing samples/);
+    expect(screen.getAllByText(/may repeat words/)).toHaveLength(2);
     await openRow("Ask a question");
     expect(screen.queryByText(/may repeat words/)).toBeNull();
   });

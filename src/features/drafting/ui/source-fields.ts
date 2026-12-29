@@ -53,6 +53,10 @@ const cleaned = ({ task, post, target, comments }: SourceFields): SourceFields =
   comments: visibleText(comments),
 });
 
+/** Whether there is anything to lose. The choice between a comment and a reply is no text. */
+export const hasWords = ({ post, target, comments }: SourceFields) =>
+  [post, target, comments].some((text) => text.trim() !== "");
+
 /** Whether both say the same to the user. Stored text has lost the signs that nobody sees. */
 export function isSame(first: SourceFields, second: SourceFields): boolean {
   const [one, other] = [cleaned(first), cleaned(second)];
