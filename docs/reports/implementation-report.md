@@ -2,13 +2,13 @@
 
 | Field | Value |
 |---|---|
-| Period | 2026-12-23 → 2026-12-24 |
-| Commit range | From the first commit of branch `build/luddy` to 9519e6f, plus the fixes after the security review and the gate review of 9519e6f, which are **not committed yet** (listed in section 2) |
+| Period | 2026-12-23 → 2026-12-29 |
+| Commit range | From the first commit of branch `build/luddy` to 529012f. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da and 529012f. This report was finished in a commit of its own after them, which changes documents only |
 | CI run | **Not run.** CI needs a push to GitHub by the project owner. All results below are local runs |
 
-**In short.** All 87 tasks are built. Every check of T-087 passed on a clean clone: `pnpm verify`, Chrome 116, visual, performance, Lighthouse and nightly. The suite of the first release had one red test then and passed later, in the conductor's run on 9519e6f. **The gate review of 9519e6f failed** (`docs/reports/gates/implementation.md`). Its major finding 1, a changed address in a changed draft, and its minor findings 3, 4, 5, 7, 8 and 9 are dealt with here. Major finding 2, deviations without an approver, is open. After these fixes the complete browser suites have not been run again. The unit suite takes longer than its limit of 60 s on this busy computer. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. The deviations in section 5 are open. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
+**In short.** All 87 tasks are built. Every check passed on fresh clones of 529012f, the last commit that changes code: format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). The gate review of 9519e6f failed (`docs/reports/gates/implementation.md`). Its two major findings are dealt with: a changed draft keeps its addresses, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
 
-**How to read it.** Results in section 2 come from one run of T-087 on a clean clone, if they do not name another run. Every other number, above all the RED and GREEN columns of section 1, comes from the earlier run in which that task was built. The full history with every review, screenshot note and old check result is in [implementation-history.md](implementation-history.md); nothing was dropped from it.
+**How to read it.** The first part of section 2 is the run on the final code. Results without a named run come from the run of T-087 on 53931b7. Every other number, above all the RED and GREEN columns of section 1, comes from the earlier run in which that task was built. The full history with every review, screenshot note and old check result is in [implementation-history.md](implementation-history.md); nothing was dropped from it.
 
 "Against the mock" means: a made-up provider on this computer answered. "On made-up pages" means: a page written for the tests stood in for LinkedIn. No real provider, no real Ollama, no search service and no LinkedIn page was ever used.
 
@@ -115,6 +115,17 @@ All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR c
 | T-087 | NR-005, NR-013, NR-014, NR-123 | done; the red test of `test:e2e:first-release` passed in a later run (section 2) | none | N/A, no new code but one list in `package.json`: `scripts/ci-workflow.test.ts` `1 failed \| 17 passed (18)` | `18 passed (18)`, and section 2 |
 | Security review and gate review of 9519e6f | R-027, NR-005, NR-111 | done; major finding 2 of the gate is open | none | `vitest run --project node src/features/drafting/domain/withheld-links.test.ts` against the code of 9519e6f: `36 failed \| 10 passed (46)`, for example "expected 'https://example.com:x@1249763844' to be 'https://example.com: x@1249763844'" | Same command: `46 passed (46)`; the rest in section 2 |
 
+### Independent review of e0a9a2f, eb8eb60 and db0c9da
+A reviewer that had not written the code read the three commits on 2026-12-29. No critical and no high finding. The fixes are in 529012f; each got its failing test first: `6 failed | 151 passed`, then `5183 passed | 11 skipped` for the whole suite.
+
+| Finding | What was done |
+|---|---|
+| Medium 1: "Use new text", chosen while a request ran, lost the new text | The question is hidden while a request runs and comes back afterwards |
+| Medium 2: `/mynetwork/`, `/mynetwork/grow/` and `/preload/custom-invite/` can show the note of an invitation, and were public | All of `/mynetwork` and `custom-invite` are private now. What LinkedIn shows there was not looked at |
+| Low 1: the question also came if only the task had been changed | It needs typed words now |
+| Low 2: the question can come for typed text that was stored a moment before | **Left as it is.** Nothing is lost, the user has one question too many |
+| Low 3: the warning about a repeated sample was not announced | It is announced after a change of the draft. For three new drafts it stands in the description of the field only |
+
 ### Security review and gate review of 9519e6f
 M and "low" are findings of the security review, "gate" those of `docs/reports/gates/implementation.md`.
 
@@ -125,14 +136,14 @@ M and "low" are findings of the security review, "gate" those of `docs/reports/g
 | Low a: `[link 999999]` in a draft led to a mark with seven digits, which stayed in the text | Marks take the first free numbers |
 | Low b: in `(see https://a.example.org).Then` the next word travelled with the link | If the sentence opened a bracket before the address, its `)` ends the address. Otherwise the words behind a `)` still travel with it, on purpose: a page could have chosen them |
 | Low c: `[link 1](x)` left stray words | The target is dropped. If the user has written the bracket, it stays, with a space |
-| Low d: a draft of links only ends in "Luddy could not use this request. Nothing was sent." | **Open.** No existing text says it better: the others are about length, settings or a provider. It needs a new text and somebody to approve it |
+| Low d: a draft of links only ends in "Luddy could not use this request. Nothing was sent." | Done in db0c9da with a new text that the owner approved on 2026-12-29 |
 | No caller for `pendingIntentId` in `session-store.ts` | True, only tests used it. Removed |
 | Gate 3: AC-029d had no status | Named at R-029 and in the list of criteria without an ID |
-| Gate 4: R-030 was marked "yes" | "partly", until the owner has decided about the consent text |
-| Gate 7: the limit of 60 s for the unit suite was not mentioned | Times in section 2. **The limit is not shown as met** |
+| Gate 4: R-030 was marked "yes" | "partly" then. The owner has decided about the consent text since (section 5) |
+| Gate 7: the limit of 60 s for the unit suite was not mentioned | Times in section 2. Met on 529012f with 33 s |
 | Gate 8: `asvs-l2.md` said that Luddy writes no file | V5 is corrected and names the tests of the file |
 | Gate 9: outdated places | Updated; the red browser runs are kept in the history |
-| Gate 2 (major): deviations without an approver | **Open**, the column is unchanged. It follows separately |
+| Gate 2 (major): deviations without an approver | Every entry of section 5 names who approved it. The owner answered on 2026-12-29 |
 | Gate 6: tests written after the code | Nothing to repair, as the gate says. The tests for M1, M2 and low a to c failed first |
 
 One test makes 3,000 drafts and answers with a fixed seed and reads the results as a site would: no address is sent, none is lost, changed or new, and the user's words stay.
@@ -148,6 +159,25 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | 6: what `stay-inside.mjs` covers | Tried: Vite took a script, and Tailwind a style, from a `node_modules` above the build folder into a package. Such a folder now stops the command. `release/README.md` names this, what is still open, and that deleting `.output` removes the lock |
 
 ## 2. Checks actually run
+### Run on the final code, 529012f
+**State that was checked.** Two fresh `git clone`s at 529012f on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The two clones ran at the same time; performance, Lighthouse and nightly ran afterwards, alone. No test was repeated and none was red.
+
+| Check | Command | Result | Output |
+|---|---|---|---|
+| Format, lint, types, tokens | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check` | pass | exit 0 each |
+| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 169 passed (169)`, `Tests 5183 passed \| 11 skipped (5194)`. Lines 95.71 %, branches 92.24 %, functions 95.83 %, statements 94.75 % |
+| Sizes, manifest | `pnpm size`, `pnpm check:manifest` | pass | exit 0 each |
+| Dependencies, secrets | `pnpm audit:deps`, `pnpm secrets:scan` | pass | `No known vulnerabilities found`; `no leaks found`, twice |
+| Browser, Chromium and production build | `pnpm test:e2e` | pass | `374 passed (1.7m)`, `7 skipped` |
+| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `340 passed (2.2m)`, `2 skipped` |
+| First release | `pnpm test:e2e:first-release` | pass | `119 passed (49.6s)`, `3 skipped` |
+| Pictures | `pnpm test:visual` | pass | `29 passed (12.2s)` |
+| Performance | `pnpm test:perf` | pass | `6 passed (1.1m)` |
+| Lighthouse | `pnpm test:lighthouse` | pass | performance 100 and accessibility 100 on three pages |
+| Nightly | `pnpm test:e2e:nightly` | pass | `4 passed (4.4m)` |
+
+- **An earlier run on db0c9da:** the suite on Chrome 116 ended with exit 1 after 44 s, because the browser was missing in that clone. It was a fault of the run, not of the code.
+
 ### Runs of the fixes after 9519e6f
 **State that was checked.** A `git clone` at 9519e6f with these changes, installed with `pnpm install --frozen-lockfile --offline`. Chrome 116 was copied from the project folder. 10 Vitest and 4 Playwright workers.
 
@@ -169,7 +199,7 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | Pictures of the same specs, Chromium | `playwright test --project=chromium --workers=4 --grep @visual` | pass | `3 passed (15.7s)`, pictures unchanged |
 
 - **One red run before that:** the same specs without `--grep-invert`: `3 failed`, `2 skipped`, `47 passed (58.9s)`. The three are picture tests on Chrome 116, for which no pictures exist; the project's own command leaves them out. It was a mistake in the command.
-- **Not run after the fixes:** the complete browser suites, first release, performance, Lighthouse, sizes, manifest, audit and secret scan.
+- The complete suites were not run on this state, but later on 529012f, see above.
 
 ### Runs of the conductor on 9519e6f
 Reported by the conductor, before the fixes above.
@@ -183,10 +213,11 @@ Reported by the conductor, before the fixes above.
 | Visual | `29 passed` |
 
 ### Time of the unit suite
-Constitution §3 sets a limit of 60 s for the unit and contract suite. **No run here met it**, and all were on a busy shared computer. It has to be measured on a quiet one or in CI.
+Constitution §3 sets a limit of 60 s for the unit and contract suite. **It is met on a computer that is not overloaded:** 33 s on 529012f. The older runs below, and the one with coverage beside a second clone (73 s), did not meet it. CI has not measured it.
 
 | Run | Time | Load of 32 cores |
 |---|---|---|
+| 529012f, without coverage | 33 s | 12 at the start |
 | Conductor, 9519e6f | 137 s | high, no number given |
 | Fixes, with coverage | 144 s | 94 at the start, 59 at the end |
 | Fixes, without coverage | 96 s | 89 at the end |
@@ -477,11 +508,11 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 - Not looked at: forced colours, and the panel inside Chrome's own side panel (one test writes drafts there; look, keyboard and axe are checked in a tab).
 
 ## 5. Deviations from spec
-218 entries: 163 accepted by the conductor, 6 decided by the owner, **49 open**. The texts without a document stand in `docs/reports/texts-for-review.md`. The conductor is the AI that leads the build, not a person. It read each entry and accepted only technical ones: files, tests, tools, contracts and stricter rules. Entries about texts, privacy, safety, cost or scope wait for the owner. "Owner" means an answer of the project owner in the session on that date. None of this approves a release.
+219 entries: 164 accepted by the conductor, 55 decided by the owner, none open. The texts without a document stand in `docs/reports/texts-for-review.md`. The conductor is the AI that leads the build, not a person. It read each entry and accepted only technical ones: files, tests, tools, contracts and stricter rules. Entries about texts, privacy, safety, cost or scope went to the owner. "Owner" means an answer of the project owner in the session on that date. On 2026-12-29 the last 49 were put to the owner as six groups with a recommendation each, and as the list of texts, with two questions: whether the recommendations hold, and whether all texts are approved. The answer to both was "OK", without an exception. None of this approves a release.
 
 | Item | Deviation | Reason | Approved by |
 |---|---|---|---|
-| T-001 offline rule | The first RED run of the network guard sent one real request to `https://example.com` and tried `http://192.168.0.1`. The network was allowed only for installing packages. Nothing about Luddy was sent | The guard did not exist yet and the samples were reachable addresses. They were replaced at once by reserved ones (`.invalid`, `192.0.2.1`) | **open, owner** |
+| T-001 offline rule | The first RED run of the network guard sent one real request to `https://example.com` and tried `http://192.168.0.1`. The network was allowed only for installing packages. Nothing about Luddy was sent | The guard did not exist yet and the samples were reachable addresses. They were replaced at once by reserved ones (`.invalid`, `192.0.2.1`) | owner, 2026-12-29 |
 | T-001 files | `tests/setup/` added | The task asks for a Vitest setup that blocks `fetch` but lists no place for it. `dom.ts` removes rendered components after each test | conductor, 2026-12-29 |
 | T-003 files | `scripts/token-tree.mjs` and `scripts/token-format.mjs` added | T-004 reads tokens in the same way; one file would have mixed three jobs | conductor, 2026-12-29 |
 | T-005 files | `vitest.config.ts` changed | Unit tests need the same compile-time constants as a build | conductor, 2026-12-29 |
@@ -496,18 +527,18 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-010 shadcn init | `init` does not know WXT and stopped. It was repeated in the copy with a stand-in `vite.config.ts`. It also added the packages `cn`, `shadcn` and Geist there; none was taken over | No pinned version may change | conductor, 2026-12-29 |
 | T-002 test | The two type-aware lint tests have a limit of 30 s in place of 5 s | Loading the TypeScript program took 5.6 s under coverage and failed the run | conductor, 2026-12-29 |
 | T-003 test | The three `command` tests in `scripts/build-tokens.test.ts` have a limit of 30 s in place of 5 s. One of them writes its starting files itself instead of building them | Every build compiles all Tailwind classes. Under coverage, with a load average of 55 to 71 on 32 cores, two of these tests passed 5 s and failed `pnpm verify` twice | conductor, 2026-12-29 |
-| T-011 files | `common.ts` has three new texts: "(optional)", Show, Hide. `tests/gallery/parts.tsx` added | The components need them; two gallery files share the parts | text refused as built by the owner, 2026-12-29; **open** |
+| T-011 files | `common.ts` has three new texts: "(optional)", Show, Hide. `tests/gallery/parts.tsx` added | The components need them; two gallery files share the parts | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-011 Select | While the list is open the rest of the page is `inert` | Radix hides it from screen readers but leaves it focusable: a serious axe finding | conductor, 2026-12-29 |
 | T-014 spike | No fallback needed. The worker's `fetch` accepts the self-signed certificate in Chromium 160 and in Chrome 116. Names, IP addresses and other local ports that are not listed fail in both | Spike result | conductor, 2026-12-29 |
 | T-014 limits | The `e2e` build uses the real limits. A test can only shorten them, through a global that `time-limits.ts` reads. The branch is not in a production bundle: checked with a test bundle and in the built files | Gate finding 3. Plan §6 says "shortened limits in the `e2e` build". Worker code must read time limits with `timeLimit()` | decided by the conductor |
 | T-014 checksum | The SHA-256 of Chrome 116 was computed here, not published by Google | Google states only size, MD5 and CRC32C for the archive. Size and MD5 matched. Only Linux x64 is pinned | conductor, 2026-12-29 |
 | T-014 browser folder | Chrome 116 is in `node_modules/.cache/luddy/`, not in `.tools/`. The scanner's default rules skip that folder | The secret scan read Chrome's own files and took 4 public strings for keys. The other 3 false alarms were a type name, which was changed. The scanner's rules were not touched | conductor, 2026-12-29 |
 | T-014 files | `gallery.spec.ts`, `bundle.production.spec.ts` and the time limit files added | `pnpm test:a11y` needs a first test; the limits decision needs code and proof | conductor, 2026-12-29 |
-| T-015 action | The commit of `actions/upload-artifact` v7.0.2 comes from workflow files on this computer and was not compared with GitHub | A GitHub lookup was outside the network permission. Check it before the first push | **open, owner** |
+| T-015 action | The commit of `actions/upload-artifact` v7.0.2 comes from workflow files on this computer and was compared with GitHub on 2026-12-29: `git ls-remote` gives the same commit for the tags `v7.0.2` and `v7` | A tag can be moved, a commit cannot | owner, 2026-12-29 |
 | T-016 to T-020 files | Not in the task lists: `disclosure.ts`, `session-area.ts`, `uuid.ts`, `address.ts`, `network-failure.ts`, test helpers, `security-core.spec.ts` and its support files. `messaging/errors.ts` got `AppFailure` | Shared by several tasks, or needed for proof in a real browser | conductor, 2026-12-29 |
 | T-017 session key | For a session-only key IndexedDB keeps a note with ID, origin and mode. It holds no part of the key and not its last four characters | The task says a session key leaves nothing in IndexedDB. The contract needs the state `gone` after Chrome was closed, and that needs a note | owner, 2026-12-29 |
 | T-018 last edit | "Oldest" workspace means the one that was not changed for the longest time | No document defines it | conductor, 2026-12-29 |
-| T-019 paths | From LinkedIn the gate refuses private pages (any part of the path that is exactly `messaging`, `inbox` or `invitation-manager`, and `sales/chat`) and accepts every other path. Decided, see section 6 | Architecture §7.1 rule 1 says "on a supported path", but no approved document lists them | owner, 2026-12-25: also refuse `/sales/chat` and invitations; all other paths stay allowed |
+| T-019 paths | From LinkedIn the gate refuses private pages (any part of the path that is exactly `messaging`, `inbox`, `mynetwork` or `custom-invite`, and `sales/chat`) and accepts every other path. Decided, see section 6 | Architecture §7.1 rule 1 says "on a supported path", but no approved document lists them | owner, 2026-12-25: also refuse `/sales/chat` and invitations; all other paths stay allowed |
 | T-019 without consent | These messages work without consent: `state.get`, `worker.health`, `page.open-setup`, `consent.*`, `data.*`, `secret.delete`, `voice.delete` | The user must be able to set up, look and delete without agreeing. Architecture rule 3 names no exception | owner, 2026-12-29 |
 | T-019 Zod | `errors.ts` switches off Zod's code generation | Zod tries `new Function` at start-up. The CSP refuses that and reports a violation | conductor, 2026-12-29 |
 | Review fix M3, too strict | `/posts/messaging`, `/company/inbox` and similar pages are private now. An earlier test said that `/posts/messaging` is not; it was changed | The review asks for any part of the path. Refusing too much is the safe side | conductor, 2026-12-29 |
@@ -516,7 +547,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-022, status codes | 403 and unknown 4xx, and `invalid_prompt`, become E9. A content filter becomes E10, a redirect E6, an unusable or missing key E1 | The architecture table does not name them | conductor, 2026-12-29 |
 | T-022 files | `worker.test.ts`, `lendKey` in `worker.ts`, `registry.test.ts`, `domain/*.test.ts` | Tests of the listed code, and the vault errors must be translated inside the callback | conductor, 2026-12-29 |
 | T-023, `destinationId` | SHA-256 of line, provider, model, address and search | The page receives it, so it must not show the address. The documents do not define it | conductor, 2026-12-29 |
-| T-023, DL12 | A custom address on this computer has the contract icon `unknown` and the cloud icon on screen | Luddy cannot know whether that server sends the text on | **open, owner** |
+| T-023, DL12 | A custom address on this computer has the contract icon `unknown` and the cloud icon on screen | Luddy cannot know whether that server sends the text on | owner, 2026-12-29 |
 | T-023 files | `isLoopback` in `address-rules.ts`, provider names in `i18n/en/providers.ts` | One rule for the address in all places | conductor, 2026-12-29 |
 | T-025, `state.get` | Added to `src/features/panel/worker.ts`, with `providers/application/stored-destination.ts` | An unknown address must open the first unfinished step, and no task before T-025 provides the state | conductor, 2026-12-29 |
 | T-025 files | Also `routes.ts`, `luddy-mark.tsx`, `text-link.tsx`, `start.tsx`, nine screens with a title only in `src/features/*/ui`, and `app-page.spec.ts` | Later tasks fill the screens and need not change the shell | conductor, 2026-12-29 |
@@ -525,22 +556,22 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | Contract, `settings.save-provider` | The answer holds `destination` | A test needs the ID of a provider that is not active yet | conductor, 2026-12-29 |
 | Job runner | A changed destination and a deleted key abort a job. Architecture 7.1 names fewer causes than NR-109 | NR-109 is the stricter one. A deleted key is reported as `destination_changed` | conductor, 2026-12-29 |
 | Job runner, search calls | E4 for one call names the AI provider, also when a search service was slow, and a deleted search key aborts nothing yet | No search task is done yet | conductor, 2026-12-29 |
-| `JobContext.store` | A deletion between its check and the commit of the write is not undone | Would need one transaction over consent and session storage | **open, owner** |
+| `JobContext.store` | A deletion between its check and the commit of the write is not undone | Would need one transaction over consent and session storage | owner, 2026-12-29 |
 | T-026 | If consent is there already, the page shows the points with "Continue". `consent.withdraw` has no handler yet | Withdrawal belongs to the settings task | conductor, 2026-12-29 |
-| T-026, `privacy-draft.html` | A draft text written here, with a system font and a little CSS in the file | A static file cannot use the tokens. The policy itself needs the project owner | **open, owner** |
+| T-026, `privacy-draft.html` | A draft text written here, with a system font and a little CSS in the file | A static file cannot use the tokens. The policy itself needs the project owner | owner, 2026-12-29, as a draft only. The policy itself is still to be written before a release |
 | T-028 | A provider becomes active only after a successful test | The safest reading: nothing goes to an untested place | conductor, 2026-12-29 |
-| T-028 | Providers without an adapter are shown, disabled, with "Not in this version yet." Gemini is absent if the build leaves it out | Honest until their tasks are done | text refused as built by the owner, 2026-12-29; **open** |
+| T-028 | Providers without an adapter are shown, disabled, with "Not in this version yet." Gemini is absent if the build leaves it out | Honest until their tasks are done | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-028 | After a reload the page does not know that a key is saved, so it must be typed again | `settings.get` comes with T-041 | conductor, 2026-12-29 |
-| T-028, own texts | "Enter a model.", the saved-key hint, where to find a key, "Luddy could not save this, so nothing was sent." | The UX specification has none | text refused as built by the owner, 2026-12-29; **open** |
-| T-029, own texts | Button "Choose where it appears", "This decides what Luddy may access.", "Luddy could not read the work of this tab.", "Luddy is ready." | SP3 gives only a title for a missing mode, and no words for the other cases | text refused as built by the owner, 2026-12-29; **open** |
+| T-028, own texts | "Enter a model.", the saved-key hint, where to find a key, "Luddy could not save this, so nothing was sent." | The UX specification has none | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
+| T-029, own texts | Button "Choose where it appears", "This decides what Luddy may access.", "Luddy could not read the work of this tab.", "Luddy is ready." | SP3 gives only a title for a missing mode, and no words for the other cases | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-029 | The two tabs show their title and the text of the workspace only | T-032 and the research task fill them | conductor, 2026-12-29 |
-| T-030 | An address that the user wrote into a draft stays when the draft is adjusted; any other becomes `[add your own link]` | SR-11 speaks of links "that the user did not select" | **open, owner** |
-| T-030 | Names without `https://` count as addresses only with a well-known ending or with a path | "Node.js" and a missing space after a full stop are no addresses. A rare ending without a path is not found | **open, owner** |
+| T-030 | An address that the user wrote into a draft stays when the draft is adjusted; any other becomes `[add your own link]` | SR-11 speaks of links "that the user did not select" | owner, 2026-12-29 |
+| T-030 | Names without `https://` count as addresses only with a well-known ending or with a path | "Node.js" and a missing space after a full stop are no addresses. A rare ending without a path is not found | owner, 2026-12-29 |
 | `security-core.spec.ts` | The signal test waits for the install record and counts messages of the worker only | The setup tab after the install sends messages too. The expected count is unchanged | conductor, 2026-12-29 |
 | T-031 | Text above 12,000 characters is refused with E14 and nothing is sent. Above 50,000 the gate refuses it | Cutting and telling the user what is left out is T-039 | conductor, 2026-12-29 |
 | T-031 | A draft request with `intentId` is refused | Findings came with T-085; since then a request needs a valid intent | conductor, 2026-12-29 |
 | T-032 | SP1 offers a comment only: no choice between comment and reply, no other comments, no gaps, no "New drafts" | T-043 and T-044 add them. "Change" and a new request replace edited drafts without a question until then | conductor, 2026-12-29 |
-| T-032, own texts | Heading "Drafts for “…”", field name "Draft: Add insight", "Three drafts are ready." | The UX specification has none | text refused as built by the owner, 2026-12-29; **open** |
+| T-032, own texts | Heading "Drafts for “…”", field name "Draft: Add insight", "Three drafts are ready." | The UX specification has none | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-032, T-033 | Help texts name "Use selection in Luddy" | As specified, but the menu entry exists only with T-042. Pasting works | conductor, 2026-12-29 |
 | T-032 | A draft field takes 12,000 characters, without a hint above LinkedIn's limit for a comment | No document names a hint | conductor, 2026-12-29 |
 | T-033 | `#/finish` leads back to the first step that is still open. The step has no button for the side panel | Nothing says what an early visit shows. A button would be a useful addition | conductor, 2026-12-29 |
@@ -552,39 +583,39 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-036 | A bad key is E1 for 401 and for a 400 that names the API key. `quota_exceeded` is E7 as in the architecture, though the documentation means a daily quota | Documentation and architecture differ | conductor, 2026-12-29 |
 | T-036 | The words for a text that is too long are a guess | The documentation gives none | conductor, 2026-12-29 |
 | T-037 | Every model that is not known to be a cloud model gives E12 on a 403. For a cloud model it is E9 | Ollama also answers 403 when its cloud is switched off | conductor, 2026-12-29 |
-| T-037 | The list of models is read again right before each send, and a changed fact stops the job | A cloud model must never be shown as local. A moment remains between that read and the request | **open, owner** |
+| T-037 | The list of models is read again right before each send, and a changed fact stops the job | A cloud model must never be shown as local. A moment remains between that read and the request | owner, 2026-12-29 |
 | T-037 | "context size" is matched beside "context length" | Both are in the source of Ollama that was read. RS-02 names one | conductor, 2026-12-29 |
 | T-038 | `max_tokens` is sent, with 2,048 | The architecture names it. OpenAI itself calls it deprecated, but other servers know only this one | conductor, 2026-12-29 |
 | T-038 | A server that is Ollama is refused with E9 and the reason `is_ollama` | The contract has no code for it. T-040 must show the text of RS-01 | conductor, 2026-12-29 |
-| T-035 to T-038 | The setup screen shows providers without a form as "Not in this version yet." and disabled | Their forms come with T-040. `PROVIDER_FORMS` holds null for them until then | text refused as built by the owner, 2026-12-29; **open** |
+| T-035 to T-038 | The setup screen shows providers without a form as "Not in this version yet." and disabled | Their forms come with T-040. `PROVIDER_FORMS` holds null for them until then | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-039 | The function is not used yet. The refusal of more than 12,000 characters stays | T-043 builds the notice. Text must not be shortened without telling the user | conductor, 2026-12-29 |
 | T-039 | The target comment is counted before the post, and comments are taken as "nearest first" | It must never be cut. The documents define no order for the list | conductor, 2026-12-29 |
-| Review H1 | Not covered on purpose: addresses in words or with spaces, encoded dots, phone numbers, names without an ending, and a dot before a short capitalised word ("sold it.In 2020") | No program makes a link of them, or they are ordinary sentences | **open, owner** |
-| Review H1 | Some ordinary text becomes a gap: "readme.md", "e.g.now", version "1.2.3.4". Only ASP.NET, ADO.NET, ML.NET, VB.NET and Socket.IO are excepted | Removing an injected link matters more | **open, owner** |
+| Review H1 | Not covered on purpose: addresses in words or with spaces, encoded dots, phone numbers, names without an ending, and a dot before a short capitalised word ("sold it.In 2020") | No program makes a link of them, or they are ordinary sentences | owner, 2026-12-29 |
+| Review H1 | Some ordinary text becomes a gap: "readme.md", "e.g.now", version "1.2.3.4". Only ASP.NET, ADO.NET, ML.NET, VB.NET and Socket.IO are excepted | Removing an injected link matters more | owner, 2026-12-29 |
 | Review M1 | `settings.use-provider` now refuses a provider that has not passed a test. End-to-end tests therefore run the connection test in their setup | An untested provider must not become active | conductor, 2026-12-29 |
-| Review M1 | An entered key that failed its test stays in the vault, encrypted, until it is replaced, kept or deleted | The user can correct the model and test again without typing the key | **open, owner** |
+| Review M1 | An entered key that failed its test stays in the vault, encrypted, until it is replaced, kept or deleted | The user can correct the model and test again without typing the key | owner, 2026-12-29 |
 | Review L3 | If settings and consent are both unreadable, `state.get` gives the reason `settings_and_consent_unreadable` | The panel must know whether the user has agreed | conductor, 2026-12-29 |
 | T-040 | New message `settings.list-models`; `settings.get` also gives the place of each provider and what was only tried; `secret.set` carries the address (review M3) | The contract had no message for a list of models, and a key must not reach another address | conductor, 2026-12-29 |
 | T-041 | `settings.remove-provider` has `onlyTried`; `secret.delete` deletes the saved and the tried key | A tried entry must be removable alone, and nothing may stay after "delete" | conductor, 2026-12-29 |
-| T-041 | Badges: Cloud, On this device, Another computer, Not confirmed | "Local" only means "not cloud" | text refused as built by the owner, 2026-12-29; **open** |
+| T-041 | Badges: Cloud, On this device, Another computer, Not confirmed | "Local" only means "not cloud" | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-042 | Text from a page waits in a record of its own, `incoming`, and not in the workspace. `workspace.get` gives both | In the workspace it would replace the drafts | conductor, 2026-12-29 |
 | T-042 | At most 5 openings of the setup in a minute, for all pages together. An open setup tab is used again | The review asked for a limit; no document names a number | conductor, 2026-12-29 |
-| T-042 | A selection replaces text that was typed in the panel, without a question. In a reply it goes into "Post text" | The user asked for it in that moment. The documents say nothing | **open, owner** |
+| T-042 | A selection replaces text that is stored nowhere only after a question, as text of the card does. In a reply it goes into "Post text" | Typed text must not be lost. Changed on 2026-12-29 in db0c9da; before, it was replaced at once | owner, 2026-12-29 |
 | T-043 | Draft and adjust jobs carry `isPartKnown`. Without it the worker refuses text that it would have to cut (E14) | Text is never shortened without the notice | conductor, 2026-12-29 |
 | T-043 | `state.get` gives the text budget and therefore asks Ollama for its model, with a limit of 2 s and without any text of the user | The notice must stand there before sending | conductor, 2026-12-29 |
 | T-043 | Comments are separated by an empty line and sent with the role "Commenter" | Who wrote a pasted comment is not known | conductor, 2026-12-29 |
 | T-043 | "Discard" keeps findings and text that waits | The question speaks of the drafts only | conductor, 2026-12-29 |
-| T-044 | Draft jobs carry `replaces`. If edits were made elsewhere while a paid request ran, the new drafts are lost, not the edits | AC-006c | **open, owner** |
+| T-044 | Draft jobs carry `replaces`. If edits were made elsewhere while a paid request ran, the new drafts are lost, not the edits | AC-006c | owner, 2026-12-29 |
 | T-044 | An adjusted draft counts as edited, and its first text is kept | "New drafts" must ask then too | conductor, 2026-12-29 |
 | T-044 | One request at a time: while one draft is changed, "New drafts" and the other drafts' "Shorter" wait. Reading, typing and copying go on | AC-006 allows one busy row | conductor, 2026-12-29 |
-| Security review H1 | A symbol or emoji directly before an address goes away with it. "e.g.co-founder" and a Korean sentence without a space after the dot become a gap | Removing an injected link matters more | **open, owner** |
+| Security review H1 | A symbol or emoji directly before an address goes away with it. "e.g.co-founder" and a Korean sentence without a space after the dot become a gap | Removing an injected link matters more | owner, 2026-12-29 |
 | T-045 | A claim that was not checked keeps its `query` in the contract | "Check this claim" needs it (AC-014f) | conductor, 2026-12-29 |
 | T-045 | A verdict needs a named source whose words the comparison has seen, not only a known ID | Without words there was nothing to compare | conductor, 2026-12-29 |
 | T-045 | Research reads the post alone, or the answered comment if there is no post. More than five claims are cut to the first five, not refused | R-011 speaks of one post and at most five claims | conductor, 2026-12-29 |
 | T-046, T-049 | Files are named by their job: `research-jobs.ts`, `check-claims.ts`, `search-access.ts` and others, not `claims-job.ts` and `search-job.ts` | Both modes share the first step | conductor, 2026-12-29 |
 | T-046 | Research about another text is refused (`edited_drafts`) while the tab holds edited drafts. Unedited drafts for another text go | One tab holds one text, and AC-006c forbids losing edits | conductor, 2026-12-29 |
 | T-047 | The adapters of OpenAI and Anthropic now export their address, headers, limits, error rules and reading of the answer. The task allows additions in the new file only | The alternative was a second copy of the error rules. The bodies of the old requests did not change | conductor, 2026-12-29 |
-| T-047 | OpenAI gives no words of a page. The words are what the model wrote right before the link to that page. Pages come only from the list of the search | Without them no claim could get a verdict with OpenAI | **open, owner** |
+| T-047 | OpenAI gives no words of a page. The words are what the model wrote right before the link to that page. Pages come only from the list of the search | Without them no claim could get a verdict with OpenAI | owner, 2026-12-29 |
 | T-048 | The ID `tavily` stays in every build, in the list of known names of the message contract. Name, address, texts and adapter do not | A stored choice must stay readable in a build without the service (AC-030d) | conductor, 2026-12-29 |
 | T-048 | The link for prices goes to the page about credits in Tavily's documentation | It is the page that was read | conductor, 2026-12-29 |
 | T-049 | The first search runs alone. The others start when it has ended | AC-014d: no second search after a failure. It costs the time of one search | conductor, 2026-12-29 |
@@ -596,10 +627,10 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-047 | A search that Anthropic pauses (`pause_turn`) is not continued. What was found is used | Going on needs another request, beyond the approved 11 | conductor, 2026-12-29 |
 | T-048 | A production build has no search service unless a switch asks for one. A release channel with that switch does not build | Review finding M2 | conductor, 2026-12-29 |
 | T-050, T-052 | `settings.accept-search-notice` carries the service that the user has read about, and the notice is stored for this service. After a change of the provider and back it is needed again | R-014, review finding M1 | conductor, 2026-12-29 |
-| T-050 | ST2: the links to the prices stand below the choice, not inside its labels. The texts for the test, for the removal and for the time until a test works are new. An error of a service offers "Try again" where the table says "Switch provider" | A link inside a label cannot be used well with the keyboard. Another AI provider does not repair a search service | text refused as built by the owner, 2026-12-29; **open** |
+| T-050 | ST2: the links to the prices stand below the choice, not inside its labels. The texts for the test, for the removal and for the time until a test works are new. An error of a service offers "Try again" where the table says "Switch provider" | A link inside a label cannot be used well with the keyboard. Another AI provider does not repair a search service | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-052 | A research job can carry `replaces`, the drafts that the user gave up | Edited drafts are never lost without a question | conductor, 2026-12-29 |
-| T-052 | Texts that ux-spec does not have: the question about edited drafts, the claims-only notice when a search exists but did not run, "Listing the claims takes 1 AI request.", "Comparing 5 claims with their sources" for screen readers, and "and no search" | States without a text in SP2 | text refused as built by the owner, 2026-12-29; **open** |
-| T-052 | "Research again" repeats the cost only, not the whole notice | RS-17. The notice comes again when the service changes | **open, owner** |
+| T-052 | Texts that ux-spec does not have: the question about edited drafts, the claims-only notice when a search exists but did not run, "Listing the claims takes 1 AI request.", "Comparing 5 claims with their sources" for screen readers, and "and no search" | States without a text in SP2 | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
+| T-052 | "Research again" repeats the cost only, not the whole notice | RS-17. The notice comes again when the service changes | owner, 2026-12-29 |
 | T-053 | The set is in `tests/injection/*.test.tsx` and needs jsdom | Each case also reads the real screen | conductor, 2026-12-29 |
 | T-054 | The journeys are in three files: `side-panel.spec.ts`, `research.spec.ts` and `search-settings.spec.ts`. E13 stays with the unit tests, because the test build has all host permissions | Short tests of their own | conductor, 2026-12-29 |
 | T-055 | `smoke.spec.ts` and `slice.spec.ts` use other selectors | The new feed has several comment boxes | conductor, 2026-12-29 |
@@ -608,16 +639,16 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-059 | A `ResizeObserver` on posts, beside structure and visibility | Without it a trigger could cover something after a change of width. It reads sizes only | conductor, 2026-12-29 |
 | T-059 | No `aria-controls`, and no "Luddy, drafts kept" look | There is no card and there are no kept drafts yet: T-061, T-062 and T-065 | conductor, 2026-12-29 |
 | T-059 | Luddy's tokens are on an element inside the shadow root, not on `:host` | Rules of the page for the host win against `:host`, so its own `--primary` would change Luddy's colours | conductor, 2026-12-29 |
-| T-060 | A failed removal of the access shows E9 with the reason `access_kept` | The design has no text for it | text refused as built by the owner, 2026-12-29; **open** |
+| T-060 | A failed removal of the access shows E9 with the reason `access_kept` | The design has no text for it | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-061 | The trigger is moved with `translate` from its natural place and has no `left` or `top` | It then stays with its post when something above grows. It has no event of its own to react to | conductor, 2026-12-29 |
 | T-062 | `page.view-state` can ask Ollama for up to 2 s before a trigger shows | The destination line must say where the text goes | conductor, 2026-12-29 |
-| T-062 | An open card listens to `visibilitychange` of the page, and React adds `selectionchange` | RS-03 asks for a new look when the tab comes back; design-system §8 wants no listeners on the page. No text is read by either | **open, owner** |
-| T-062 | New texts: page not loaded, no answer, panel not opened, post gone, edits in another card, "Show text to send" and "Hide text to send" | The design names no words for these states | text refused as built by the owner, 2026-12-29; **open** |
+| T-062 | An open card listens to `visibilitychange` of the page, and React adds `selectionchange` | RS-03 asks for a new look when the tab comes back; design-system §8 wants no listeners on the page. No text is read by either | owner, 2026-12-29, for the first release only, which has no in-page mode. Open again before in-page mode is released |
+| T-062 | New texts: page not loaded, no answer, panel not opened, post gone, edits in another card, "Show text to send" and "Hide text to send" | The design names no words for these states | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-062 | No Discard button in the card | The drafts belong to the tab, and the side panel has it | conductor, 2026-12-29 |
-| T-062 | Edited drafts of card A stay in the memory of the page after card B replaced the stored set | They are never lost without a question, but they are gone after a reload, and the card says "not saved" | **open, owner** |
+| T-062 | Edited drafts of card A stay in the memory of the page after card B replaced the stored set | They are never lost without a question, but they are gone after a reload, and the card says "not saved" | owner, 2026-12-29, for the first release only, which has no in-page mode. Open again before in-page mode is released |
 | T-063 | The limit for page messages (240 a minute for a tab, 1,200 for all) is counted in memory and leaves no note in the diagnostics | The side panel opens only if nothing is waited for before. A flood would fill the diagnostics. A worker that starts again counts from zero | conductor, 2026-12-29 |
-| T-064 | The visible word is "Change"; its accessible name is "Change comment" | The destination line has a "Change" too | text refused as built by the owner, 2026-12-29; **open** |
-| Review M1 | In the page Luddy uses the fonts of the system, not Inter. `font.ts` and its size budget are gone, also from `scripts/ci-workflow.test.ts` | Design-system §3 asks for Inter and architecture §4 and §8 name the font script. A page can replace a named font or see that it is loaded. The documents need a correction or another decision | **open, owner** |
+| T-064 | The visible word is "Change"; its accessible name is "Change comment" | The destination line has a "Change" too | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
+| Review M1 | In the page Luddy uses the fonts of the system, not Inter. `font.ts` and its size budget are gone, also from `scripts/ci-workflow.test.ts` | Design-system §3 asks for Inter and architecture §4 and §8 name the font script. A page can replace a named font or see that it is loaded. The documents need a correction or another decision | owner, 2026-12-29, for the first release only, which has no in-page mode. Open again before in-page mode is released |
 | T-065, T-066 | `sync.ts`, `card-errors.tsx`, `route-watch.ts`, `research-action.tsx`, `in-page/worker.ts` and `kept-drafts.tsx` do not exist; the test is `card-changes.spec.ts`, not `card-sync.spec.ts` | The parts are small and stand in files that exist | conductor, 2026-12-29 |
 | T-065 | A card that is open when Luddy is updated stays until the page is loaded again | The old script loses its connection, and removing the card would throw unsaved edits away | conductor, 2026-12-29 |
 | T-066 | New message `page.report` and new event `work.changed`; `page.open-panel` keeps the origin `selection` | Architecture §7.1 does not name them. The panel must learn that a page is not recognised, and that drafts were made in the page | conductor, 2026-12-29 |
@@ -625,15 +656,15 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-068 | No second extension `hostile-extension`. The hostile code runs as a content script of Luddy itself | Chrome gives it the same identity as Luddy's own script, which is the stronger attacker. A second extension could not send as Luddy at all | conductor, 2026-12-29 |
 | T-068 | For the production build the test copies the package and lists the access to LinkedIn as required | Playwright cannot press Chrome's permission prompt. The manifest itself is compared with the snapshot in its unchanged form | conductor, 2026-12-29 |
 | Review M4 | If the page does not show clearly which comment is answered, nothing is inserted, also when the user has selected the comment (AC-010b) | A reply to the wrong person is worse than a copy by hand. Copy works | conductor, 2026-12-29 |
-| Review L3 | A post without identity loses its drafts, and a running job, when its card folds | Nothing ties the drafts to that post | **open, owner** |
+| Review L3 | A post without identity loses its drafts, and a running job, when its card folds | Nothing ties the drafts to that post | owner, 2026-12-29, for the first release only, which has no in-page mode. Open again before in-page mode is released |
 | T-059, T-067 | On a page that is never idle, Luddy takes up to 5 ms at a time, at most about once a second | One step a second made triggers and cards many seconds late | conductor, 2026-12-29 |
 | T-067 | After inserting, Luddy waits for the next frame, at most 2 s more | A busy browser had not yet run the editor's own code after 100 ms, and Luddy said "Inserted" about a text that was then changed | conductor, 2026-12-29 |
-| Security review L1, L3 | Not done exactly as the finding proposed | See the table "Security review of T-050 to T-054" | **open, owner** |
+| Security review L1, L3 | Not done exactly as the finding proposed | See the table "Security review of T-050 to T-054" in [implementation-history.md](implementation-history.md) | owner, 2026-12-29 |
 | T-069 | The form checks its fields with its own small functions, not with the Zod contract | The page stays small. A test compares both at every limit | conductor, 2026-12-29 |
-| T-069 to T-073, review M1, H2 | Own texts: damaged voice, too long phrases, "One on each line.", "Clear your voice?", "Discard your changes?", the question about new text, why Insert is missing, and several lines of ST5 | The design names no words for these states | text refused as built by the owner, 2026-12-29; **open** |
+| T-069 to T-073, review M1, H2 | Own texts: damaged voice, too long phrases, "One on each line.", "Clear your voice?", "Discard your changes?", the question about new text, why Insert is missing, and several lines of ST5 | The design names no words for these states | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-069 | A damaged voice is shown as damaged and can be cleared; drafts go on without it | No document names this case | conductor, 2026-12-29 |
 | T-070 | The panel gets only the sizes of the writing samples, not the samples | Only the app page may get the voice back. The sizes are enough for the notice about left-out samples | conductor, 2026-12-29 |
-| T-070 | The in-page card has no notice about left-out samples | In-page mode is not in the first release | **open, owner** |
+| T-070 | The in-page card has no notice about left-out samples | In-page mode is not in the first release | owner, 2026-12-29, for the first release only, which has no in-page mode. Open again before in-page mode is released |
 | T-071 | "Check this claim" counts as a request, not as `research_shown`. A failed connection test counts nothing. A job refused by a rule counts as `request_failed` with its own outcome | RS-10 calls it one job for one claim. A refusal has sent nothing, so a failure rate must leave these outcomes out | conductor, 2026-12-29 |
 | T-071 | `isFlagDeleted` is a new field of the activation record | Architecture's data model does not name it. Without it a deleted flag would be worked out again | conductor, 2026-12-29 |
 | T-072 | The message `data.list` gives the settings, the search notice and the damaged records, not only whether settings exist | ST5 asks for the values | conductor, 2026-12-29 |
@@ -641,8 +672,8 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-073 | That writes are stopped is remembered in the memory of the worker | Work in flight ends with the worker, and the next one finds no consent. Storing a mark would leave something behind | conductor, 2026-12-29 |
 | T-073 | "Everything was deleted" shows once, and not after a reload of the page | It is kept in the page's memory, because nothing may be stored | conductor, 2026-12-29 |
 | T-070 | J5 is in `side-panel.spec.ts`; `voice.spec.ts` holds the states of ST3 | Asked for by the conductor | conductor, 2026-12-29 |
-| L1 | New texts in ST5 ("Tried, not saved" and similar) and two message fields, `triedSecrets` and `triedProviders` | Without them ST5 hides something that is stored | text refused as built by the owner, 2026-12-29; **open** |
-| L2 | Changed on 2026-12-29: a draft that repeats a writing sample is no longer refused. It is shown with a warning at it, and the other two drafts stay. The mark stays through later changes. The contract has a new optional field `quotesSample` on a draft | The user has paid for the drafts. The check never was a defence against a hostile post | owner, 2026-12-29. The words of the warning are **open** |
+| L1 | New texts in ST5 ("Tried, not saved" and similar) and two message fields, `triedSecrets` and `triedProviders` | Without them ST5 hides something that is stored | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
+| L2 | Changed on 2026-12-29: a draft that repeats a writing sample is no longer refused. It is shown with a warning at it, and the other two drafts stay. The mark stays through later changes. The contract has a new optional field `quotesSample` on a draft | The user has paid for the drafts. The check never was a defence against a hostile post | owner, 2026-12-29, also the words of the warning |
 | T-074 | Usage counts are written without waiting for the disk (`relaxed`) | Waiting made each request up to 2.5 s slower. After a power cut the last counts can be missing. Keys, consent and settings still wait | conductor, 2026-12-29 |
 | T-075 | Lighthouse reads the built pages from this computer's loopback address, with the extension's CSP and recorded answers | Lighthouse 13.8.0 cannot measure a `chrome-extension:` page (`NO_NAVSTART`). Architecture §8 allows this way | conductor, 2026-12-29 |
 | T-077 | OB2 and ST4 have a second set of pictures | They look different in the build of release 1 | conductor, 2026-12-29 |
@@ -658,8 +689,8 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-080 | The test of AC-030d deletes Chrome's copy of the old worker before it starts the new build | For a folder Chrome goes on with that copy. A real update from the store installs a new worker. That itself is not tested | conductor, 2026-12-29 |
 | T-081 | `probe-context-menu` is `.mjs`, with `right-click.py`, `tests/e2e/support/context-menu.ts` and `scripts/jsdom.d.ts`; `content-rule.ts` was taken out of the fixture tests | The native menu needs real clicks. No dependency was added | conductor, 2026-12-29 |
 | T-081 | `sanitize-fixture` keeps a few words of labels, such as "comment", keeps only the three `data-` names that the page adapter reads, and refuses a page saved inside the project | The page adapter looks for these words. The other two keep personal data out | conductor, 2026-12-29 |
-| T-082 | "Confidently wrong" is read as: Luddy says supported or disputed, and the human label differs | Luddy shows no degree of confidence, and the PRD does not define the term | **open, owner** |
-| Review L4 | New text in ST5 | The old one was not true | text refused as built by the owner, 2026-12-29; **open** |
+| T-082 | "Confidently wrong" is read as: Luddy says supported or disputed, and the human label differs | Luddy shows no degree of confidence, and the PRD does not define the term | owner, 2026-12-29 |
+| Review L4 | New text in ST5 | The old one was not true | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | Review L1 | Fields for keys say `autocomplete="off"` in the component, not only in each caller | `accessibility.md` wants password managers to work. The behaviour is the same as before | conductor, 2026-12-29 |
 | T-079 | `check-manifest.test.ts` builds in a process and a copy of its own | Its builds inside the test process spoiled the coverage of the release check | conductor, 2026-12-29 |
 | Review L5 | New script `test:e2e:first-release` in `package.json` and a CI job of the same name | Protected file. The list of commands in the constitution does not have it | conductor, 2026-12-29 |
@@ -668,20 +699,20 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | Review L9 | A variant after a digit, `#` or `*` that makes no key is removed | It has no use in spelling | conductor, 2026-12-29 |
 | Review L10 | The controls that place hieroglyphs are removed; the hieroglyphs stay side by side | A newer font may draw them as nothing | conductor, 2026-12-29 |
 | Test harness | A browser is started again if Playwright does not see a worker that answers, and the connection test of the setup is repeated after `ERR_NETWORK_CHANGED` | `standards/testing.md` §6 forbids a retry of a test until it passes. Neither repeats a test, both are bounded and printed, and Playwright's `retries` stays 0 | conductor, 2026-12-29 |
-| OB1 | A status line "Saving" while the consent is stored | ux-spec names only the progress in the button; §6 of it wants no progress without text | text refused as built by the owner, 2026-12-29; **open** |
-| OB2 | The same status line "Saving" while the mode is stored; "Waiting for Chrome's permission prompt" stays while Chrome asks | As for OB1 | text refused as built by the owner, 2026-12-29; **open** |
+| OB1 | A status line "Saving" while the consent is stored | ux-spec names only the progress in the button; §6 of it wants no progress without text | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
+| OB2 | The same status line "Saving" while the mode is stored; "Waiting for Chrome's permission prompt" stays while Chrome asks | As for OB1 | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | Test harness | The opening of a page is tried again, at most three times and printed, if Playwright's error starts with exactly `net::ERR_NETWORK_CHANGED` | Asked for by the conductor after the two red runs. No test, click or assertion is repeated | conductor, 2026-12-29 |
 | Test harness | A visit of the policy test is made again if all of its faults are files lost to `ERR_NETWORK_CHANGED` | Asked for by the conductor. A violation of the policy is never dropped | conductor, 2026-12-29 |
 | Release package | `privacy-draft.html` is missing from every build that has the address of the policy | Nothing links to it there, and it says that it is not the policy | conductor, 2026-12-29 |
-| T-084 | `data-settings.tsx` changed; own texts, among them "Counts only, with no post, draft or name. Luddy sends this to nobody." and the ones for damaged counts and for saving | The section stands on ST5; the documents give no words for these states | text refused as built by the owner, 2026-12-29; **open** |
-| T-084 | After "Save file" Luddy says "Chrome is saving the file.", not that it is saved | Without the `downloads` permission Luddy cannot learn it | text refused as built by the owner, 2026-12-29; **open** |
+| T-084 | `data-settings.tsx` changed; own texts, among them "Counts only, with no post, draft or name. Luddy sends this to nobody." and the ones for damaged counts and for saving | The section stands on ST5; the documents give no words for these states | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
+| T-084 | After "Save file" Luddy says "Chrome is saving the file.", not that it is saved | Without the `downloads` permission Luddy cannot learn it | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-085 | Files outside the listed area changed: `answers.ts`, `prompt.ts`, `draft-budget.ts`, `findings.ts`, `research/worker.ts`, `tests/setup/research-results.ts` | The rules for findings meet the request there | conductor, 2026-12-29 |
-| T-085 | Claims with "insufficient evidence" and sources can be chosen. They go as "not settled", without a reason | R-027 asks for sources only | **open, owner** |
+| T-085 | Claims with "insufficient evidence" and sources can be chosen. They go as "not settled", without a reason | R-027 asks for sources only | owner, 2026-12-29 |
 | T-085 | The model gets titles and dates, never an address. With links on, the first source of each finding stands below each draft, up to 600 characters in all; one that does not fit is left out, and the user is told (security review of 53931b7) | Addresses come from the registry only | conductor, 2026-12-29 |
-| T-085 | An intent is used up also if its request fails | It may be used once. "Try again" makes a new one | **open, owner** |
+| T-085 | An intent is used up also if its request fails | It may be used once. "Try again" makes a new one | owner, 2026-12-29 |
 | T-086 | **The drafts always open in the side panel, never in the card (IP2)** | It needs changes in the page outside this task, could pay twice, and H1 is open. The first release has no card | owner, 2026-12-25: always the side panel |
 | T-086 | Files outside the listed area changed: `panel.tsx`, `research-tab.tsx`, `use-research-work.ts`, `use-draft-work.ts`, `draft-parts.tsx`, `draft-tab.tsx`, `text-budget.ts`; new `use-draft-job.ts`, `draft-with-findings.ts` | The choice leads from one view to the other | conductor, 2026-12-29 |
-| T-086 | "Draft with findings" stands there if none is chosen; own words for the boxes, the title and the help about links | The documents name only "Draft with 2 findings" | text refused as built by the owner, 2026-12-29; **open** |
+| T-086 | "Draft with findings" stands there if none is chosen; own words for the boxes, the title and the help about links | The documents name only "Draft with 2 findings" | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-086 | The choice is offered only while the result is about the text that is shown | Otherwise the drafts would be about another text | conductor, 2026-12-29 |
 | Review of 657c44b | The package is built below `~/.cache/luddy-release/`, and `scripts/stay-inside.mjs` is new | Finding 1 | conductor, 2026-12-29 |
 | T-087 | `test:e2e:first-release` also names `summary` and `findings`; `package.json` is a protected file | Asked for by the conductor | conductor, 2026-12-29 |
@@ -690,15 +721,16 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | Review of 53931b7, 2 | New file `withheld-links.ts`. When a draft with source links is changed, the model gets **no** address of that draft, also none that the user typed. All come back as the user left them. A draft of links only is refused, and one whose links leave less than 100 characters gets E14 | A page chooses the words of its address. Which address the user has changed cannot be told apart with certainty | conductor, 2026-12-29 |
 | Review of 53931b7, 2 | A link between the words goes to the model as a mark such as `[link 1]`. If the model drops the mark, the link stands below the draft | The place would be lost otherwise | conductor, 2026-12-29 |
 | Review of 53931b7, 2 and 3 | The contract has two more optional fields: `links` in a stored set of drafts, `linksLeftOut` in the result of a draft job | The worker must know which links code has added, and the panel how many had no room | conductor, 2026-12-29 |
-| Review of 53931b7, 3 | New text: "1 source link was left out because it does not fit." and "N source links were left out because they do not fit." It stands below the heading of the drafts and is announced with "Three drafts are ready." | No document has words for it | text refused as built by the owner, 2026-12-29; **open** |
+| Review of 53931b7, 3 | New text: "1 source link was left out because it does not fit." and "N source links were left out because they do not fit." It stands below the heading of the drafts and is announced with "Three drafts are ready." | No document has words for it | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | Review of 53931b7, 4 | `intentId` is no longer in the page's draft request and `pendingIntentId` no longer in `page.view-state`; architecture §7.1 still names `intentId` for both | No card uses them. In-page findings would need them again | conductor, 2026-12-29 |
 | Review of 53931b7, 5 | The space of Ogham stays like a letter, also in rows. Up to two wide spaces (U+3000) stay at the start of a line | It is drawn as a line; Chinese paragraphs begin with two | conductor, 2026-12-29 |
 | Review of 9519e6f, M1 | Text that touches a link gets a space, also in Chinese or Japanese text and behind the user's own words; if the addresses would still read differently, every link from between the words goes below the draft | An address must never change. The place of a link and its spacing matter less | conductor, 2026-12-29 |
 | Review of 9519e6f, low c | If a model writes `[link 1](words)`, the words in the brackets are dropped | They are the target of a Markdown link and no text of the user | conductor, 2026-12-29 |
-| Review of 9519e6f, low d | A draft of links only still ends in "Luddy could not use this request. Nothing was sent." | No existing text fits better, and a new one needs an approval | **open, owner** |
+| Review of 9519e6f, low d | A draft of links only says "This draft has only links, so there is nothing to change." The policy reasons have a new one, `only_links`, that RS-16 does not name | The old text gave no cause. Changed on 2026-12-29 in db0c9da | owner, 2026-12-29 |
 | Review of 9519e6f | `pendingIntentId` is gone from the session store | Only tests used it | conductor, 2026-12-29 |
-| Consent text (OB1) | A build without in-page mode says "Luddy reads only the text you select or paste. It does not read in the background, private messages or profiles." Its fourth point says "Text you select or paste is sent as it is, including any names." The version of the consent is 2. Builds with in-page mode keep the text of ux-spec | Such a build cannot read a post. ux-spec itself is unchanged and needs an approved change | owner, 2026-12-25. The exact words of the fourth point were not shown to the owner |
-| Private pages | On the page with invitations and in the chat of Sales Navigator Luddy says "Luddy is off on LinkedIn messages." | No other text is approved | **open, owner** |
+| Consent text (OB1) | A build without in-page mode says "Luddy reads only the text you select or paste. It does not read in the background, private messages or profiles." Its fourth point says "Text you select or paste is sent as it is, including any names." The version of the consent is 2. Builds with in-page mode keep the text of ux-spec | Such a build cannot read a post. ux-spec itself is unchanged and needs an approved change | owner, 2026-12-25. The words of the fourth point: owner, 2026-12-29 |
+| Private pages | My Network as a whole and the page for an invitation note are private too. The owner named invitations on 2026-12-25, not these addresses | The reviewer says that pending invitations and their notes are listed there. The owner had left all paths open that are not named, so this reads the word "invitations" more widely. The owner was told on 2026-12-29 and has not objected or confirmed | conductor, 2026-12-29 |
+| Private pages, text | On every private page, also with invitations and in the chat of Sales Navigator, Luddy says "Luddy is off on LinkedIn pages with private messages." ux-spec and requirements.md (AC-024) still have the older words | The older words were not true for invitations. Changed on 2026-12-29 in db0c9da | owner, 2026-12-29 |
 
 ## 6. Known issues & risks
 ### Cut and moved
@@ -715,13 +747,13 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 
 ### Decisions the owner has to make
 1. **LinkedIn itself (R1, C1):** no one has compared Luddy with LinkedIn's terms, real markup or editor.
-2. **Allowed LinkedIn paths:** decided on 2026-12-25. Private pages, among them `/sales/chat` and `/mynetwork/invitation-manager/`, are refused; all others are accepted.
+2. **Allowed LinkedIn paths:** decided on 2026-12-25. Private pages, among them `/sales/chat` and `/mynetwork/invitation-manager/`, are refused; all others are accepted. Since 2026-12-29 all of `/mynetwork` and `custom-invite` are refused too (section 5): **to be confirmed.**
 3. **Consent text of the first release:** decided on 2026-12-25 and changed (section 5). `docs/design/ux-spec.md` still has the old text only and needs an approved change.
 4. **Permission `scripting`:** the first release asks for it and never uses it. NR-108 fixes it for every build.
 5. **Search by OpenAI or Anthropic (S1), Gemini (Q7), Tavily (Q8).** Nothing is in `release/policy.json`, so no package can be made.
 6. **Languages:** Luddy removes direction marks and U+200B. Hebrew or Arabic mixed with other text can stand in the wrong order, and Thai and Khmer lose places for a line break. To keep them would open a place to hide text.
 7. **Changed sentence on ST5** and all other pictures: accept them.
-8. **Texts without a document behind them**, now also the one about links that were left out (section 5).
+8. **Texts without a document behind them:** approved on 2026-12-29 (section 5, `docs/reports/texts-for-review.md`).
 9. **Drafts from findings:** decided on 2026-12-25: always in the side panel.
 10. The gaps marked `[OWNER: …]` in `docs/release`. The drafts there were reviewed by nobody.
 

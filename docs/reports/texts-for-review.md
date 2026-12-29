@@ -2,7 +2,7 @@
 
 Các câu dưới đây hiện trên giao diện Luddy nhưng không có trong tài liệu đã duyệt nào. Danh sách do một script lập ngày 2026-12-29, bằng cách so `src/shared/i18n/en` với `docs/design`, `docs/product`, `docs/architecture` và `specs`. Script chỉ so chữ, nên có thể sót một câu trùng chữ với tài liệu ở chỗ khác.
 
-**Trạng thái: chưa duyệt.** Cách trả lời: "duyệt hết", hoặc "duyệt hết trừ số …" kèm câu mới.
+**Trạng thái: chủ dự án duyệt hết ngày 2026-12-29**, gồm cả hai câu ở mục 2. Câu trả lời là "OK" cho câu hỏi có duyệt hết hay muốn đổi số nào.
 
 ## 1. Cần đọc kỹ
 
@@ -29,7 +29,7 @@ Các câu này hứa điều gì đó về riêng tư, chi phí, an toàn, hoặ
 | 17 | This deletes your voice profile, and what you have not saved on this page. Drafts then use the post's language and a neutral tone. | Hỏi trước khi xóa |
 | 18 | It will be deleted from this device. Research will list claims without checking them. | Hỏi trước khi xóa key tìm kiếm |
 
-## 2. Đề xuất, chưa có trong code
+## 2. Hai câu đề xuất, đã đưa vào code ở db0c9da
 
 | Số | Câu đề xuất | Thay cho |
 |---|---|---|
