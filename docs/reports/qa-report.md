@@ -2,11 +2,11 @@
 
 | Field | Value |
 |---|---|
-| Build / commit | **462ce7a** (`build/luddy`). Since 2cae822 it changes one line of the app (the announcement of drafts), tests and documents. Complete suites by QA ran on 2cae822; on 462ce7a QA ran a part, and CI ran everything (2.1). Earlier rounds: ab848b9, 5ff0990, 48cc683 |
+| Build / commit | **479d8ec** (`build/luddy`). Since 462ce7a the app changed in two files, both for D-016 (2.10). CI ran everything on 479d8ec and is green. QA ran the first-release suite and its own probes on it; the last complete runs of all suites by QA are from 2cae822 (2.1). Earlier rounds: ab848b9, 5ff0990, 48cc683, 2cae822, 462ce7a, a909cc6 |
 | Environment | Local, Linux, fresh clones outside the project folder. Chromium 160.0.8195.19, Chrome 116.0.5845.96, Chrome 159.0.8154.112, Edge 159.0.4402.72. Mocks and made-up data only: no real provider, key, paid call or LinkedIn access |
 | Tester(s) | `qa-engineer` agent; did not write the app |
 | Date | 2026-12-29 |
-| Recommendation | **Go** for the first release build (no in-page mode, no Gemini, no Tavily) to leave QA. **No-go** for any build with in-page mode, because of H1. This is no permission to publish: see section 10 |
+| Recommendation | **Go** for the first release build (no in-page mode, no Gemini, no Tavily) to leave QA. **No-go** for any build with in-page mode, because of H1. A screen reader has not been used, so one part of the QA gate is not met on a strict reading (section 5); the gate reviewer decides. This is no permission to publish: see section 10 |
 
 ## 1. Scope
 **Judged:** the build of `LUDDY_IN_PAGE=off LUDDY_GEMINI=off LUDDY_SEARCH_SERVICES=none`. The full build was tested too, because the project's suites use it.
@@ -22,10 +22,39 @@
 
 **Third round (462ce7a).** I read `git diff 2cae822..462ce7a -- src tests`, tried D-013 by my own steps, judged the change of the pictures (2.8), ran the suites for drafting, edits and pictures, and read the first runs of CI.
 
+**Fourth round (a909cc6).** I read `git diff 462ce7a..HEAD` and the results of CI, and walked the first-release build along the steps of appendix A. That walk found D-016 (2.9).
+
+**Fifth round (479d8ec).** I read `git diff a909cc6..479d8ec`, tried the repair of D-016 and what stands next to it (2.10), and ran the first-release suite.
+
 **Not tested, and why:** section 10.
 
 ## 2. Functional verification
 ### 2.1 Runs
+**On 479d8ec, by QA**, 4 workers or fewer, load 14 to 34:
+
+| Command | Real output | Exit |
+|---|---|---|
+| Unit tests of `src/features/drafting/ui` and the card, with QA's own cases | `Test Files 11 passed (11)`, `Tests 277 passed (277)` | 0 |
+| QA's probes of the focus, first-release build, Chromium and Chrome 116 | `22 passed (54.4s)` | 0 |
+| `pnpm test:e2e:first-release`, first run | `1 failed`, `3 skipped`, `120 passed (1.3m)`; the red test is explained in 2.2 | 1 |
+| The same tests, second run | `3 skipped`, `121 passed (1.5m)` | 0 |
+| First-release production package | 21 files, no `trigger.js` or `card.js`; the manifest is the same as on 2cae822 | 0 |
+
+**On 479d8ec, by the conductor; I read the logs:** drafting, edits and keyboard specs in both browsers `38 passed`, `2 skipped`; nightly `2 passed` in Chromium and `2 passed` in Chrome 116.
+
+**On 479d8ec, by CI:** run 52628919510, **green at the first attempt**, all 8 jobs (`quality` with size and manifest, `security`, `e2e`, `e2e-116`, `e2e-first-release`, `visual`, `performance`, `lighthouse`). Steps: unit tests with coverage 152 s, `pnpm test:e2e` 598 s, `pnpm test:e2e:116` 515 s. I read results and times, not the full logs.
+
+**Not run again on this computer since 2cae822:** the complete unit suite, the full Chromium and Chrome 116 suites, performance and Lighthouse. The pictures ran last on 462ce7a. For 479d8ec, CI is the only source for these.
+
+**On a909cc6, by CI and not by QA.** GitHub Actions, pull request 1, read by me through the public interface. Both runs since the fix of D-015 are **green at the first attempt**, all 8 jobs:
+
+| Run | Commit | Result | Step with unit tests and coverage | Step `pnpm test:e2e` | Step `pnpm test:e2e:116` |
+|---|---|---|---|---|---|
+| 52528715185 | 9eefbd7 | success | 115 s | 602 s | 492 s |
+| 52530949155 | a909cc6 | success | 152 s | 650 s | 401 s |
+
+The job `quality` now reaches "Build and size budgets" and "Manifest snapshot"; both passed. I read results and times, not the full logs.
+
 **On 462ce7a, by QA.** The complete suites were left out on purpose, because the conductor ran them on the same computer at that time. I have not seen those results.
 
 | Command | Real output | Exit |
@@ -42,7 +71,7 @@
 | `security`, `e2e`, `e2e-116`, `e2e-first-release`, `visual`, `performance`, `lighthouse` | success |
 | `quality` | **failure** in the step "Unit and integration tests with coverage". One test is named: `tests/lint/rules.test.ts:305`, "applies no-floating-promises, which needs type information": `Test timed out in 30000ms`. Format, lint, types and tokens passed. **Size and manifest were skipped** |
 
-The same test took 2.1 s here (`68 passed (68)` for its file). It checks a lint rule and not the app, so I take it for a slow runner (D-015). The first CI run, 52523139714 on d5db017, was red too: `visual` failed, the other 7 jobs passed. I read only the results and the one error note of these runs; the full logs need a sign-in.
+The same test took 2.1 s here (`68 passed (68)` for its file). It checks a lint rule and not the app, so I took it for a slow runner (D-015, fixed since). The first CI run, 52523139714 on d5db017, was red too: `visual` failed, the other 7 jobs passed. I read only the results and the one error note of these runs; the full logs need a sign-in.
 
 **Complete runs on 2cae822, all by QA**
 
@@ -80,6 +109,8 @@ The same test took 2.1 s here (`68 passed (68)` for its file). It checks a lint 
 - Each of them waits for the answer to **one request**, and in all four no answer came. Meanwhile another project started dozens of containers on this computer (kernel log, 13:42 to 13:49), and the load was 72 to 120. This fits `ERR_NETWORK_CHANGED` (D-008), which recordings proved in earlier red runs of the first two files.
 - **For these four the cause is likely, not proven:** the next suite in the same folder deleted the recordings. That was QA's mistake.
 - Repeated: `edits.spec.ts:19` `60 passed (35.2s)`; the other three, 30 times each, `90 passed (44.9s)`; and both suites completely, green. The fixes of 2cae822 do not touch the way of a request.
+
+**On 479d8ec, one test was red once:** `side-panel.spec.ts:257` "E10: its message …" in the first run of the first-release suite. It got "OpenAI is having problems" (E6) in place of E10. The recording shows `net::ERR_NETWORK_CHANGED` for the one request, and the system log shows a container starting on this computer during the run (23:44:29). So this is D-008 again and not the repair. Repeated 6 times: `6 passed`; the whole suite again: green.
 
 **The first-release build with the test files that its command leaves out** (drafting, research, slice, security-core, search-settings, providers, smoke, hostile-page, harness): `78 passed`, `22 failed`, exit 1. One of the 22 is `slice.spec.ts:240` above. The other 21 are the same as on ab848b9 and 48cc683 (`79 passed`, `21 failed`), where I read each one: it sets up in-page mode, Gemini or Tavily, which this build refuses, or expects another refusal word than its `mode_off`. **None shows a defect of Luddy** (D-010).
 
@@ -148,7 +179,7 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 | R-035 Release check fails closed | pass | `check-release.test.ts`, `package-release.test.ts`. No real package was made |
 | NR-001 Page impact | not in it | Longest task 33.5 of 50 ms on 2cae822, 19.7 on 48cc683, added CLS 0. It was missed in earlier runs of the project |
 | NR-002, NR-003 Speed, own overhead | pass | Section 6 |
-| NR-004 WCAG 2.2 AA | **partly** | Section 5: screen readers not run; D-004 and D-012 are small |
+| NR-004 WCAG 2.2 AA | **partly** | Section 5: screen readers not run; D-004 and D-012 are open |
 | NR-005 ASVS Level 2 | pass by chapter | Section 7 |
 | NR-006, NR-007 Keys and voice; untrusted content | pass; real models not run | `markers.spec.ts`; the injection tests are in the unit run |
 | NR-008, NR-009 Network limits, privacy | pass | `security-core.spec.ts`, `guarded-fetch.test.ts`, `markers.spec.ts` |
@@ -167,7 +198,7 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 | NR-109 to NR-114 Destination, least data, clean output, sources, verdicts, no remote content | pass, mock | `jobs.test.ts`, `text.test.ts`, `evidence.test.ts`, `verdict.test.ts`, `research.spec.ts` |
 | NR-115 to NR-119 CSP, endpoints, encryption, deletion, logs | pass | `bundle.production.spec.ts`, `address-rules.test.ts`, `vault.test.ts`, `privacy-data.spec.ts`, `usage-rules.test.ts` |
 | NR-120 to NR-122 `store: false`, limits, Ollama advice | pass, mock | Contract tests, `streams.test.ts`, `connect-own.test.tsx` |
-| NR-123 Supply chain | partly | Audit and secret scan pass, here and in CI. **No CI run is green yet** (2.1) |
+| NR-123 Supply chain | partly | Audit and secret scan pass, here and in CI. CI is green on 9eefbd7, a909cc6 and 479d8ec (2.1); the nightly workflow has not run there |
 | NR-124, NR-126 to NR-129 Release check, state, "on this device", budget, findings | pass, mock | `check-release.test.ts`, `security-core.spec.ts`, `destination.test.ts`, `text-budget.test.ts`, `findings-intent.test.ts` |
 
 ### 2.6 Checks that the project had listed as "not run"
@@ -217,6 +248,37 @@ The new tests for D-001 and D-005 do find the fault: with the old code of the tw
 - A wrong font family of the card is caught by another test. For the privacy page nothing catches it. That page is a draft in the system font, so I count this as a remark and not as a defect.
 - What the pictures cannot show for these two is a text that breaks differently in the real system font of a computer. The checks for overflow and axe still use the real font.
 
+### 2.9 Fourth round, a909cc6
+| What | Result |
+|---|---|
+| `git diff --stat 462ce7a..HEAD` | Three files: `docs/reports/implementation-report.md`, `docs/reports/qa-report.md`, `tests/lint/rules.test.ts`. No file of the app, the build or the workflows, so the results on 462ce7a still apply |
+| D-015 | **Fixed** by 51b2bb6: the limit for loading the TypeScript program goes from 30 to 90 s; what the test checks is the same. Two runs in a row are green at the first attempt. A much slower runner could still reach the limit |
+| Walk along appendix A | First-release build of a909cc6 in Chromium, keyboard only for the buttons, with the made-up AI of the appendix. I wrote down focus, live regions and the accessibility tree at each step. No screen reader ran |
+
+**New finding, D-016:** after "New drafts" and "Replace edits" the focus is lost. It falls back to the start of the document instead of going to "Cancel" and then to the heading of the results, as `docs/design/accessibility.md` lines 139 and 140 ask. I saw it in 5 of 5 runs with changed drafts, in Chromium and Chrome 116; in 2 of 2 runs without changes the focus was right. "Three drafts are ready." is still announced, and the next Tab goes to "Add insight", so the journey can be finished.
+
+Why it is minor: the standard names "illogical focus order" as major (`standards/accessibility.md` section 7). The order stays logical here, the result is announced, and it happens only after a change of a draft. A screen reader may jump to the top of the panel, though. If the owner's try had shown that, it would have been major. It is repaired now (2.10).
+
+### 2.10 Fifth round, 479d8ec
+**What changed:** `draft-parts.tsx` and `use-draft-work.ts`, one unit test and one browser test. "Replace edits" now reports whether it sent, and the focus follows the rule of the other buttons that send. The card of the in-page mode uses the same code.
+
+**D-016 is fixed.** I recorded each place the focus went to, on the first-release build, by keyboard, in Chromium and Chrome 116. Every line below is the same in both browsers, and the focus never fell to the start of the document.
+
+| After a changed draft | Where the focus goes |
+|---|---|
+| "New drafts", "Replace edits" | "Cancel", then the heading "Drafts for …"; one request |
+| The same from "Draft comments" with the text open | the same |
+| "Try again" after an error, then "Replace edits" | the same |
+| "Draft with 1 finding" from Research, then "Replace edits" | the same |
+| The new request fails | The text of the error; the changed draft is still there |
+| "Cancel" during the new request | "Draft comments"; the changed draft is still there |
+| "Keep editing", and Esc | Back to "New drafts"; nothing is sent, the draft is kept |
+| The text is emptied while the question is open, then "Replace edits" | The empty field "Post text"; nothing is sent |
+
+**The changed drafts belong to another set** (the worker finds them): tried in unit tests, not in a browser. "Replace edits" goes to "Cancel" and then to the heading, "Keep editing" back to "New drafts". In the card, "Replace edits" goes to "Cancel" in both cases.
+
+**Appendix A, step 12:** walked again on the production package of 479d8ec with the made-up AI: "New drafts will replace your edits.", "Cancel", "Writing three drafts with …", "Three drafts are ready.", heading "Drafts for …". Steps 13 to 16 after it gave what the table says.
+
 ## 3. Product review vs PRD & UX spec
 - **The question before typed text is replaced:** good. It takes the focus. "Keep my text" comes first, and Esc keeps the text. "Use new text" puts the new one in. axe finds nothing, and it fits at 320 and 400 px, light and dark. Weak point: D-007. In a reply it no longer empties the comments that belong to the new post. The question also stays if the user empties the field or drafts meanwhile.
 - **The warning about a writing sample:** visible at the open draft and part of the description of its field. Since 2cae822 it is also announced after three new drafts, by the name of the draft. A closed draft shows no sign of it (D-004), and since 462ce7a a changed draft no longer repeats the announcement.
@@ -246,13 +308,15 @@ The new tests for D-001 and D-005 do find the fault: with the old code of the tw
 |---|---|---|
 | axe (0 serious/critical) | pass | 0 violations of any level in 34 of 34 runs (17 screens and states, light and dark), besides the project's own tests |
 | Lighthouse a11y ≥ 95 | pass | 100 on the app page (first start, stored data) and the side panel, in the full and in the first-release build |
-| Keyboard-only core journeys | pass | `keyboard.spec.ts`, `onboarding.spec.ts`, `findings.spec.ts`; own walk: each stop has a visible focus and is not covered |
+| Keyboard-only core journeys | pass | `keyboard.spec.ts`, `onboarding.spec.ts`, `findings.spec.ts`; own walk: each stop has a visible focus and is not covered. D-016 is fixed (2.10) |
 | Names, roles, announcements | pass in the accessibility tree, with D-007 | Read for OB1, the question and the warning |
-| Screen reader smoke (NVDA, VoiceOver) | **not run** | No Windows or macOS here. Orca is installed, but would have spoken into the user's running session. A person has to do it |
+| Screen reader smoke (NVDA, VoiceOver) | **not run** | No Windows or macOS here. Orca is installed, but would have spoken into the user's running session. A person has to do it: appendix A |
 | Zoom 200%/400% reflow | pass | Real zoom of Chrome, every screen: no overflow, nothing cut off. Larger text spacing: the same |
 | Reduced motion | pass | No skeleton animation and nothing endless. Some colour fades stay |
 | Forced colours | pass, with D-012 | D-001 is fixed (2.7) |
 | Contrast | pass | 194 pairs |
+
+**Is that enough for the gate?** On a strict reading, no. `workflow/gates.md` asks for a completed screen reader part, and `docs/design/accessibility.md` section 7 plans NVDA and VoiceOver for J1, J3 and J4 at this stage. Nobody has used one. What exists is the accessibility tree, the live regions and the keyboard, which cannot show what is really heard. The owner's own try is planned as a condition before the release; a plan is no evidence. NR-004 therefore stays "partly". I still recommend that the build leaves QA, because nothing found so far stops a journey and nothing is published before the try. If the gate reviewer reads the item strictly, the try of appendix A has to come first.
 
 ## 6. Performance
 Run alone; on 2cae822 by QA; the load on the computer was 22 to 46 on 32 cores. Laboratory values of a desktop. There are no field data, so no p75 on phones; the extension does not run on phones.
@@ -274,6 +338,8 @@ Run alone; on 2cae822 by QA; the load on the computer was 22 to 46 on 32 cores. 
 
 The sizes are those of the full build. The parts of the first release are not larger.
 
+**Time of the test suites** (`specs/constitution.md` section 3: unit suite under 60 s, end-to-end under 10 minutes per browser). The unit suite took 36 to 55 s here, so it is inside the limit. **On the CI runner it is not:** 154 s by the implementation report (run 52526363636), and 115, 152 and 152 s for the step in the three green runs, all with coverage. The Chromium step there took 602, 650 and 598 s, about the 10 minutes, but that includes the builds; the time of the tests alone is not known to me. This concerns the development and not the user, so it is no defect of the app. The project has to speed it up or change the limit.
+
 ## 7. Security review
 **Result: no blocker and no critical finding that touches the first release.** This is a check by chapter of ASVS 5.0.0 Level 2, with samples in code and browser. I did not check each numbered requirement one by one.
 
@@ -286,7 +352,7 @@ The sizes are those of the full build. The parts of the first release are not la
 | V5 Files | One file is written: the usage summary, after a click | pass (`summary.spec.ts`) |
 | V8 Authorization | 14 private paths refused, also `/%6Dessaging/` and `/feed/../messaging/`; a web page has no way in | pass, with D-002 |
 | V11 Cryptography | AES-GCM 256, new IV for each write, key cannot be exported, context bound | pass |
-| V13 Configuration, V15 Architecture | Manifest snapshot, audit, secret scan. In CI audit and secret scan passed; the manifest step was skipped | pass, with D-006 |
+| V13 Configuration, V15 Architecture | Manifest snapshot, audit, secret scan. In CI all three passed on 479d8ec | pass, with D-006 |
 | V14 Data protection | Marker search in the profile; delete everything; no `storage.local` or `sync` | pass |
 | V16 Logging | No `console` in the code; only allowed fields | pass |
 | V6, V7, V9, V10, V17 | No accounts, server sessions, tokens, OAuth or WebRTC | N/A |
@@ -316,30 +382,42 @@ The severity is on the scale of the template. No defect was fixed by QA.
 | D-011 | `in-page-safety.spec.ts:56` "dialog" takes the last button before the one in the dialog is there | minor (tests), in-page only | Section 2.3. The test should wait for the button in the dialog | **fixed**, checked by QA | 2cae822 |
 | D-012 | In forced colours only bold type marks the current tab and the current entry of the settings menu; all of them carry the same line | minor | Start Chrome with `--force-high-contrast`; look at the tabs of the panel and the menu of ST1. This was the smaller part of D-001. Both are marked for screen readers | open | none |
 | D-013 | A changed draft can bring back "Three drafts are ready" with all sample warnings, before "Shortened. …" says the same | minor, came with 2cae822 | Get three drafts, one with the sample warning; press "Shorter" on another one, and let its answer repeat the sample too. The words of the `role=status` line in `draft-parts.tsx` follow the set of drafts, so they change without three new drafts. Seen in the live region, not heard in a screen reader | **fixed**, checked by QA (2.8) | d598d6a |
-| D-014 | "New drafts" after drafts from findings leaves out the chosen findings and their links, and says nothing | minor, **new** | Research a post; "Use findings in a comment"; choose a claim and "Include source links"; "Draft with 1 finding"; then "New drafts". The second request holds no finding. "Try again" after an error does keep them. No criterion of R-027 speaks about this | open | none |
-| D-015 | A lint test runs into its limit of 30 s on the CI runner, which makes the job `quality` red and skips size and manifest | minor (tests), **new** | CI run 52526363636, `tests/lint/rules.test.ts:305` | open | none |
+| D-014 | "New drafts" after drafts from findings leaves out the chosen findings and their links, and says nothing | minor | Research a post; "Use findings in a comment"; choose a claim and "Include source links"; "Draft with 1 finding"; then "New drafts". The second request holds no finding. "Try again" after an error does keep them. No criterion of R-027 speaks about this | open | none |
+| D-015 | A lint test runs into its limit of 30 s on the CI runner, which makes the job `quality` red and skips size and manifest | minor (tests) | CI run 52526363636, `tests/lint/rules.test.ts:305` | **fixed**, two green runs (2.9) | 51b2bb6 |
+| D-016 | After "Replace edits" the focus is lost: neither "Cancel" nor the new drafts get it | minor | Get drafts; change one; "New drafts"; "Replace edits". `document.activeElement` was the body during the request and after it. Without a change it worked. See 2.9 for the severity | **fixed**, checked by QA (2.10) | 479d8ec |
 
 Open blocker/critical: **0** in the first release. **1** critical (H1) for every build with in-page mode.
 
-Open in the first release: **0 blocker, 0 critical, 1 major** (D-002, accepted by the owner), **9 minor** (D-004, D-006 to D-010, D-012, D-014, D-015). In-page only: 1 critical (H1).
+Open in the first release: **0 blocker, 0 critical, 1 major** (D-002, accepted by the owner), **8 minor** (D-004, D-006 to D-010, D-012, D-014). In-page only: 1 critical (H1).
 
-Earlier: on 48cc683 2 major and 8 minor, in-page only 1 critical and 1 minor; on 2cae822 1 major and 8 minor.
+Earlier: on 48cc683 2 major and 8 minor, in-page only 1 critical and 1 minor; on 2cae822 1 major and 8 minor; on 462ce7a 1 major and 9 minor (with D-015); on a909cc6 1 major and 9 minor (D-015 fixed, D-016 new).
 
-**Advice:** nothing open has to be repaired before this build leaves QA. But CI has to be green on the commit that is released, as `docs/release/checklist.md` asks, so D-015 comes first. D-006 should be done before the store review, because the store asks for the narrowest permissions.
+**Advice:** nothing open has to be repaired before this build leaves QA. CI has to be green on the commit that is released, as `docs/release/checklist.md` asks; it is on 479d8ec. D-006 should be done before the store review, because the store asks for the narrowest permissions.
 
 ## 9. Sign-off
 | Role | Name | Decision | Date |
 |---|---|---|---|
 | Product owner | Project owner | Pending gate review | open |
 
-Nobody has accepted this release candidate yet.
+The decision in the table is left to the gate review; QA does not fill it in.
+
+**The owner's answer, 2026-12-29, as the conductor reports it.** I did not see the conversation. The conductor asked two questions in chat:
+1. Does the owner sign off the first release with its stated limits: no floating chat in the page, 9 small defects, not tried with real AI, LinkedIn or real people? The conductor said that this is no permission to release.
+2. Will the owner try a screen reader for about 10 minutes with written steps, or accept that it is skipped for the first release?
+
+The conductor recommended to sign off, and to try the screen reader before the release. The whole answer was: **"ok"**. The conductor reads it as agreement with that recommendation: the product owner signs off the first release for QA. It is **not permission to deploy**.
+
+What the answer does not cover:
+- **D-016** was found afterwards and is repaired. The conductor says that the owner has been told about it and its repair in chat, and has not answered. So no agreement is recorded. Of the 9 small defects in the question, D-015 is fixed too; the other 8 are the ones still open.
+- D-002 (major) was not among the 9. The owner accepted it separately, earlier on the same day (section 8).
 
 ## 10. Not run
 | Check | Why | Who |
 |---|---|---|
-| Every suite on 462ce7a by QA | The conductor ran them at that time on the same computer. CI is the source for the others; its job `quality` is red | Conductor; QA on request |
-| A green CI run; the nightly workflow in CI | Both runs so far are red; I saw no nightly run | Conductor, then QA reads it |
-| NVDA, VoiceOver, Windows and macOS in general | No machines; Orca was not tried | A person with those systems |
+| Every suite on 479d8ec by QA | Other heavy work on this computer. CI ran them all on 479d8ec, green; QA ran the first-release suite. Lighthouse and performance by QA are from 2cae822 | QA on request |
+| The nightly workflow on GitHub | `nightly.yml` has never run there. The same tests passed here on 2cae822 | Conductor, then QA reads it |
+| **Screen reader: open item for deployment** | No machines for NVDA and VoiceOver; Orca was not tried. The owner is to do appendix A before the release | Owner |
+| Windows and macOS in general | No machines | A person with those systems |
 | Real Ollama, KoboldCpp | Not installed here | QA on such a machine |
 | Real providers and their searches | Keys, cost and terms | Owner authorises |
 | Quality of drafts (≥ 30 posts) and verdicts (≥ 50 claims) with a real model | Needs a model | Owner or QA |
@@ -351,3 +429,98 @@ Nobody has accepted this release candidate yet.
 | Each numbered ASVS requirement | Only chapters with samples | Security reviewer, if wanted |
 
 **Before publishing**, `docs/release/checklist.md` still lists R1, R6, S1, the address of the privacy policy and the consent text as open. A Go of QA settles none of them.
+
+## Appendix A. Trying Luddy with a screen reader
+**Time:** about 10 minutes once everything is prepared (an estimate; nobody has done it yet). **Costs:** nothing. It uses a made-up AI on your computer and no real post.
+
+The words in quotes come from a909cc6, and steps 12 to 16 again from 479d8ec: I walked these steps in Chromium with the panel page in a tab, and read what the page offers to a screen reader. What is really spoken can differ in order and wording. That is what this try is for.
+
+### A.1 Prepare
+1. **Build** in the project folder. On Windows use Git Bash for this line. `pnpm install` and Node 24 are needed once.
+
+   ```bash
+   LUDDY_IN_PAGE=off LUDDY_GEMINI=off LUDDY_SEARCH_SERVICES=none pnpm build
+   ```
+
+2. **Save the made-up AI** outside the project as `made-up-ai.mjs`, and start it with `node made-up-ai.mjs`. It says "The made-up AI is ready."
+
+   ```js
+   // A made-up AI for the screen reader try. It costs nothing and sends nothing anywhere.
+   import { createServer } from "node:http";
+   const SAMPLE = "Last winter our whole planning team rebuilt the depot schedule by hand, twice.";
+   const answers = {
+     ok: { ok: true },
+     "counterpoint,insight,question": {
+       insight: "Small teams hear about a problem sooner, so they often fix it sooner.",
+       question: `${SAMPLE} Did your team see the same?`,
+       counterpoint: "More releases are not always better for the people who use them.",
+     },
+     text: { text: "Small teams often fix problems sooner." },
+     "claims,opinions,summary": {
+       summary: "The post says that small teams release more often.",
+       opinions: ["Small teams are better."],
+       claims: [{ text: "Small teams release twice as often.", query: "release frequency small teams" }],
+     },
+   };
+   createServer(async (request, response) => {
+     if (request.method !== "POST") return response.writeHead(404).end();
+     let body = "";
+     for await (const part of request) body += part;
+     const asked = JSON.parse(body).response_format?.json_schema?.schema?.required ?? [];
+     const content = JSON.stringify(answers[[...asked].sort().join()] ?? {});
+     response.writeHead(200, { "content-type": "text/event-stream" });
+     const send = (choice) => response.write(`data: ${JSON.stringify({ choices: [choice] })}\n\n`);
+     setTimeout(() => {
+       send({ delta: { content }, finish_reason: null });
+       send({ delta: {}, finish_reason: "stop" });
+       response.end("data: [DONE]\n\n");
+     }, 1500);
+   }).listen(8123, "127.0.0.1", () => console.log("The made-up AI is ready. Stop it with Ctrl+C."));
+   ```
+
+3. **Use a new Chrome profile**, so no other data is touched.
+4. **Start the screen reader.** Then load Luddy: open `chrome://extensions`, turn on "Developer mode", choose "Load unpacked" and take the folder `.output/production/chrome-mv3`. A tab with the setup opens.
+
+| | NVDA, Windows | VoiceOver, macOS | Orca, Linux |
+|---|---|---|---|
+| Start and stop | Ctrl+Alt+N; stop with NVDA+Q | Cmd+F5 | Super+Alt+S on GNOME, or run `orca` |
+| Read on | Down arrow | Ctrl+Option+Right arrow | Down arrow |
+| Next heading | H | Ctrl+Option+Cmd+H | H |
+| Next control | Tab | Tab | Tab |
+| Press a button | Enter | Ctrl+Option+Space | Enter |
+| See the spoken words | Tools, Speech viewer | Caption panel, on by default | none |
+
+Between the page and the side panel, use F6.
+
+### A.2 Steps
+| No. | Do this | You should hear | Result (yes / no) | What you heard instead |
+|---|---|---|---|---|
+| 1 | **Consent.** In the setup tab, read from the top | "Step 1 of 4", heading "Before you start", five points that are headings, buttons "I am 18 or older and I agree" and "Not now" | | |
+| 2 | Choose "I am 18 or older and I agree" | Heading "Where should Luddy appear?" | | |
+| 3 | Choose "Continue" without a choice | "Choose where Luddy should appear." | | |
+| 4 | Choose "Side panel only", then "Continue" | Heading "Connect an AI" | | |
+| 5 | **Connect.** Choose "OpenAI-compatible". Base URL `http://127.0.0.1:8123/v1`, Model `made-up`, no key. "Test connection". Chrome asks for access to 127.0.0.1: "Deny" has the focus, choose "Allow" | Each field by its name; Chrome's question; "Testing the connection to OpenAI-compatible"; "Connected. made-up replied." | | |
+| 6 | "Continue", then "Skip" | Heading "How should drafts sound?", then "Luddy is ready." | | |
+| 7 | **Drafts.** Open the panel with Alt+Shift+L (or the Luddy button of Chrome). Go to "Draft comments" and press it with no text | Heading "Luddy", tabs "Draft" and "Research"; then the field "Post text" with "Add the post text first." | | |
+| 8 | Type "Small teams release twice as often as large ones." and press "Draft comments" | "Cancel"; "Writing three drafts with 127.0.0.1:8123, made-up"; "Three drafts are ready."; heading "Drafts for …" | | |
+| 9 | Go through the three drafts with Tab | "Add insight", expanded; field "Draft: Add insight"; "Ask a question" and "Offer a counterpoint", collapsed | | |
+| 10 | **Change.** Press "Shorter", then "Undo" | "Making this draft shorter", "Shortened."; after "Undo" the field "Draft: Add insight". No word that it was undone | | |
+| 11 | **Copy.** Press "Copy" | "Copied. Paste it into LinkedIn's comment box." | | |
+| 12 | Type something into the draft. Press "New drafts", then "Replace edits" | "New drafts will replace your edits."; "Cancel"; "Writing three drafts with …"; "Three drafts are ready."; heading "Drafts for …". Before 479d8ec the reader's place was lost here (D-016) | | |
+| 13 | **Settings.** Press "Settings" in the panel. In the new tab go to "Your voice", "Add a sample", and enter as Sample 1: "Last winter our whole planning team rebuilt the depot schedule by hand, twice." Press "Save voice" | Heading "Your voice"; the menu says which page is the current one; field "Sample 1"; "1 sample set" | | |
+| 14 | Back in the panel press "New drafts" | "Three drafts are ready. Ask a question: This draft may repeat words from one of your writing samples. Check it before you use it." **Known, D-004:** the closed draft "Ask a question" itself gives no sign; the warning is there again when you open it | | |
+| 15 | **Error.** Stop the made-up AI with Ctrl+C. Press "New drafts" | "127.0.0.1:8123 is having problems. Try again later or switch provider."; then the button "Switch provider". The drafts are still there | | |
+| 16 | **Research.** Start the made-up AI again. Tab "Research", then "Research this text" | "Reading the text", "Finding claims", "1 claim, not verified"; heading "Summary"; heading "Claim 1: Not verified" | | |
+
+### A.3 Judge and clean up
+| Question | Answer |
+|---|---|
+| Date, system, screen reader and version, Chrome version | |
+| Commit (`git rev-parse --short HEAD`) | |
+| Could you finish steps 1 to 6, 7 to 12, and 16 without looking at the screen? | |
+| Was a message missing, spoken twice, or cut off? At which step? | |
+| Step 12: where was the reader after "Replace edits"? | |
+
+- A journey that cannot be finished is a blocker. A missing message is major (`standards/accessibility.md` section 7). Both stop the release.
+- One system answers only for itself. The plan names NVDA and VoiceOver; Orca alone does not replace them.
+- Afterwards remove Luddy in `chrome://extensions`, stop the made-up AI, and give the two tables to QA.
