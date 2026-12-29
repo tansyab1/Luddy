@@ -49,7 +49,7 @@ const WITH_SCHEME = new RegExp(
     `(?<![a-z\\d])data:[a-z]+/[a-z\\d.+\\-]+[;,][^${NOT_IN_ADDRESS}]*`,
     // The URL parser of a browser takes any sign for a user name: "https://'@1249763844". It needs no
     // slash either. So whatever stands there is an address up to the next space, if it says anything.
-    "(?:[a-z][a-z\\d+.\\-]{0,20}:(?://|\\\\\\\\)|https?:|(?<![a-z\\d])(?:ftp|wss?|mailto|javascript|vbscript):)(?=\\S*[\\p{L}\\p{N}])\\S+",
+    "(?:[a-z][a-z\\d+.\\-]{0,20}:(?://|\\\\\\\\)|https?:|(?<![a-z\\d])(?:ftp|wss?|mailto|javascript|vbscript):)(?=\\S*[\\p{L}\\p{N}\\p{Extended_Pictographic}])\\S+",
   ].join("|"),
   "giu",
 );
@@ -218,12 +218,12 @@ function placesOfNames(text: string): readonly Place[] {
   });
 }
 
-/** Without overlaps, in the order of the text. */
+/** Without overlaps, in the order of the text. Two that touch are one. */
 function joined(places: readonly Place[]): readonly Place[] {
   const done: Place[] = [];
   for (const place of places.toSorted((one, other) => one.start - other.start)) {
     const last = done.at(-1);
-    if (!last || place.start >= last.end) done.push(place);
+    if (!last || place.start > last.end) done.push(place);
     else done.splice(-1, 1, { start: last.start, end: Math.max(last.end, place.end) });
   }
   return done;
@@ -261,12 +261,37 @@ function withoutLastMarks(text: string, { start, end }: Place): Place {
   return { start, end: last };
 }
 
+/** `text` with spaces instead of `places`, so that every other letter keeps its place. */
+function without(places: readonly Place[], text: string): string {
+  let rest = "";
+  let from = 0;
+  for (const { start, end } of places) {
+    rest += text.slice(from, start) + " ".repeat(end - start);
+    from = end;
+  }
+  return rest + text.slice(from);
+}
+
+/** The whole words, from space to space, in which one of `places` begins. */
+function wordsWith(places: readonly Place[], text: string): readonly Place[] {
+  let next = 0;
+  return Array.from(text.matchAll(/\S+/g)).flatMap(({ index: start, 0: word }) => {
+    const end = start + word.length;
+    const before = next;
+    while ((places[next]?.start ?? Infinity) < end) next += 1;
+    return next > before ? [{ start, end }] : [];
+  });
+}
+
 function placesIn(text: string): readonly Place[] {
   const withScheme = Array.from(text.matchAll(WITH_SCHEME), ({ index, 0: found }) => ({
     start: index,
     end: index + found.length,
   }));
-  const places = joined([...withScheme, ...placesOfNames(text)]);
+  const found = joined([...withScheme, ...placesOfNames(text)]);
+  // Glued to a link, a name has no ending: "a.comhttps:x@1". It has one when the link is taken out.
+  const left = placesOfNames(without(found, text));
+  const places = joined([...found, ...wordsWith(left, text)]);
   return joined(withRealHost(text, places)).map((place) => withoutLastMarks(text, place));
 }
 

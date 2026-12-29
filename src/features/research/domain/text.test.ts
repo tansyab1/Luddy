@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { cleanLine, cleanText } from "./text";
+import { findAddresses } from "@/features/drafting/domain/web-addresses";
+import { MANY_ROUNDS, linksWithHost, randomFrom } from "../../../../tests/setup/made-up-drafts";
+import { cleanLine, cleanQuery, cleanText } from "./text";
 
 describe("model text in research", () => {
   it.each([
@@ -15,6 +17,46 @@ describe("model text in research", () => {
     for (const sign of ["'", "(", "(x)", "”", ":p"]) {
       const text = `See https://booking.com${sign}@1249763844 now`;
       expect(cleanText(text, ["https://booking.com"]), text).not.toMatch(/booking|1249763844/);
+    }
+  });
+
+  it.each([
+    "See evil .com and a.com now",
+    "https:// :x@1249763844/login and evil.com",
+    "See evil(b.com).com now",
+    "See evil[b.com].com now",
+    "See evil ( b.com ) .com now",
+    "See evil。com now",
+    "See @b.org.comhttps:x now",
+  ])("puts no address together from what is left: %s", (text) => {
+    for (const cleaned of [cleanText(text), cleanQuery(text)]) {
+      expect(findAddresses(cleaned), cleaned).toEqual([]);
+      expect(linksWithHost(cleaned), cleaned).toEqual([]);
+    }
+  });
+
+  it("puts no address together from made-up parts", MANY_ROUNDS, () => {
+    const parts = [
+      "evil",
+      ".com",
+      "a.com",
+      "https:",
+      "//",
+      ":x",
+      "@",
+      "1249763844",
+      "(",
+      ")",
+      "[",
+      "]",
+    ];
+    const all = [...parts, " ", " ", " ", ".", ",", "me@b.org", "\n", "https://c.com/x"];
+    const random = randomFrom(20261229);
+    for (let round = 0; round < 5_000; round += 1) {
+      const text = Array.from({ length: 10 }, () => all[random.below(all.length)]).join("");
+      for (const cleaned of [cleanText(text), cleanQuery(text)]) {
+        expect(findAddresses(cleaned), JSON.stringify([text, cleaned])).toEqual([]);
+      }
     }
   });
 

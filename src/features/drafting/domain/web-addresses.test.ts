@@ -8,6 +8,7 @@ import {
   SIGNS,
 } from "../../../../tests/setup/made-up-drafts";
 import { cleanDraft } from "./text";
+import { findAddresses } from "./web-addresses";
 
 const GAP = drafting.linkGap;
 
@@ -198,4 +199,31 @@ describe("the time for a very long text", () => {
     },
     60_000,
   );
+});
+
+describe("what is left when the addresses are taken out (AC-005d)", () => {
+  const isClean = (text: string) => {
+    const cleaned = cleanDraft(text);
+    expect(findAddresses(cleaned), JSON.stringify([text, cleaned])).toEqual([]);
+    // Signs alone, such as "https:()", are no host that can exist.
+    const links = linksWithHost(cleaned).filter((link) => /[\p{L}\p{N}]/u.test(new URL(link).host));
+    expect(links, JSON.stringify([text, cleaned])).toEqual([]);
+  };
+
+  it.each([
+    "See a.comhttps:x@1249763844 now",
+    "See 1.2.3.4https://b.com now",
+    "See www.a.orghttps://b.com now",
+    "See a.comftp:me@b.org now",
+    "See a.com.1.2.3.4 now",
+  ])("holds no name that was glued to a link: %s", isClean);
+
+  it("holds no address, for made-up parts", MANY_ROUNDS, () => {
+    const parts = ["evil", ".com", "a.com", "1.2.3.4", "https:", "//", ":x", "@", "1249763844"];
+    const all = [...parts, "(", ")", "[", "]", " ", " ", ".", ",", "me@b.org", "https://c.com/x"];
+    const random = randomFrom(20261230);
+    for (let round = 0; round < 5_000; round += 1) {
+      isClean(Array.from({ length: 10 }, () => all[random.below(all.length)]).join(""));
+    }
+  });
 });
