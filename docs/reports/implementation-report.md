@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Period | 2026-12-23 → 2026-12-29 |
-| Commit range | From the first commit of branch `build/luddy` to ab848b9. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da, 529012f, 6ca8931, b0e22cb, e6a84b6, a88b523 and ab848b9. This report was finished in a commit of its own after them, which changes documents only |
+| Commit range | From the first commit of branch `build/luddy` to 48cc683. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da, 529012f, 6ca8931, b0e22cb, e6a84b6, a88b523, ab848b9, 5ff0990 and 48cc683. This report was finished in a commit of its own after them, which changes documents only |
 | CI run | **Not run.** CI needs a push to GitHub by the project owner. All results below are local runs |
 
-**In short.** All 87 tasks are built. Every check passed on fresh clones of ab848b9, the last commit that changes code or tests; the Chromium suite had one red test in its first run, whose recording holds a change of the computer's network, and was green in the second (section 2): format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). Three gate reviews failed, of 9519e6f, 529012f and b0e22cb; the fourth, of a88b523, passed. ab848b9 is newer than that review and was judged by nobody but the conductor. The major findings are dealt with: every changed draft keeps its addresses, a link that a model makes up becomes a gap whatever signs it holds, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
+**In short.** All 87 tasks are built. Every check passed on fresh clones of 48cc683, the last commit that changes code or tests, in its first run (section 2): format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). Three gate reviews failed, of 9519e6f, 529012f and b0e22cb; the fourth, of a88b523, passed. Three commits are newer than that review: ab848b9, which a separate security reviewer read, 5ff0990 with the mark that the owner chose, and 48cc683, which fixes what that reviewer found and was read by the conductor only. The major findings are dealt with: every changed draft keeps its addresses, a link that a model makes up becomes a gap whatever signs it holds, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
 
 **How to read it.** The first part of section 2 is the run on the final code. Results without a named run come from the run of T-087 on 53931b7. Every other number, above all the RED and GREEN columns of section 1, comes from the earlier run in which that task was built. The full history with every review, screenshot note and old check result is in [implementation-history.md](implementation-history.md); nothing was dropped from it.
 
@@ -115,14 +115,28 @@ All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR c
 | T-087 | NR-005, NR-013, NR-014, NR-123 | done; the red test of `test:e2e:first-release` passed in a later run (section 2) | none | N/A, no new code but one list in `package.json`: `scripts/ci-workflow.test.ts` `1 failed \| 17 passed (18)` | `18 passed (18)`, and section 2 |
 | Security review and gate review of 9519e6f | R-027, NR-005, NR-111 | done | none | `vitest run --project node src/features/drafting/domain/withheld-links.test.ts` against the code of 9519e6f: `36 failed \| 10 passed (46)`, for example "expected 'https://example.com:x@1249763844' to be 'https://example.com: x@1249763844'" | Same command: `46 passed (46)`; the rest in section 2 |
 
+### Review of ab848b9, and the new mark
+A separate security reviewer compared a88b523 and ab848b9. The fixes are in 48cc683.
+
+| Finding | What was done |
+|---|---|
+| Medium, new in ab848b9: a changed draft could lose the end of the user's own address if another name was glued to it, as in `https://x.io/(a)mine.com:80详情.中国` | An address goes on to the end of what begins in it. The reviewer's probe on the new code, 36,970 drafts: no address lost, and nothing worse than on a88b523 |
+| Low to medium, older: a scheme behind a port stood free when the name before it was taken out, as in `evil.zip:80javascript:alert(1)` | The second look finds everything that the first one finds |
+| Low, older: a cut address in `a.com)www.example.orgé.com`, and rare names in full-width letters that stayed | Closed by the same two changes |
+| Cosmetic: a space more or less where research took an address out | Nothing changed |
+
+RED for these fixes, `web-addresses.test.ts` and `withheld-links.test.ts`: `10 failed \| 422 passed (432)`; two of the ten, with made-up parts, asked for too much and were corrected afterwards. GREEN, whole suite: `5413 passed \| 11 skipped (5424)`. The reviewer found no ordinary sentence that lost a word, and the time stays linear up to 500,000 characters.
+
+**The mark.** The owner chose direction A of `design/logo` on 2026-12-29 (5ff0990). RED `1 failed (1)`, then green. 128 stored pictures were made again: the conductor compared all of them with the old ones, and they differ in the mark only, apart from at most 14 pixels by at most 5 of 255 steps. The pictures alone had not noticed the new mark, because it is smaller than their tolerance of 1 %; `luddy-mark.test.tsx` holds the shape now.
+
 ### Fourth gate review, of a88b523
-Result PASS with six minor findings. The fix of the first is in ab848b9, **after the review**; QA is asked to look at it.
+Result PASS with six minor findings. The fix of the first is in ab848b9, **after the review**.
 
 | Finding | What was done |
 |---|---|
 | 1, minor: in research texts, words on both sides of a removed address could join to a new one: `evil .com and a.com` became `evil.com and` | A removed address leaves a space, and only marks at the end of a word move to the word before them. The same in search queries. Tests with made-up parts showed more of this kind, also in drafts: `a.comhttps:x@1249763844` left `a.com`. A word that still holds an address after the first one is taken out now goes as a whole. RED on the code of a88b523, `web-addresses.test.ts` and research `text.test.ts`: `9 failed \| 380 passed (389)`; four cases were added after that run. GREEN, whole suite: `5402 passed \| 11 skipped (5413)` |
 | 2, minor: inexact words about the red tests, and unstable tests without a name to watch them | Corrected; the tests are listed in section 6 |
-| 3, minor: `/mynetwork` and `custom-invite` are not confirmed | **Open for the owner** (section 6) |
+| 3, minor: `/mynetwork` and `custom-invite` are not confirmed | Confirmed by the owner on 2026-12-29 (section 6) |
 | 4, minor: approved documents with old statements | **Open.** They need one approved change before a release (section 6) |
 | 5 and 6, minor: letters directly before `ws:` or `ftp:` stay; rare needless gaps such as "FTP:21" | Accepted by the reviewer, nothing changed |
 
@@ -135,7 +149,7 @@ Result FAIL with one major finding. The fix is in e6a84b6.
 |---|---|
 | 1, major: `https://'@1249763844/login` in the answer of a model did not become a gap, in new and in changed drafts | Behind a scheme everything up to the next space is an address now, whatever sign comes first. While fixing it, two more ways were found and closed: the same without slashes (`https:x@1249763844`), and an address of the user with signs and `@` behind it in the texts of research, which keep the user's addresses by the same list. In the tests the URL parser is the judge, not a list of signs. RED on the old code, `web-addresses.test.ts` and `draft-jobs.test.ts`: `71 failed \| 438 passed (509)`. GREEN, whole suite: `5388 passed \| 11 skipped (5399)` |
 | 2, minor: the red run on 6ca8931 had two causes, and the files of a RED run were not named | Both corrected in this report |
-| 3, minor: `/mynetwork` and `custom-invite` are not confirmed | **Open for the owner** (section 6) |
+| 3, minor: `/mynetwork` and `custom-invite` are not confirmed | Confirmed by the owner on 2026-12-29 (section 6) |
 | 4, minor: approved documents with old statements | **Open.** They need one approved change before a release (section 6) |
 
 Beyond the tests in the repository, a probe of the conductor made 396,000 answers for new drafts and research texts, and 191,000 for changed drafts. No made-up link with a host stayed. The probe is not in the repository. One thing is left alone: letters directly before a scheme, such as `xws:x@1249763844`. The URL parser reads the whole word as another scheme without a host.
@@ -148,7 +162,7 @@ Result FAIL with one major finding. The fixes are in 6ca8931.
 | 1, major: in a draft without source links, a model could make the user's own address lead to another server, for example with `(x)@1249763844` behind it | Every changed draft takes the way that drafts with source links took: the model gets no address, and code puts each one back unchanged. RED on the old code, in `withheld-links.test.ts`, `draft-jobs.test.ts`, `findings-input.test.ts` and `disclosure.test.tsx`: `106 failed \| 111 passed (217)`. Some of these tests were corrected after that run; the reviewer got `104 failed` with the three files about drafts. GREEN: 217 of 217, and `5289 passed \| 11 skipped` for the whole suite. The cases are two addresses, 17 signs and three endings through the real job, and made-up drafts through the job with and without source links |
 | 2, minor: three outdated places in this report | Corrected |
 | 3, minor: two consent texts with one version | Each has its own, 2 and 3. After an update to a build with the other text the consent is asked again, also from in-page to side panel only; `build-parts.spec.ts` shows it |
-| 4, minor: "Private pages" was accepted by the conductor; T-014 had no date | Named as an exception in section 5; the date is there |
+| 4, minor: "Private pages" was accepted by the conductor; T-014 had no date | Confirmed by the owner on 2026-12-29; the date is there |
 | 5, minor: the privacy policy draft named only the page with invitations | It names My Network and the page for a note |
 | 6, minor: approved documents with old statements | **Open.** They need one approved change before a release (section 6) |
 
@@ -198,24 +212,25 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | 6: what `stay-inside.mjs` covers | Tried: Vite took a script, and Tailwind a style, from a `node_modules` above the build folder into a package. Such a folder now stops the command. `release/README.md` names this, what is still open, and that deleting `.output` removes the lock |
 
 ## 2. Checks actually run
-### Run on the final code, ab848b9
-**State that was checked.** Three fresh `git clone`s at ab848b9 on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The three clones ran at the same time; performance and Lighthouse ran afterwards, alone. The Chromium suite ran twice, see below the table.
+### Run on the final code, 48cc683
+**State that was checked.** Three fresh `git clone`s at 48cc683 on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The three clones ran at the same time; performance and Lighthouse ran afterwards, alone. No test was repeated and none was red.
 
 | Check | Command | Result | Output |
 |---|---|---|---|
 | Format, lint, types, tokens | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check` | pass | exit 0 each |
-| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 169 passed (169)`, `Tests 5402 passed \| 11 skipped (5413)`. Lines 95.73 %, branches 92.28 %, functions 95.84 %, statements 94.76 % |
+| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 170 passed (170)`, `Tests 5413 passed \| 11 skipped (5424)`. Lines 95.73 %, branches 92.30 %, functions 95.84 %, statements 94.78 % |
 | Sizes, manifest | `pnpm size`, `pnpm check:manifest` | pass | exit 0 each |
 | Dependencies, secrets | `pnpm audit:deps`, `pnpm secrets:scan` | pass | `No known vulnerabilities found`; `no leaks found`, twice |
-| Browser, Chromium and production build | `pnpm test:e2e` | **1 red, then pass** | First run `1 failed`, `373 passed`. Second run `374 passed (1.4m)`, `7 skipped` |
-| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `340 passed (2.7m)`, `2 skipped` |
-| First release | `pnpm test:e2e:first-release` | pass | `119 passed (47.1s)`, `3 skipped` |
-| Pictures | `pnpm test:visual` | pass | `29 passed (22.3s)` |
-| Performance | `pnpm test:perf` | pass | `6 passed (1.1m)` |
+| Browser, Chromium and production build | `pnpm test:e2e` | pass | `374 passed (3.0m)`, `7 skipped` |
+| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `340 passed (4.2m)`, `2 skipped` |
+| First release | `pnpm test:e2e:first-release` | pass | `119 passed (48.3s)`, `3 skipped` |
+| Pictures | `pnpm test:visual` | pass | `29 passed (14.4s)` |
+| Performance | `pnpm test:perf` | pass | `6 passed (1.2m)` |
 | Lighthouse | `pnpm test:lighthouse` | pass | performance 100 and accessibility 100 on three pages |
-| Nightly | `pnpm test:e2e:nightly` | pass | `4 passed (4.5m)` |
+| Nightly | `pnpm test:e2e:nightly` | pass | `4 passed (4.4m)` |
 
-- **The red test of the first Chromium run,** `edits.spec.ts:19`, "an edit is stored if the page closes right after it": the recording holds `net::ERR_NETWORK_CHANGED`. The request for the drafts was cut off, so the test ended before it typed anything; no edit was lost. Repeated 60 times with its build: `120 passed`.
+- **Red run on 5ff0990, the commit before,** Chrome 116: `1 failed`, `339 passed`. In `in-page-safety.spec.ts:56`, "dialog", the open dialog covered Luddy's button for 23 s, so the test could not click it. That may be a **real defect of in-page mode** (section 6). All other suites were green.
+- **The red test of the first Chromium run on ab848b9,** `edits.spec.ts:19`, "an edit is stored if the page closes right after it": the recording holds `net::ERR_NETWORK_CHANGED`. The request for the drafts was cut off, so the test ended before it typed anything; no edit was lost. Repeated 60 times with its build: `120 passed`.
 - **The red tests of the runs on a88b523 and e6a84b6.** On a88b523 Chromium was red first and green second; Chrome 116 was green first and red in a second run that was not needed. Another project ran its own browser tests and containers on this computer at the same time; the load was up to 89 on 32 cores.
   - a88b523, Chromium, `drafting.spec.ts:63`: the recording holds `net::ERR_NETWORK_CHANGED`. The system log has 28 new network interfaces of containers during that run. This is the known low defect in section 6.
   - a88b523, Chrome 116, `in-page-safety.spec.ts:56`, "named-box": `page.goto: Page crashed`. The cause is **not known**. The system log shows no crash or lack of memory. Repeated 40 times: `40 passed`.
@@ -246,7 +261,7 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | Pictures of the same specs, Chromium | `playwright test --project=chromium --workers=4 --grep @visual` | pass | `3 passed (15.7s)`, pictures unchanged |
 
 - **One red run before that:** the same specs without `--grep-invert`: `3 failed`, `2 skipped`, `47 passed (58.9s)`. The three are picture tests on Chrome 116, for which no pictures exist; the project's own command leaves them out. It was a mistake in the command.
-- The complete suites were not run on this state, but later on ab848b9, see above.
+- The complete suites were not run on this state, but later on 48cc683, see above.
 
 ### Runs of the conductor on 9519e6f
 Reported by the conductor, before the fixes above.
@@ -411,7 +426,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | NR-104 Closed root, trusted events | **no, not as intended**; does not touch the first release | The measure holds in `page.production.spec.ts` and `in-page-safety.spec.ts`: the root is closed and made-up clicks do nothing. But `window.find()` tells a page what stands in the card (H1) |
 | NR-105 No LinkedIn control activated | yes, on made-up pages; not in the first release | `rules.test.ts`; the spies run after every browser test |
 | NR-106 No reading before activation | yes, on made-up pages; not in the first release | `trigger.spec.ts`, `find-posts.test.ts` |
-| NR-107 Consent and notice in the worker | yes | `gate.test.ts`, `security-core.spec.ts`. The owner has decided which LinkedIn paths are private; `/mynetwork` and `custom-invite` are to be confirmed (section 6) |
+| NR-107 Consent and notice in the worker | yes | `gate.test.ts`, `security-core.spec.ts`. The owner has decided which LinkedIn paths are private; `/mynetwork` and `custom-invite` were confirmed on 2026-12-29 (section 6) |
 | NR-108 Manifest snapshot | yes | `pnpm check:manifest`, `check-manifest.test.ts` |
 | NR-109 Only the shown destination | yes | `guarded-fetch.test.ts`, `jobs.test.ts`, `side-panel.spec.ts` |
 | NR-110 Least data per call | yes | `pnpm test:contract`: `native-search.test.ts`, `openai.test.ts`; `findings-input.test.ts` |
@@ -555,7 +570,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 - Not looked at: forced colours, and the panel inside Chrome's own side panel (one test writes drafts there; look, keyboard and axe are checked in a tab).
 
 ## 5. Deviations from spec
-219 entries: 164 accepted by the conductor, 55 decided by the owner, none open. The texts without a document stand in `docs/reports/texts-for-review.md`. The conductor is the AI that leads the build, not a person. It read each entry and accepted only technical ones: files, tests, tools, contracts and stricter rules. Entries about texts, privacy, safety, cost or scope went to the owner, with one exception: "Private pages", which refuses more than the owner had named and waits for a confirmation. "Owner" means an answer of the project owner in the session on that date. On 2026-12-29 the last 49 were put to the owner as six groups with a recommendation each, and as the list of texts, with two questions: whether the recommendations hold, and whether all texts are approved. The answer to both was "OK", without an exception. None of this approves a release.
+220 entries: 163 accepted by the conductor, 57 decided by the owner, none open. The texts without a document stand in `docs/reports/texts-for-review.md`. The conductor is the AI that leads the build, not a person. It read each entry and accepted only technical ones: files, tests, tools, contracts and stricter rules. Entries about texts, privacy, safety, cost or scope went to the owner. "Private pages", which refuses more than the owner had named at first, was confirmed by the owner on 2026-12-29. "Owner" means an answer of the project owner in the session on that date. On 2026-12-29 the last 49 were put to the owner as six groups with a recommendation each, and as the list of texts, with two questions: whether the recommendations hold, and whether all texts are approved. The answer to both was "OK", without an exception. None of this approves a release.
 
 | Item | Deviation | Reason | Approved by |
 |---|---|---|---|
@@ -585,7 +600,8 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-016 to T-020 files | Not in the task lists: `disclosure.ts`, `session-area.ts`, `uuid.ts`, `address.ts`, `network-failure.ts`, test helpers, `security-core.spec.ts` and its support files. `messaging/errors.ts` got `AppFailure` | Shared by several tasks, or needed for proof in a real browser | conductor, 2026-12-29 |
 | T-017 session key | For a session-only key IndexedDB keeps a note with ID, origin and mode. It holds no part of the key and not its last four characters | The task says a session key leaves nothing in IndexedDB. The contract needs the state `gone` after Chrome was closed, and that needs a note | owner, 2026-12-29 |
 | T-018 last edit | "Oldest" workspace means the one that was not changed for the longest time | No document defines it | conductor, 2026-12-29 |
-| T-019 paths | From LinkedIn the gate refuses private pages (any part of the path that is exactly `messaging`, `inbox`, `mynetwork` or `custom-invite`, and `sales/chat`) and accepts every other path. Decided, see section 6 | Architecture §7.1 rule 1 says "on a supported path", but no approved document lists them | owner, 2026-12-25: also refuse `/sales/chat` and invitations; all other paths stay allowed |
+| T-019 paths | From LinkedIn the gate refuses private pages (any part of the path that is exactly `messaging`, `inbox`, `mynetwork` or `custom-invite`, and `sales/chat`) and accepts every other path. Decided, see section 6 | Architecture §7.1 rule 1 says "on a supported path", but no approved document lists them | owner, 2026-12-25: also refuse `/sales/chat` and invitations; all other paths stay allowed; 2026-12-29: also all of `/mynetwork` and `custom-invite` |
+| Mark, 5ff0990 | The mark is "Note in the corner" of `design/logo`, no longer an L with a dot | `docs/design/design-system.md` §6 shows the old one. It is approved and needs an approved change | owner, 2026-12-29 |
 | T-019 without consent | These messages work without consent: `state.get`, `worker.health`, `page.open-setup`, `consent.*`, `data.*`, `secret.delete`, `voice.delete` | The user must be able to set up, look and delete without agreeing. Architecture rule 3 names no exception | owner, 2026-12-29 |
 | T-019 Zod | `errors.ts` switches off Zod's code generation | Zod tries `new Function` at start-up. The CSP refuses that and reports a violation | conductor, 2026-12-29 |
 | Review fix M3, too strict | `/posts/messaging`, `/company/inbox` and similar pages are private now. An earlier test said that `/posts/messaging` is not; it was changed | The review asks for any part of the path. Refusing too much is the safe side | conductor, 2026-12-29 |
@@ -776,7 +792,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | Review of 9519e6f, low d | A draft of links only says "This draft has only links, so there is nothing to change." The policy reasons have a new one, `only_links`, that RS-16 does not name | The old text gave no cause. Changed on 2026-12-29 in db0c9da | owner, 2026-12-29 |
 | Review of 9519e6f | `pendingIntentId` is gone from the session store | Only tests used it | conductor, 2026-12-29 |
 | Consent text (OB1) | A build without in-page mode says "Luddy reads only the text you select or paste. It does not read in the background, private messages or profiles." Its fourth point says "Text you select or paste is sent as it is, including any names." The version of this text is 2; the text of a build with in-page mode has version 3, so that a consent to one never counts for the other. Builds with in-page mode keep the text of ux-spec | Such a build cannot read a post. ux-spec itself is unchanged and needs an approved change | owner, 2026-12-25. The words of the fourth point: owner, 2026-12-29 |
-| Private pages | My Network as a whole and the page for an invitation note are private too. The owner named invitations on 2026-12-25, not these addresses | The reviewer says that pending invitations and their notes are listed there. The owner had left all paths open that are not named, so this reads the word "invitations" more widely. The owner was told on 2026-12-29 and has not objected or confirmed | conductor, 2026-12-29 |
+| Private pages | My Network as a whole and the page for an invitation note are private too. The owner named invitations on 2026-12-25, not these addresses | The reviewer says that pending invitations and their notes are listed there. The owner had left all paths open that are not named, so this reads the word "invitations" more widely. The owner was asked on 2026-12-29 and agreed | owner, 2026-12-29 |
 | Private pages, text | On every private page, also with invitations and in the chat of Sales Navigator, Luddy says "Luddy is off on LinkedIn pages with private messages." ux-spec and requirements.md (AC-024) still have the older words | The older words were not true for invitations. Changed on 2026-12-29 in db0c9da | owner, 2026-12-29 |
 
 ## 6. Known issues & risks
@@ -789,13 +805,14 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 - **High, blocks any release with in-page mode (H1):** a page can find out what stands in the card with `window.find()`, letter by letter, and can write into the draft box with `document.execCommand` while the card has the focus. A page can also lay something over the card, so that a real click of the user costs money. The sentence "Page scripts cannot read the shadow root" in `docs/architecture/architecture.md` is wrong and needs an approved correction.
 - **Medium, in-page only:** text selected in LinkedIn's floating message window is accepted by the worker. In side-panel-only mode Luddy cannot see where a selection was made, so the gap is in the first release too.
 - **Low:** browser tests can fail when the network of this computer changes during a request (`ERR_NETWORK_CHANGED`), see section 2. Seen in `drafting.spec.ts:63` and `edits.spec.ts:19`.
-- **Low, unstable tests:** `in-page-safety.spec.ts:56` (the page crashed once on Chrome 116, cause not known) and `slice.spec.ts:240` (once too slow on Chrome 116). QA repeats both on a quiet computer; until then the conductor watches them.
+- **Not rated yet, in-page only:** once, on Chrome 116, a dialog of the page covered Luddy's button for as long as the test waited (`in-page-safety.spec.ts:56`, "dialog", on 5ff0990). The button may have been placed before the dialog was there. It does not touch the first release. QA looks at it.
+- **Low, unstable tests:** `in-page-safety.spec.ts:56` "named-box" (the page crashed once on Chrome 116, cause not known) and `slice.spec.ts:240` (once too slow on Chrome 116). QA repeats both on a quiet computer; until then the conductor watches them.
 - **Low:** in Chrome 116 up to half a second of typing can be lost if the panel closes while a draft has the focus.
 - **Low:** a key kept "only until Chrome closes" must be entered again if the worker ends between two writes after a test.
 
 ### Decisions the owner has to make
 1. **LinkedIn itself (R1, C1):** no one has compared Luddy with LinkedIn's terms, real markup or editor.
-2. **Allowed LinkedIn paths:** decided on 2026-12-25. Private pages, among them `/sales/chat` and `/mynetwork/invitation-manager/`, are refused; all others are accepted. Since 2026-12-29 all of `/mynetwork` and `custom-invite` are refused too (section 5): **to be confirmed.**
+2. **Allowed LinkedIn paths:** decided on 2026-12-25. Private pages, among them `/sales/chat` and `/mynetwork/invitation-manager/`, are refused; all others are accepted. Since 2026-12-29 all of `/mynetwork` and `custom-invite` are refused too (section 5): confirmed by the owner on 2026-12-29.
 3. **Consent text of the first release:** decided on 2026-12-25 and changed (section 5). `docs/design/ux-spec.md` still has the old text only and needs an approved change.
 4. **Permission `scripting`:** the first release asks for it and never uses it. NR-108 fixes it for every build.
 5. **Search by OpenAI or Anthropic (S1), Gemini (Q7), Tavily (Q8).** Nothing is in `release/policy.json`, so no package can be made.
