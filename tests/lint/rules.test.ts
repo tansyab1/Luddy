@@ -295,8 +295,11 @@ describe("allowed code", () => {
   });
 });
 
-/** The first of these loads the whole TypeScript program, which grows with the project. */
-const PROGRAM_LOAD_LIMIT_MS = 30_000;
+/**
+ * The first of these loads the whole TypeScript program, which grows with the project: 8 s alone on
+ * four cores, and more than 30 s on the CI runner, where the other tests run beside it.
+ */
+const PROGRAM_LOAD_LIMIT_MS = 90_000;
 
 describe("lint setup", { timeout: PROGRAM_LOAD_LIMIT_MS }, () => {
   it.each([
