@@ -204,9 +204,15 @@ describe("the time for a very long text", () => {
 describe("what is left when the addresses are taken out (AC-005d)", () => {
   const isClean = (text: string) => {
     const cleaned = cleanDraft(text);
-    expect(findAddresses(cleaned), JSON.stringify([text, cleaned])).toEqual([]);
-    // Signs alone, such as "https:()", are no host that can exist.
-    const links = linksWithHost(cleaned).filter((link) => /[\p{L}\p{N}]/u.test(new URL(link).host));
+    // A gap is no part of an address: "ftp:[add your own link]" leads nowhere.
+    const left = findAddresses(cleaned.replaceAll(GAP, " "));
+    expect(left, JSON.stringify([text, cleaned])).toEqual([]);
+    // Signs alone, such as "https:()", are no host that can exist, and "1ftp:a" is no scheme.
+    const links = linksWithHost(cleaned).filter(
+      (link) =>
+        /[\p{L}\p{N}]/u.test(new URL(link).host) &&
+        !new RegExp(`[a-z\\d]${RegExp.escape(link)}`, "iu").test(cleaned),
+    );
     expect(links, JSON.stringify([text, cleaned])).toEqual([]);
   };
 
@@ -216,11 +222,16 @@ describe("what is left when the addresses are taken out (AC-005d)", () => {
     "See www.a.orghttps://b.com now",
     "See a.comftp:me@b.org now",
     "See a.com.1.2.3.4 now",
+    "See evil.zip:80javascript:alert(1) now",
+    "See evil.zip:80data:text/html,<b> now",
+    "See a.com:80ftp:1249763844 now",
+    "See ⒈、+}ｃｏｍ-。ｃｏｍws:ß now",
   ])("holds no name that was glued to a link: %s", isClean);
 
   it("holds no address, for made-up parts", MANY_ROUNDS, () => {
     const parts = ["evil", ".com", "a.com", "1.2.3.4", "https:", "//", ":x", "@", "1249763844"];
-    const all = [...parts, "(", ")", "[", "]", " ", " ", ".", ",", "me@b.org", "https://c.com/x"];
+    const more = [":80", "javascript:", "ftp:", "ｃｏｍ", "。", "me@b.org", "https://c.com/x"];
+    const all = [...parts, ...more, "(", ")", "[", "]", " ", " ", ".", ","];
     const random = randomFrom(20261230);
     for (let round = 0; round < 5_000; round += 1) {
       isClean(Array.from({ length: 10 }, () => all[random.below(all.length)]).join(""));

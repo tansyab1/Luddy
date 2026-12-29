@@ -56,8 +56,11 @@ function beforeOuterBracket(rest: string): string {
 
 function wholeAddresses(text: string, added: readonly string[]): readonly Address[] {
   return findAddresses(text).reduce<readonly Address[]>((found, { start, end }) => {
-    // The rest of an address that is already in.
-    if (start < (found.at(-1)?.end ?? 0)) return found;
+    const last = found.at(-1);
+    // The rest of an address that is already in, or one that begins in it and goes on behind it.
+    if (last && start < last.end) {
+      return end <= last.end ? found : [...found.slice(0, -1), { start: last.start, end }];
+    }
     REST.lastIndex = start;
     const rest = REST.exec(text)?.[0] ?? "";
     const line = text.slice(text.lastIndexOf("\n", start) + 1, start);

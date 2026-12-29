@@ -148,3 +148,40 @@ describe("made-up drafts and answers", () => {
     },
   );
 });
+
+describe("the user's own address with others glued to it", () => {
+  const signsOf = (text: string) => Array.from(text.replace(/\s+/g, "")).toSorted().join("");
+  /** In odd texts an address may move below the draft, but no letter is lost and no gap appears. */
+  const isKept = (draft: string) => {
+    expect(signsOf(changed(draft, same)), draft).toBe(signsOf(draft));
+  };
+
+  it.each([
+    "Read https://x.io/(a)mine.com:80详情.中国 now",
+    "Read https://a.com)b.com:80点.com now",
+    "Docs: https://x.io/(v2)api.x.io:443文档.公司 ok",
+    "Read a.com)www.example.orgé.com now",
+    "Read a.com:80javascript:alert(1) now",
+  ])("stays whole and in its place if the model changes nothing: %s", (draft) => {
+    expect(changed(draft, same)).toBe(draft);
+  });
+
+  it("stays whole, for made-up parts", MANY_ROUNDS, () => {
+    const parts = [
+      "a.com",
+      "www.b.org",
+      "https://c.com/x",
+      "/(a)",
+      ")",
+      "(",
+      ":80",
+      "详情",
+      ".中国",
+    ];
+    const all = [...parts, "é", ".com", "javascript:", "ftp:", "1.2.3.4", "@", " ", " ", ",", "me"];
+    const random = randomFrom(20261231);
+    for (let round = 0; round < 5_000; round += 1) {
+      isKept(`We ${Array.from({ length: 8 }, () => all[random.below(all.length)]).join("")} ok`);
+    }
+  });
+});

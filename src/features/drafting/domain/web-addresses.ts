@@ -288,14 +288,11 @@ function placesIn(text: string): readonly Place[] {
     start: index,
     end: index + found.length,
   }));
-  const found = joined([...withScheme, ...placesOfNames(text)]);
-  // Glued to a link, a name has no ending: "a.comhttps:x@1". It has one when the link is taken out.
-  const left = placesOfNames(without(found, text));
-  const places = joined([...found, ...wordsWith(left, text)]);
+  const places = joined([...withScheme, ...placesOfNames(text)]);
   return joined(withRealHost(text, places)).map((place) => withoutLastMarks(text, place));
 }
 
-export function findAddresses(text: string): readonly Place[] {
+function placesInBothForms(text: string): readonly Place[] {
   const { plain, placeOf } = plainForm(text);
   const places = placesIn(plain).map(({ start, end }) => ({
     start: placeOf(start),
@@ -303,4 +300,12 @@ export function findAddresses(text: string): readonly Place[] {
   }));
   // Also as it is written: a plain form can hide an ending, as "com²" becomes "com2".
   return plain === text ? places : joined([...places, ...placesIn(text)]);
+}
+
+export function findAddresses(text: string): readonly Place[] {
+  const found = placesInBothForms(text);
+  // What is glued to a link can hide behind it: "a.comhttps:x@1" and "a.com:80javascript:x". It would
+  // stand free when the link is taken out, so such a word goes as a whole.
+  const left = placesInBothForms(without(found, text));
+  return joined([...found, ...wordsWith(left, text)]).map((place) => withoutLastMarks(text, place));
 }
