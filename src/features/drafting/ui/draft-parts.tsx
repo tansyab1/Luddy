@@ -69,7 +69,10 @@ type StatusProps = Readonly<{ work: DraftWork; destination: Destination; isDisca
 export const StatusWords = ({ work, destination, isDiscarded = false }: StatusProps) => {
   const { providerLabel: provider, model } = destination;
   const leftOut = work.set?.linksLeftOut ?? 0;
-  const quoting = work.set?.drafts.filter(({ quotesSample }) => quotesSample) ?? [];
+  // As the set came. A draft that is changed later has its own announcement.
+  const [arrived, setArrived] = useState(work.set);
+  if (arrived?.setId !== work.set?.setId) setArrived(work.set);
+  const quoting = arrived?.drafts.filter(({ quotesSample }) => quotesSample) ?? [];
   const ready = [
     drafting.ready,
     ...(leftOut > 0 ? [findings.linksLeftOut({ count: leftOut })] : []),

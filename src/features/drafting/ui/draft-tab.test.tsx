@@ -162,6 +162,22 @@ describe("a draft that repeats a writing sample", () => {
     expect(announced.textContent).toMatch(/\. Ask a question: This draft may repeat words /);
   });
 
+  it("does not announce three new drafts again when one of them is changed", async () => {
+    show();
+    await start();
+    await answer({ type: "result", result });
+    const announced = screen.getByText("Three drafts are ready.");
+    await user().click(screen.getByRole("button", { name: "Shorter" }));
+    const [first] = result.drafts;
+    await answer({
+      type: "result",
+      result: { kind: "adjust", draft: { ...first, text: "Shorter words.", quotesSample: true } },
+    });
+
+    expect(screen.getAllByText(NOTICE)).not.toHaveLength(0);
+    expect(announced.textContent).toBe("Three drafts are ready.");
+  });
+
   it("says so at the draft, and its field refers to it", () => {
     const draftSet = stored.draftSet && {
       ...stored.draftSet,
