@@ -81,6 +81,7 @@ test("a changed draft survives the panel and is not replaced without a question"
   await panel.keyboard.press("Enter");
   await button(panel, "Replace edits").click();
   await expect(draftIn(panel, "Add insight")).toHaveValue(DRAFTS.insight);
+  await expect(panel.getByRole("heading", { name: /^Drafts for/ })).toBeFocused();
 
   await button(panel, "Discard").press("Enter");
   await button(panel, "Discard drafts").click();

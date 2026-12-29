@@ -113,13 +113,13 @@ function useDrafting(job: ReturnType<typeof useDraftJob>, parts: Parts) {
   const { status } = job.state;
   const last = errorOf(job.state);
   const isUnknownEdit = last !== solved && isAboutEdits(last);
-
-  const send = (using: FromFindings | null, replaces?: string) => {
+  const send = (using: FromFindings | null, replaces?: string): StartOutcome => {
     setAskedFor(null);
     setSolved(null);
     setGivenUp(replaces ?? null);
     text.fold();
     void job.start(draftRequest(parts, replaces), using);
+    return "sent";
   };
   const start = (using: FromFindings | null = null): StartOutcome => {
     job.remember(using);
@@ -129,25 +129,25 @@ function useDrafting(job: ReturnType<typeof useDraftJob>, parts: Parts) {
       setAskedFor(setId);
       return "asking";
     }
-    send(using);
-    return "sent";
+    return send(using);
   };
   const keep = () => {
     setAskedFor(null);
     if (isUnknownEdit) setSolved(last);
   };
-  const other = isUnknownEdit ? otherSetId(options, setId, givenUp) : null;
-  const replace = () => {
-    const replaced = isUnknownEdit ? other : setId;
-    if (replaced !== null && !options.isOff && text.check()) send(job.findings, replaced);
+  const replaced = isUnknownEdit ? otherSetId(options, setId, givenUp) : setId;
+  const replace = (): StartOutcome => {
+    if (replaced === null || options.isOff) return "off";
+    if (!text.check()) return "missing";
+    return send(job.findings, replaced);
   };
-  const isAsked = isUnknownEdit ? other !== null : setId !== null && askedFor === setId;
+  const isAsked = isUnknownEdit ? replaced !== null : setId !== null && askedFor === setId;
   return {
     status: isUnknownEdit ? "idle" : status,
     error: last === solved || isUnknownEdit ? null : last,
     question: { isAsking: status !== "running" && isAsked, keep, replace },
     /** Edits stand in the way that this screen cannot show or give up. */
-    isBlockedByEdits: isUnknownEdit && other === null,
+    isBlockedByEdits: isUnknownEdit && replaced === null,
     start,
     /** The same request again, with the same findings. */
     retry: () => start(job.findings),

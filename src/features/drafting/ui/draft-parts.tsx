@@ -9,7 +9,7 @@ import type { Destination } from "@/shared/messaging/contracts";
 import { LedgerPlaceholder } from "@/shared/ui/accordion";
 import { Button } from "@/shared/ui/button";
 import { InlineQuestion } from "@/shared/ui/inline-question";
-import type { DraftWork } from "./use-draft-work";
+import type { DraftWork, StartOutcome } from "./use-draft-work";
 
 const STILL_WORKING_AFTER_MS = 10_000;
 export const DRAFT_ACTION = "[data-action=draft]";
@@ -113,7 +113,9 @@ function useFocusOn() {
   return { view, focusOn, focusLater };
 }
 
-const EditsQuestion = ({ work, onKept }: { work: DraftWork; onKept: () => void }) => {
+type EditsQuestionProps = Readonly<{ work: DraftWork; onKept: () => void; onReplace: () => void }>;
+
+const EditsQuestion = ({ work, onKept, onReplace }: EditsQuestionProps) => {
   const keep = () => {
     work.question.keep();
     onKept();
@@ -122,7 +124,7 @@ const EditsQuestion = ({ work, onKept }: { work: DraftWork; onKept: () => void }
     <InlineQuestion
       question={drafting.replaceEdits}
       keep={{ label: drafting.buttons.keepEditing, onChoose: keep }}
-      proceed={{ label: drafting.buttons.replaceEdits, onChoose: work.question.replace }}
+      proceed={{ label: drafting.buttons.replaceEdits, onChoose: onReplace }}
       onEscape={keep}
     />
   );
@@ -135,16 +137,19 @@ export const lineOf = ({ draftText, icon }: Destination) =>
 export function useStart(work: DraftWork, planRef: FocusPlan) {
   const { view, focusOn, focusLater } = useFocusOn();
   const opener = useRef("new");
-  const start = (from: "draft" | "new" | "retry") => {
-    opener.current = from;
-    const outcome = from === "retry" ? work.retry() : work.start();
+  const moveFocus = (outcome: StartOutcome) => {
     if (outcome === "sent") planRef.current = "cancel";
     if (outcome === "missing") focusLater(MISSING_FIELD);
+  };
+  const start = (from: "draft" | "new" | "retry") => {
+    opener.current = from;
+    moveFocus(from === "retry" ? work.retry() : work.start());
   };
   const question = work.question.isAsking && (
     <EditsQuestion
       work={work}
       onKept={() => focusLater(`[data-action=${opener.current}], ${DRAFT_ACTION}`)}
+      onReplace={() => moveFocus(work.question.replace())}
     />
   );
   return { view, focusOn, focusLater, start, question };

@@ -298,8 +298,10 @@ describe("New drafts", () => {
     await press("New drafts");
     await press("Replace edits");
     expect(requests).toMatchObject([{ kind: "draft", replaces: "set-0" }]);
+    expect(document.activeElement).toBe(button("Cancel"));
     await answer({ type: "result", result: newSet });
     expect(field(INSIGHT).value).toBe("New thought.");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: /^Drafts for/ }));
   });
 
   it.each([
