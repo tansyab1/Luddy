@@ -1,35 +1,35 @@
 # Gate report — implementation
 Gate: implementation_passed  Stage: implementation  Result: FAIL
 
-Review 2, of HEAD 70f9342 on `build/luddy` (last code change: 529012f). There is **1 major finding**, no blocker, and 5 minor findings.
+Review 3, of HEAD fa82b8c on `build/luddy` (last change of code or tests: b0e22cb). There is **1 major finding**, no blocker, and 3 minor findings.
 
-- **Both major findings of review 1 are closed as they were written.** A draft with source links keeps its addresses, and every deviation names an approver. All suites that I ran are green.
-- **The gate fails because the same fault is still in the ordinary path.** If a draft has no source links, a model that changes it can still turn the user's own address into one that leads to another server. Review 1 looked only at drafts with source links and missed this. The code is older than 9519e6f, so the fixes did not cause it.
+- **The major finding of review 2 is closed.** No model answer that I tried could change where an address of the user leads, with source links or without.
+- **The gate fails because the model can still write a new link to a foreign server into a draft.** With one sign behind `https://`, such as `https://'@1249763844/login`, the cleaning does not see it. This also works in a new draft, without any address of the user.
+- **Review 2 was wrong on this point.** It said that a new draft is not affected, because every address becomes a gap there. I had not tested that. The code in question is unchanged since 9519e6f, so no fix caused this.
 
-This was a review by sampling. I read all changes to the source and tests since 9519e6f, not the whole code base.
+This was a review by sampling. I read all changes of code and tests since 529012f, not the whole code base.
 
 ## Checklist
 
 | Item | Result | Evidence |
 |---|---|---|
 | `orchestrator.py check implementation` | PASS | `docs/reports/implementation-report.md — ok` |
-| All planned tasks `done`, each with RED and GREEN evidence | PASS | 87 task IDs in `specs/tasks.md`, 87 task rows in the report. I repeated the RED run for the address fix: the new tests against the code of 9519e6f give `36 failed, 10 passed`, on the present code `46 passed`, as reported. Some older tests came after the code (review 1, finding 6), and the report says so |
-| Format, lint, typecheck, tokens, dependency audit | PASS | Run by me, exit 0; `No known vulnerabilities found` |
-| Unit tests | PASS | Run by me: `5183 passed, 11 skipped`, 32 s. The limit is 60 s |
+| All planned tasks `done`, each with RED and GREEN evidence | PASS | 87 tasks, 87 rows (review 2). RED of the new fix repeated: the tests in `draft-jobs.test.ts`, `findings-input.test.ts` and `withheld-links.test.ts` against the old `draft-jobs.ts` give `104 failed, 110 passed`, on the present code `214 passed`. The report has `106 failed, 111 passed (217)` and does not name its files |
+| Format, lint, typecheck, tokens, dependency audit, sizes, manifest, secret scan | PASS | Run by me, exit 0 each |
+| Unit tests and coverage | PASS | Run by me: `5289 passed, 11 skipped`, 31 s without coverage (limit 60 s). Lines 95.71 %, branches 92.26 % |
 | Browser tests | PASS | Run by me: `test:e2e` `374 passed, 7 skipped`; Chrome 116 `340 passed, 2 skipped`; first release `119 passed, 3 skipped`; visual `29 passed` |
-| Coverage of at least 80 % | PASS | Conductor's log: 95.71 % lines, 92.24 % branches. Not repeated by me |
-| Sizes, manifest, secret scan | PASS | Conductor's logs and exit codes: manifest matches the snapshot, `no leaks found` twice. Not repeated by me |
-| Acceptance criteria status per requirement | PASS, with minor finding 2 | Every R and NR of `specs/requirements.md` has a row. AC-029d is named now |
-| No hardcoded visual values | PASS | `classes.test.ts` passed in my unit run. The new notice uses tokens only |
+| Performance, Lighthouse, nightly | PASS | Conductor's logs: `6 passed`, 100 and 100 on three pages, `4 passed`. Not repeated by me |
+| Acceptance criteria status per requirement | **FAIL** | R-005 (AC-005d) and NR-111 are marked "yes". Finding 1 shows a web address that does not become a gap |
+| No hardcoded visual values | PASS | `classes.test.ts` in my unit run; no visual change since review 2 |
 | axe 0 serious or critical | PASS | The `@a11y` tests are part of my browser runs |
-| Deviations from spec listed with approver | PASS, with minor finding 4 | I counted 219 rows: 164 by the conductor, 55 by the owner, none without a name |
+| Deviations from spec listed with approver | PASS | 219 rows with a name, counted in review 2. Since then only texts of rows and one date have changed |
 | CI | N/A for this gate | Not run, because the owner has not pushed. The report says so |
-| `standards/coding-standards.md` | PASS | ESLint clean; no TODO or debug output in the changed source files |
-| `standards/testing.md` | PASS, with finding 1 | The tests cover text written against an address only for drafts with source links |
+| `standards/coding-standards.md` | PASS | ESLint and Prettier clean |
+| `standards/testing.md` | PASS, with finding 1 | The new cases run through the real job. No case has a sign between `://` and `@` |
 | `standards/security.md` | **FAIL** | Model output is untrusted: finding 1 |
 | `standards/git-workflow.md` | PASS, with a limit | Conventional commits on a branch; no pull request before a push |
-| `standards/design-system.md` | PASS | `SampleNotice` and `FillInNotice` share one component; contrast check passed |
-| `standards/accessibility.md` | PASS for the automated part | The new warning is tied to its field and announced after a change. Screen readers were not run |
+| `standards/design-system.md` | PASS | No change since review 2 |
+| `standards/accessibility.md` | PASS for the automated part | Screen readers were not run |
 | `standards/definition-of-done.md` | PASS, with a limit | "Passes in CI" and "PR approved" are met by no task, and the report says so |
 | Template sections kept | PASS | All six sections are there |
 
@@ -37,88 +37,79 @@ This was a review by sampling. I read all changes to the source and tests since 
 
 ### Major: this blocks the gate
 
-**1. major — `src/features/drafting/application/draft-jobs.ts:214-217` and `src/features/drafting/domain/text.ts:21-34`.** In a draft without source links, a model can still change where the user's own address leads.
+**1. major — `src/features/drafting/domain/web-addresses.ts:35, 44-52`, used by `cleanDraft` in `text.ts:21-34`.** A link that the model makes up does not become a gap if a certain sign stands right behind `https://`.
 
-- **Cause:** without source links, `wordsOf` sends the draft as it is and does not check the answer as a whole. `cleanDraft` accepts an address if `findAddresses` returns exactly the user's one. `findAddresses` stops at brackets and quotation marks, but the standard URL parser reads on. The rest, such as `(x)@1249763844`, is not taken for an address, so nothing becomes a gap.
-- **What I saw,** through the real `adjust` job with the test provider. The user's draft was `Read https://example.com today, it is good.`
+- **Cause:** `WITH_SCHEME` needs at least one sign after `//` that is not in `NOT_IN_ADDRESS`. That list has brackets, quotation marks and a few Chinese signs. The URL parser takes these signs as a user name in front of `@`, and the number behind it is the server.
+- **What I saw,** through the real jobs with the test provider:
 
-| The model writes | The user gets | `new URL()` gives the host |
+| Job | The model writes | The user gets | Host by `new URL()` |
+|---|---|---|---|
+| New draft | `https://'@1249763844/login` | unchanged | 74.125.226.4 |
+| New draft | `https://(x)@1249763844/login` | unchanged | 74.125.226.4 |
+| New draft | `https://":p@1249763844/login` | unchanged | 74.125.226.4 |
+| Changed draft | `https://(@1249763844/login` | unchanged | 74.125.226.4 |
+| New draft | `https://x@1249763844/login` | a gap, as it should be | none |
+
+- **How wide it is:** 17 of 27 beginnings get through, among them `'`, `"`, `(`, `)`, `[`, `]`, `<`, `>`, `’`, `“`, `”`, `«`, `（` and `、`. They work before a decimal or hex number and before `localhost`. Names such as `evil.com` and addresses such as `74.125.226.4` still become a gap.
+- **A browser opens it.** In Chromium, a click on a link to `http://'@2130706433:<port>/login` reached my local server. The forms with `(` and `"` did too.
+- **Why it is major:**
+  - AC-005d, SR-11 and NR-111 say that a link the user did not choose becomes a gap. This is the measure of the threat model against an instruction in a hostile post (T7).
+  - The project itself counts such a server as an address: `text.test.ts:132` expects a gap for `http://3232235777`.
+  - It needs less than the findings before it: no link of the user, no research and no change of a draft, only an answer that follows a hostile post. It is in the first release.
+- **What limits it:** the link looks odd and shows no name that the user trusts. The user reads each draft and posts it. Whether LinkedIn makes a link of such text was not tested.
+- **Fix, test first:** behind a scheme with `//` (also `/`, `\` and `\\`), take everything up to the next space as the address, whatever sign comes first. "Type http:// before it" must stay as it is.
+- **A test that settles it:** let the URL parser judge, not another list of signs. Take each word of a cleaned text from its scheme on. If `new URL()` finds a host in it, the word must be an address of the user, except for marks that end a sentence. Run this over new and changed drafts, with random signs between the scheme, `@` and the host. I will use this rule in the next review.
+
+### Minor: these do not block
+
+**2. minor — `docs/reports/implementation-report.md`, "Red run on 6ca8931".** The explanation is right in substance but names one of two causes. The logs show 12 of the 20 failures as `__LUDDY_MODE__ is not defined`: the test bundles lacked the constants of the build, which `disclosure.ts` now needs. This was also the one red test of the first release. The others come from the consent version, as the report says. Both causes lie in test support, b0e22cb repairs both, and `src` is the same in both commits. **Fix:** name the second cause, and the files of the RED run `106 failed`.
+
+**3. minor — `/mynetwork` and `custom-invite`.** The owner has not answered. The report names this as an exception and does not claim an approval, which I accept for this gate. **Fix:** the owner's answer before a release.
+
+**4. minor — approved documents that no longer match** (finding 6 of review 2). Still open, and the report says so: ux-spec, AC-024, ADR-0006 and `architecture.md`. **Fix:** one approved change before a release.
+
+## The findings of review 2
+
+| Finding | State | How I checked it |
 |---|---|---|
-| `https://example.com(x)@1249763844` | unchanged, and stored | 74.125.226.4 |
-| `https://example.com'@1249763844` | unchanged, and stored | 74.125.226.4 |
-| `https://example.com)@0x4a7de204/login` | unchanged, and stored | 74.125.226.4 |
-| `https://example.com(x):y@1249763844` | unchanged, and stored | 74.125.226.4 |
-| `https://example.com:x@1249763844` | a gap, as it should be | none |
+| 1, major: the user's own address in a draft without source links | Closed | I read the code and repeated RED and GREEN. 20,000 made-up answers went through the real job: no request held an address of the draft, and each address came back. In 59 answers the check reported a word: the model had written `example.com` itself with letters or digits against it. The eight that I read, such as `example.comevil`, have an ending that does not exist. 12,000 more answers led to finding 1 |
+| 2: outdated places in the report | Closed | Lines corrected; R-016 and NR-107 match section 5 |
+| 3: two consent texts with one version | Closed | Versions 2 and 3, compared for equality, so a consent to one never counts for the other. `build-parts.spec.ts` shows the new question after an update, and passed in my run |
+| 4: "Private pages", and the date of T-014 | Closed as far as the report can | See finding 3 |
+| 5: privacy policy draft | Closed | It names My Network and the page for a note |
+| 6: approved documents | Open | See finding 4 |
 
-- **More forms:** the same works with `"`, `[x]`, `<`, `>`, typographic quotation marks, and Chinese brackets and commas. For an address without `https://` it also works with `.`, `,` and `!`.
-- **Why it is major:** it is the fault that review 1 rated major, against the same rule (SR-11, NR-111). The condition is more common: a link that the user typed and one press on "Shorter" or a tone. No research is needed. The code is in the first release. The report says "a changed draft keeps its addresses", which is not true here.
-- **What limits it:**
-  - The user's address must have no path. With a path, the server stays the same.
-  - The new server must be a number or a name without a dot. A name such as `evil.com` becomes a gap.
-  - A new draft is not affected, because there every address becomes a gap.
-  - The result looks odd, and nothing is posted without the user.
-  - Whether LinkedIn makes one link of such text was not tested.
-- **Fix, test first:** apply the same guarantee to every changed draft. The simplest way is to use `withholdLinks` whenever the draft holds an address. That changes what the model gets, so the deviation "Review of 53931b7, 2" needs an update. The alternative is to separate or remove whatever touches one of the user's addresses in the answer. The made-up drafts and answers must then run through the job with and without source links, and the signs `(`, `)`, `'`, `"`, `[`, `]`, `<`, `>`, `’`, `”`, `（`, `、` followed by `@` or `:x@` must be among the cases.
+**Side effects on ordinary drafts.** I sent eight kinds of text through the job, and the test provider returned them unchanged:
 
-### Minor: these do not block, but belong in the same round
-
-**2. minor — `docs/reports/implementation-report.md:116, 325, 367`.** Three places contradict the rest of the report. Line 116 says that major finding 2 of the gate is open. Line 325 says that the consent wording is open and speaks of reading a post on the page. Line 367 says that the allowed LinkedIn paths are open. **Fix:** update them. For the paths, only the confirmation of `/mynetwork` and `custom-invite` is open.
-
-**3. minor — `src/shared/config/disclosure.ts:5` with `src/shared/i18n/en/onboarding.ts:11-27`.** Two different consent texts have the same version, 2. A user of the first release agrees that Luddy "reads only the text you select or paste". If a later build has in-page mode and still version 2, that consent counts and the new text is not shown. The note of R-016 says that a changed disclosure has a new version and asks again. It does no harm today, because in-page mode cannot be released. **Fix:** give each text its own version, or add this to the blockers of in-page mode in the release check.
-
-**4. minor — report §5, "Private pages".** The report says that entries about privacy and scope went to the owner, but the conductor accepted this one. The entry itself is honest: it says that the owner was told and has neither confirmed nor objected. It refuses more, so it is on the safe side. **Fix:** get the owner's answer, or name it as an exception in the introduction of §5. T-014 "limits" also lacks its date.
-
-**5. minor — `docs/release/privacy-policy.md:22`.** The draft names "the page with invitations", while the code now refuses all of My Network. **Fix:** say so.
-
-**6. minor — approved documents that no longer match.** `docs/design/ux-spec.md` (OB1, messaging page), AC-024 in `specs/requirements.md`, ADR-0006 and `architecture.md` ("Page scripts cannot read the shadow root") still have the old statements. The report lists them. **Fix:** one approved change for all of them before release.
-
-## The findings of review 1
-
-| Finding of review 1 | State | How I checked it |
-|---|---|---|
-| 1, major: address changed in a draft with source links | Closed for that path | I read the code, repeated RED and GREEN, and ran 150,000 made-up answers of my own with 57 kinds of text against the marks: every link stayed exact. The ordinary path is finding 1 above |
-| 2, major: deviations without an approver | Closed | Counted by script, see the checklist and the next section |
-| 3, 4, 5, 7, 8 | Closed | AC-029d is named; the consent text depends on the build; a closing bracket stays with its address; the time of the unit suite is reported and met; V5 of `asvs-l2.md` is corrected |
-| 6: tests after the code | Nothing to repair | The new fix was tested first |
-| 9: outdated places | Mostly closed | What is left is finding 2 |
-
-The built first release holds the new consent text and not the old one. I searched the files of my own build.
-
-## The owner's answer
-Section 5 says that the last 49 deviations were put to the owner as six groups with recommendations, plus the list of texts, and that the answer to both questions was "OK", without an exception. I cannot see the questions. I accept the description for these reasons:
-
-- It quotes the one word and does not claim that the owner read each entry.
-- It calls the conductor an AI and not a person.
-- It limits five in-page entries to the first release.
-- It keeps My Network as "to be confirmed", and says that none of this approves a release.
-
-One short answer for 157 texts and 49 deviations is weak evidence that each was read. Before a release, the owner should read at least the 18 texts in section 1 of `docs/reports/texts-for-review.md`.
+- Text without links, with gaps, "Node.js", a mail address or `readme.md` came back as it was.
+- Behind an address in Chinese text a space is added. Section 5 lists this.
+- A draft whose links leave no room is refused with E14, and a draft of links only with its own text. The report names both.
 
 ## For QA and the owner
 - **QA:**
   - screen readers, forced colours, Chrome's own permission prompt, the native right-click item, branded Chrome and Edge, a real Ollama, an independent ASVS check, and the first CI runs;
-  - the new question when a selection meets typed text, and the sample warning, with a screen reader. For three new drafts the warning is not announced;
-  - OB1 in the build of the first release, by eye. The report names a second set of pictures only for OB2 and ST4;
-  - how LinkedIn's editor or a similar one makes links of text that touches an address.
-- **Owner:** confirm `/mynetwork` and `custom-invite`; the open decisions in section 6 of the report; the pictures; the drafts in `docs/release`.
+  - the question about replaced text and the sample warning with a screen reader. For three new drafts the warning is not announced;
+  - OB1 in the build of the first release, by eye;
+  - whether LinkedIn's editor or a similar one makes links of odd addresses;
+  - whether real models keep a mark such as `[link 1]`. Every changed draft with an address depends on it now; if the mark is dropped, the link moves below the draft.
+- **Owner:** `/mynetwork` and `custom-invite`; the 18 texts in section 1 of `docs/reports/texts-for-review.md`, which should be read one by one before a release; the open decisions in section 6 of the report; the pictures; the drafts in `docs/release`.
 - **H1** stays a blocker for any release with in-page mode. The first release leaves that mode out.
 
 ## What was checked
-**Run by me on 529012f,** in the two clones of the conductor: format, lint, typecheck, tokens, audit, the complete unit suite without coverage, `test:e2e`, `test:e2e:116`, `test:e2e:first-release`, `test:visual`, the RED run of the address fix, and my own probes. The probe files were removed again. 70f9342 changes documents only.
+**Run by me on b0e22cb,** in the three clones of the conductor: format, lint, typecheck, tokens, audit, sizes, manifest, secret scan, the unit suite with and without coverage, `test:e2e`, `test:e2e:116`, `test:e2e:first-release`, `test:visual`, the RED run of the fix, my probes, and the click in Chromium. The probe files were removed again. fa82b8c changes documents only.
 
-**Read:** all changes of `src` and `tests` since 9519e6f, the report, and the list of texts.
-
-**Not run by me:** coverage, sizes, manifest, secret scan, performance, Lighthouse and nightly. For these I used the conductor's logs and exit codes. CI has never run. The RED runs of the 87 tasks exist only as text.
+**Not run by me:** performance, Lighthouse and nightly. CI has never run. The RED runs of the 87 tasks exist only as text.
 
 ## Needed for a PASS
-1. Finding 1 fixed test first, with the RED and GREEN runs in the report.
+1. Finding 1 fixed test first, with the RED and GREEN runs in the report, and with the URL parser as the judge in the test.
 2. The full checks run again on the fixed commit, and finding 2 corrected in the same update.
 
 ## Risks accepted
 None. A later PASS would not approve a release, a deviation or a risk either.
 
 ## History
-Review 1, of 9519e6f, dated 2026-12-24: FAIL with 2 major and 7 minor findings. Its full text is in git at db34e63.
+- **Review 1,** of 9519e6f, 2026-12-24: FAIL with 2 major and 7 minor findings. Full text in git at db34e63.
+- **Review 2,** of 70f9342, 2026-12-29: FAIL with 1 major and 5 minor findings. Full text in git at fa82b8c.
 
 ## Reviewer
 `gate-reviewer`, 2026-12-29

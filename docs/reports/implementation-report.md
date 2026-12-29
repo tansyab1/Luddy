@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Period | 2026-12-23 → 2026-12-29 |
-| Commit range | From the first commit of branch `build/luddy` to b0e22cb. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da, 529012f, 6ca8931 and b0e22cb. This report was finished in a commit of its own after them, which changes documents only |
+| Commit range | From the first commit of branch `build/luddy` to a88b523. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da, 529012f, 6ca8931, b0e22cb, e6a84b6 and a88b523. This report was finished in a commit of its own after them, which changes documents only |
 | CI run | **Not run.** CI needs a push to GitHub by the project owner. All results below are local runs |
 
-**In short.** All 87 tasks are built. Every check passed on fresh clones of b0e22cb, the last commit that changes code or tests: format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). Two gate reviews failed, of 9519e6f and of 529012f. Their major findings are dealt with: every changed draft, with source links or without, keeps its addresses, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
+**In short.** All 87 tasks are built. Every check passed on fresh clones of a88b523, the last commit that changes code or tests; each of the two large browser suites needed a second run, because the computer was overloaded and its network changed (section 2): format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). Three gate reviews failed, of 9519e6f, 529012f and b0e22cb. Their major findings are dealt with: every changed draft keeps its addresses, a link that a model makes up becomes a gap whatever signs it holds, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
 
 **How to read it.** The first part of section 2 is the run on the final code. Results without a named run come from the run of T-087 on 53931b7. Every other number, above all the RED and GREEN columns of section 1, comes from the earlier run in which that task was built. The full history with every review, screenshot note and old check result is in [implementation-history.md](implementation-history.md); nothing was dropped from it.
 
@@ -115,12 +115,24 @@ All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR c
 | T-087 | NR-005, NR-013, NR-014, NR-123 | done; the red test of `test:e2e:first-release` passed in a later run (section 2) | none | N/A, no new code but one list in `package.json`: `scripts/ci-workflow.test.ts` `1 failed \| 17 passed (18)` | `18 passed (18)`, and section 2 |
 | Security review and gate review of 9519e6f | R-027, NR-005, NR-111 | done | none | `vitest run --project node src/features/drafting/domain/withheld-links.test.ts` against the code of 9519e6f: `36 failed \| 10 passed (46)`, for example "expected 'https://example.com:x@1249763844' to be 'https://example.com: x@1249763844'" | Same command: `46 passed (46)`; the rest in section 2 |
 
+### Third gate review, of b0e22cb
+Result FAIL with one major finding. The fix is in e6a84b6.
+
+| Finding | What was done |
+|---|---|
+| 1, major: `https://'@1249763844/login` in the answer of a model did not become a gap, in new and in changed drafts | Behind a scheme everything up to the next space is an address now, whatever sign comes first. While fixing it, two more ways were found and closed: the same without slashes (`https:x@1249763844`), and an address of the user with signs and `@` behind it in the texts of research, which keep the user's addresses by the same list. In the tests the URL parser is the judge, not a list of signs. RED on the old code, `web-addresses.test.ts` and `draft-jobs.test.ts`: `71 failed \| 438 passed (509)`. GREEN, whole suite: `5388 passed \| 11 skipped (5399)` |
+| 2, minor: the red run on 6ca8931 had two causes, and the files of a RED run were not named | Both corrected in this report |
+| 3, minor: `/mynetwork` and `custom-invite` are not confirmed | **Open for the owner** (section 6) |
+| 4, minor: approved documents with old statements | **Open.** They need one approved change before a release (section 6) |
+
+Beyond the tests in the repository, a probe of the conductor made 396,000 answers for new drafts and research texts, and 191,000 for changed drafts. No made-up link with a host stayed. The probe is not in the repository. One thing is left alone: letters directly before a scheme, such as `xws:x@1249763844`. The URL parser reads the whole word as another scheme without a host.
+
 ### Second gate review, of 529012f
 Result FAIL with one major finding. The fixes are in 6ca8931.
 
 | Finding | What was done |
 |---|---|
-| 1, major: in a draft without source links, a model could make the user's own address lead to another server, for example with `(x)@1249763844` behind it | Every changed draft takes the way that drafts with source links took: the model gets no address, and code puts each one back unchanged. RED on the old code: `106 failed \| 111 passed (217)`. GREEN: 217 of 217, and `5289 passed \| 11 skipped` for the whole suite. The cases are two addresses, 17 signs and three endings through the real job, and made-up drafts through the job with and without source links |
+| 1, major: in a draft without source links, a model could make the user's own address lead to another server, for example with `(x)@1249763844` behind it | Every changed draft takes the way that drafts with source links took: the model gets no address, and code puts each one back unchanged. RED on the old code, in `withheld-links.test.ts`, `draft-jobs.test.ts`, `findings-input.test.ts` and `disclosure.test.tsx`: `106 failed \| 111 passed (217)`. Some of these tests were corrected after that run; the reviewer got `104 failed` with the three files about drafts. GREEN: 217 of 217, and `5289 passed \| 11 skipped` for the whole suite. The cases are two addresses, 17 signs and three endings through the real job, and made-up drafts through the job with and without source links |
 | 2, minor: three outdated places in this report | Corrected |
 | 3, minor: two consent texts with one version | Each has its own, 2 and 3. After an update to a build with the other text the consent is asked again, also from in-page to side panel only; `build-parts.spec.ts` shows it |
 | 4, minor: "Private pages" was accepted by the conductor; T-014 had no date | Named as an exception in section 5; the date is there |
@@ -173,24 +185,29 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | 6: what `stay-inside.mjs` covers | Tried: Vite took a script, and Tailwind a style, from a `node_modules` above the build folder into a package. Such a folder now stops the command. `release/README.md` names this, what is still open, and that deleting `.output` removes the lock |
 
 ## 2. Checks actually run
-### Run on the final code, b0e22cb
-**State that was checked.** Three fresh `git clone`s at b0e22cb on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The three clones ran at the same time; performance and Lighthouse ran afterwards, alone. No test was repeated and none was red.
+### Run on the final code, a88b523
+**State that was checked.** Three fresh `git clone`s at a88b523 on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The three clones ran at the same time; performance and Lighthouse ran afterwards, alone. The two large browser suites ran twice, see below the table.
 
 | Check | Command | Result | Output |
 |---|---|---|---|
 | Format, lint, types, tokens | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check` | pass | exit 0 each |
-| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 169 passed (169)`, `Tests 5289 passed \| 11 skipped (5300)`. Lines 95.71 %, branches 92.26 %, functions 95.83 %, statements 94.75 % |
+| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 169 passed (169)`, `Tests 5388 passed \| 11 skipped (5399)`. Lines 95.72 %, branches 92.27 %, functions 95.83 %, statements 94.75 % |
 | Sizes, manifest | `pnpm size`, `pnpm check:manifest` | pass | exit 0 each |
 | Dependencies, secrets | `pnpm audit:deps`, `pnpm secrets:scan` | pass | `No known vulnerabilities found`; `no leaks found`, twice |
-| Browser, Chromium and production build | `pnpm test:e2e` | pass | `374 passed (1.6m)`, `7 skipped` |
-| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `340 passed (1.9m)`, `2 skipped` |
-| First release | `pnpm test:e2e:first-release` | pass | `119 passed (42.8s)`, `3 skipped` |
-| Pictures | `pnpm test:visual` | pass | `29 passed (14.5s)` |
+| Browser, Chromium and production build | `pnpm test:e2e` | **1 red, then pass** | First run `1 failed`, `373 passed`. Second run `374 passed (2.4m)`, `7 skipped` |
+| Browser, Chrome 116 | `pnpm test:e2e:116` | **pass, then 1 red** | First run `340 passed (3.4m)`, `2 skipped`. Second run, not needed, `1 failed`, `339 passed` |
+| First release | `pnpm test:e2e:first-release` | pass | `119 passed (45.9s)`, `3 skipped` |
+| Pictures | `pnpm test:visual` | pass | `29 passed (21.8s)` |
 | Performance | `pnpm test:perf` | pass | `6 passed (1.1m)` |
 | Lighthouse | `pnpm test:lighthouse` | pass | performance 100 and accessibility 100 on three pages |
-| Nightly | `pnpm test:e2e:nightly` | pass | `4 passed (4.4m)` |
+| Nightly | `pnpm test:e2e:nightly` | pass | `4 passed (4.6m)` |
 
-- **Red run on 6ca8931, the commit before:** `20 failed` on Chromium, `20 failed` on Chrome 116 and `1 failed` for the first release. The support code of the tests knew only one version of the consent text, while each kind of build has its own since that commit. b0e22cb changes test code only.
+- **The red tests of these runs and of the run on e6a84b6.** Another project ran its own browser tests and containers on this computer at the same time; the load was up to 89 on 32 cores.
+  - a88b523, Chromium, `drafting.spec.ts:63`: the recording holds `net::ERR_NETWORK_CHANGED`. The system log has 28 new network interfaces of containers during that run. This is the known low defect in section 6.
+  - a88b523, Chrome 116, `in-page-safety.spec.ts:56`, "named-box": `page.goto: Page crashed`. The cause is **not known**. The system log shows no crash or lack of memory. Repeated 40 times: `40 passed`.
+  - e6a84b6, Chrome 116, `slice.spec.ts:240`, "OB4 at the end": 30 s passed while it waited for a button. A change of the network is likely, because containers started in the same minute, but the recording was overwritten. Repeated 40 times: `40 passed`.
+  - e6a84b6, unit with coverage: a test with 3,000 made-up drafts passed its 5 s. Alone it takes 1.3 s, on b0e22cb as well. The tests of this kind may take 20 s since a88b523; no check in them was changed.
+- **Red run on 6ca8931:** `20 failed` on Chromium, `20 failed` on Chrome 116 and `1 failed` for the first release. Two causes, both in the support code of the tests: code that is bundled for the browser lacked the constants of a build (`__LUDDY_MODE__ is not defined`, 12 of the 20 and the one of the first release), and the setup knew only one version of the consent text, while each kind of build has its own since that commit. b0e22cb changes test code only.
 - **An earlier complete run on 529012f** was green.
 - **An earlier run on db0c9da:** the suite on Chrome 116 ended with exit 1 after 44 s, because the browser was missing in that clone. It was a fault of the run, not of the code.
 
@@ -215,7 +232,7 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | Pictures of the same specs, Chromium | `playwright test --project=chromium --workers=4 --grep @visual` | pass | `3 passed (15.7s)`, pictures unchanged |
 
 - **One red run before that:** the same specs without `--grep-invert`: `3 failed`, `2 skipped`, `47 passed (58.9s)`. The three are picture tests on Chrome 116, for which no pictures exist; the project's own command leaves them out. It was a mistake in the command.
-- The complete suites were not run on this state, but later on b0e22cb, see above.
+- The complete suites were not run on this state, but later on a88b523, see above.
 
 ### Runs of the conductor on 9519e6f
 Reported by the conductor, before the fixes above.
@@ -229,7 +246,7 @@ Reported by the conductor, before the fixes above.
 | Visual | `29 passed` |
 
 ### Time of the unit suite
-Constitution §3 sets a limit of 60 s for the unit and contract suite. **It is met on a computer that is not overloaded:** 33 s on 529012f and 29 s on 6ca8931, which has the same source as b0e22cb. The older runs below, and the ones with coverage beside other clones (62 to 73 s), did not meet it. CI has not measured it.
+Constitution §3 sets a limit of 60 s for the unit and contract suite. **It is met on a computer that is not overloaded:** 33 s on 529012f and 27 s on a88b523. The older runs below, and the ones with coverage beside other clones (52 to 80 s), did not meet it. CI has not measured it.
 
 | Run | Time | Load of 32 cores |
 |---|---|---|
