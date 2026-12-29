@@ -3,17 +3,17 @@
 | Field | Value |
 |---|---|
 | Period | 2026-12-23 → 2026-12-29 |
-| Commit range | From the first commit of branch `build/luddy` to 2cae822. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da, 529012f, 6ca8931, b0e22cb, e6a84b6, a88b523, ab848b9, 5ff0990, 48cc683 and 2cae822. This report was finished in a commit of its own after them, which changes documents only |
-| CI run | **Not run.** CI needs a push to GitHub by the project owner. All results below are local runs |
+| Commit range | From the first commit of branch `build/luddy` to 51b2bb6. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da, 529012f, 6ca8931, b0e22cb, e6a84b6, a88b523, ab848b9, 5ff0990, 48cc683, 2cae822, d598d6a, 8772c44 and 51b2bb6. This report was finished in a commit of its own after them, which changes documents only |
+| CI run | **Green on 9eefbd7:** run 52528715185 of pull request 1, all 8 jobs. The two runs before it were red, see section 2. The results below are local runs unless they name CI |
 
-**In short.** All 87 tasks are built. Every check passed on fresh clones of 2cae822, the last commit that changes code or tests, in its first run (section 2): format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). Three gate reviews failed, of 9519e6f, 529012f and b0e22cb; the fourth, of a88b523, passed. Four commits are newer than that review: ab848b9, which a separate security reviewer read, 5ff0990 with the mark that the owner chose, 48cc683, which fixes what that reviewer found and whose behaviour QA tried, and 2cae822, which fixes five findings of QA. The major findings are dealt with: every changed draft keeps its addresses, a link that a model makes up becomes a gap whatever signs it holds, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
+**In short.** All 87 tasks are built. Every check passed on fresh clones of 462ce7a in its first run. Only the time limit of the lint tests (51b2bb6) and reports are newer, and CI is green on them (section 2): format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). Three gate reviews failed, of 9519e6f, 529012f and b0e22cb; the fourth, of a88b523, passed. Seven commits with code or tests are newer than that review: ab848b9, which a separate security reviewer read, 5ff0990 with the mark that the owner chose, 48cc683, which fixes what that reviewer found and whose behaviour QA tried, 2cae822, which fixes five findings of QA, d598d6a, which fixes one that 2cae822 had brought in, and 8772c44 and 51b2bb6, which change tests only. The major findings are dealt with: every changed draft keeps its addresses, a link that a model makes up becomes a gap whatever signs it holds, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
 
 **How to read it.** The first part of section 2 is the run on the final code. Results without a named run come from the run of T-087 on 53931b7. Every other number, above all the RED and GREEN columns of section 1, comes from the earlier run in which that task was built. The full history with every review, screenshot note and old check result is in [implementation-history.md](implementation-history.md); nothing was dropped from it.
 
 "Against the mock" means: a made-up provider on this computer answered. "On made-up pages" means: a page written for the tests stood in for LinkedIn. No real provider, no real Ollama, no search service and no LinkedIn page was ever used.
 
 ## 1. Task status
-All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR column says "none". No task meets the two points of the definition of done that need a pull request and a CI run.
+All 87 tasks of `specs/tasks.md` are listed. The PR column says "none", because the tasks were built without pull requests of their own. Pull request 1 holds all of them, and CI is green on it.
 
 | Task | Requirement | Status | PR | RED evidence | GREEN evidence |
 |---|---|---|---|---|---|
@@ -32,7 +32,7 @@ All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR c
 | T-012 | NR-004 | done | none | `pnpm exec vitest run src/shared/ui/structure.test.tsx` with empty components: `20 failed (20)`. After the browser check: arrow of an open row not at the edge, `1 failed \| 19 passed (20)` | `20 passed (20)`. axe with an open dialog: 0 serious or critical |
 | T-013 | NR-008, NR-013 | done | none | `pnpm exec vitest run tests/mock-provider` with a server that does not listen: `29 failed (29)` | Same command: `29 passed (29)` |
 | T-014 | R-008, NR-008, NR-013, NR-014 | done | none | Installer: `7 failed (7)`. Time limits: `9 failed (9)`. `playwright test --project=chromium` without host mapping and guard: `17 failed, 5 passed`, among them "Expected to fail, but passed" | Installer `7 passed (7)`, time limits `9 passed (9)`. `pnpm test:e2e`: `47 passed, 7 skipped`; `pnpm test:e2e:116`: `32 passed`. With the guard's `throw` removed, its three tests fail again |
-| T-015 | NR-002, NR-003, NR-004, NR-014 | done | none | `pnpm exec vitest run scripts/ci-workflow.test.ts` with an empty `nightly.yml`: `8 failed \| 9 passed (17)` | Same command: `17 passed (17)`. The three `--pass-with-no-tests` commands exit 0 here. CI itself: not run |
+| T-015 | NR-002, NR-003, NR-004, NR-014 | done | none | `pnpm exec vitest run scripts/ci-workflow.test.ts` with an empty `nightly.yml`: `8 failed \| 9 passed (17)` | Same command: `17 passed (17)`. The three `--pass-with-no-tests` commands exit 0 here. CI itself: green on 9eefbd7 |
 | T-016 | R-016, R-017, R-019, R-025, NR-107, NR-126 | done | none | `pnpm exec vitest run src/shared/storage src/shared/config/limits.test.ts` with empty modules: `41 failed \| 16 passed (57)`, for example "expected null to be 'given'" | `vitest run src/shared/storage src/shared/config`: `87 passed (87)`. Survives a real worker restart in Chromium and Chrome 116 |
 | T-017 | R-019, R-022, NR-006, NR-116, NR-117 | done | none | `vitest run src/shared/storage/vault.test.ts` with an empty vault: `50 failed (50)` | `vitest run src/shared/storage`: `91 passed (91)`. `vault.ts`: 100% lines and branches. In both browsers `exportKey` fails with `InvalidAccessError` |
 | T-018 | R-033, NR-009, NR-119 | done | none | `vitest run src/shared/storage/session-store.test.ts` with an empty store: `28 failed \| 1 passed (29)`; the one that passed is a type test, for which `tsc` reported errors. Later one more, a damaged order list: `1 failed \| 29 passed (30)` | `vitest run src/shared/storage`: `121 passed (121)` |
@@ -132,6 +132,16 @@ The findings are in `docs/reports/qa-report.md`. The fixes are in 2cae822.
 
 40 stored pictures were made again, for the buttons of OB1 and the dots; ten others that differed by noise only were put back.
 
+QA looked again at 2cae822 and at 462ce7a:
+
+| Finding | What was done |
+|---|---|
+| D-004, the rest: a closed draft shows no sign of the warning | **Open**, minor |
+| D-012, minor: with forced colours only bold type marks the current tab | **Open** |
+| D-013, minor, brought in by 2cae822: a changed draft could announce "Three drafts are ready" again | Fixed in d598d6a: the announcement keeps the set as it arrived. RED: `expected 'Three drafts are ready. Add insight: …' to be 'Three drafts are ready.'` |
+| D-014, minor: "New drafts" after drafts from a finding leaves the finding out and does not say so | **Open.** No criterion covers it |
+| D-015, minor (tests): a lint test reached its limit on the CI runner | Fixed in 51b2bb6, see section 2 |
+
 ### Review of ab848b9, and the new mark
 A separate security reviewer compared a88b523 and ab848b9. The fixes are in 48cc683.
 
@@ -229,20 +239,31 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | 6: what `stay-inside.mjs` covers | Tried: Vite took a script, and Tailwind a style, from a `node_modules` above the build folder into a package. Such a folder now stops the command. `release/README.md` names this, what is still open, and that deleting `.output` removes the lock |
 
 ## 2. Checks actually run
-### Run on the final code, 2cae822
-**State that was checked.** Three fresh `git clone`s at 2cae822 on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The three clones ran at the same time; performance and Lighthouse ran afterwards, alone. No test was repeated and none was red.
+### CI
+CI ran for the first time on 2026-12-29, on pull request 1.
+
+| Run | Commit | Result | Cause and repair |
+|---|---|---|---|
+| 52523139714 | d5db017 | 7 of 8 jobs passed, `visual` failed | The privacy page and the card in the page use the font of the system, which is another one on the runner. Repeated here with other fonts: the same three tests failed, `26 passed`, `3 failed`. The tests draw both with Inter now (8772c44), and the tolerance is unchanged. The pictures no longer find a wrong font family there; `card-frame.spec.ts` does for the card, nothing does for the privacy page |
+| 52526363636 | 462ce7a | 7 of 8 jobs passed, `quality` failed | The first lint test with type information loads the whole TypeScript program and took more than its 30 s. The limit for that group is 90 s now (51b2bb6) |
+| 52528715185 | 9eefbd7 | **all 8 jobs passed** | |
+
+`nightly.yml` has not run on GitHub. The commit of `actions/upload-artifact` was compared with its tag v7.0.2 on GitHub: they are the same.
+
+### Run on the final code, 462ce7a
+**State that was checked.** Three fresh `git clone`s at 462ce7a on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The three clones ran at the same time; performance and Lighthouse ran afterwards, alone. No test was repeated and none was red.
 
 | Check | Command | Result | Output |
 |---|---|---|---|
 | Format, lint, types, tokens | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check` | pass | exit 0 each |
-| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 170 passed (170)`, `Tests 5416 passed \| 11 skipped (5427)`. Lines 95.74 %, branches 92.31 %, functions 95.84 %, statements 94.78 % |
+| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 170 passed (170)`, `Tests 5417 passed \| 11 skipped (5428)`. Lines 95.74 %, branches 92.31 %, functions 95.84 %, statements 94.79 % |
 | Sizes, manifest | `pnpm size`, `pnpm check:manifest` | pass | exit 0 each |
 | Dependencies, secrets | `pnpm audit:deps`, `pnpm secrets:scan` | pass | `No known vulnerabilities found`; `no leaks found`, twice |
-| Browser, Chromium and production build | `pnpm test:e2e` | pass | `376 passed (2.0m)`, `7 skipped` |
-| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `342 passed (3.0m)`, `2 skipped` |
-| First release | `pnpm test:e2e:first-release` | pass | `121 passed (50.5s)`, `3 skipped` |
-| Pictures | `pnpm test:visual` | pass | `29 passed (18.3s)` |
-| Performance | `pnpm test:perf` | pass | `6 passed (1.2m)` |
+| Browser, Chromium and production build | `pnpm test:e2e` | pass | `376 passed (2.6m)`, `7 skipped` |
+| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `342 passed (3.3m)`, `2 skipped` |
+| First release | `pnpm test:e2e:first-release` | pass | `121 passed (47.3s)`, `3 skipped` |
+| Pictures | `pnpm test:visual` | pass | `29 passed (12.0s)` |
+| Performance | `pnpm test:perf` | pass | `6 passed (1.3m)` |
 | Lighthouse | `pnpm test:lighthouse` | pass | performance 100 and accessibility 100 on three pages |
 | Nightly | `pnpm test:e2e:nightly` | pass | `4 passed (4.4m)` |
 
@@ -278,7 +299,7 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | Pictures of the same specs, Chromium | `playwright test --project=chromium --workers=4 --grep @visual` | pass | `3 passed (15.7s)`, pictures unchanged |
 
 - **One red run before that:** the same specs without `--grep-invert`: `3 failed`, `2 skipped`, `47 passed (58.9s)`. The three are picture tests on Chrome 116, for which no pictures exist; the project's own command leaves them out. It was a mistake in the command.
-- The complete suites were not run on this state, but later on 2cae822, see above.
+- The complete suites were not run on this state, but later on 462ce7a, see above.
 
 ### Runs of the conductor on 9519e6f
 Reported by the conductor, before the fixes above.
@@ -292,7 +313,7 @@ Reported by the conductor, before the fixes above.
 | Visual | `29 passed` |
 
 ### Time of the unit suite
-Constitution §3 sets a limit of 60 s for the unit and contract suite. **It is met on a computer that is not overloaded:** 33 s on 529012f, 27 s on a88b523 and 31 s on the code of ab848b9. The older runs below, and the ones with coverage beside other clones (52 to 80 s), did not meet it. CI has not measured it.
+Constitution §3 sets a limit of 60 s for the unit and contract suite. **It is met on a computer that is not overloaded:** 33 s on 529012f, 27 s on a88b523 and 31 s on the code of ab848b9. The older runs below, and the ones with coverage beside other clones (52 to 80 s), did not meet it. On the CI runner the suite with coverage took 154 s (run 52526363636), so **the limit is not met there**; without coverage it has not been measured on CI.
 
 | Run | Time | Load of 32 cores |
 |---|---|---|
@@ -359,7 +380,7 @@ Two things do not come with an offline installation and were copied from the pro
 | **E2E of the first release** | `pnpm test:e2e:first-release --workers=8` | **fail**, passed in the conductor's later run | **`1 failed`**, `3 skipped` (no part in the page), `118 passed (1.9m)`. See below |
 | Performance, alone | `pnpm test:perf` (one worker) | pass | `6 passed (1.5m)`, load 87 to 124. Numbers below |
 | Lighthouse, alone | `pnpm test:lighthouse` | pass | App page (first start and with data) and side panel page: performance 100 of 90, accessibility 100 of 95 each. Load 111 to 115 |
-| CI (`ci.yml`, `nightly.yml`) | — | **not run** | Needs a push by the project owner |
+| CI (`ci.yml`) | — | pass on 9eefbd7 | See "CI" above. `nightly.yml`: **not run** on GitHub |
 
 Every Playwright command also had `--output=<folder>`, to keep the recordings. In each browser three tests of `smoke.spec.ts` are marked with a cross in the output: they must fail, to prove that the harness reports a fault, and Playwright counts them as passed.
 
@@ -459,7 +480,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | NR-120 `store: false` | yes, against the mock | `openai.test.ts`, `gemini.test.ts` |
 | NR-121 Time, size, cancel, no repeat | yes, against the mock | `streams.test.ts`, the contract suite |
 | NR-122 Ollama origin advice | yes | `connect-own.test.tsx`, `check-manifest.test.ts` |
-| NR-123 Supply chain | partly | `pnpm secrets:scan`, `pnpm audit:deps`, `ci-workflow.test.ts`. **CI: not run** |
+| NR-123 Supply chain | partly | `pnpm secrets:scan`, `pnpm audit:deps`, `ci-workflow.test.ts`. CI: `security` passed on 9eefbd7 |
 | NR-124 Release check | yes | As R-035 |
 | NR-125 Names become roles | yes, on made-up pages; not in the first release | `read-post.test.ts`, `card-insert.spec.ts` |
 | NR-126 State only in IndexedDB | yes | `rules.test.ts`, `security-core.spec.ts` on both browsers |
@@ -854,7 +875,7 @@ From "Checks not run by the automated suite" in `specs/requirements.md`. **None 
 
 | Check | Who | Result |
 |---|---|---|
-| The CI workflows themselves (`ci.yml`, `nightly.yml`) | Project owner pushes the repository to GitHub; then QA reads the first runs | **not run.** CI has not run. Until then the same commands are run locally and reported as local runs |
+| The CI workflows themselves (`ci.yml`, `nightly.yml`) | QA reads the runs | `ci.yml` is green on 9eefbd7. **`nightly.yml` has not run on GitHub;** its command passed locally |
 | Chrome's own permission prompt for LinkedIn and for a provider host | QA, with a synthetic page | **not run.** Playwright cannot click it |
 | Native right-click item on Chrome 116 and current | QA, `scripts/probe-context-menu` | **not run.** The menu is outside the page |
 | Branded Chrome (current and previous) and Edge smoke test | QA | **not run.** Branded Chrome no longer loads an unpacked extension from the command line |
