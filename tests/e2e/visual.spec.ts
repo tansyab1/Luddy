@@ -3,6 +3,8 @@
  * Chromium only. A new picture is looked at by a person before it is kept:
  * `pnpm test:visual --update-snapshots`.
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import type { Page } from "@playwright/test";
 import { settled } from "./support/axe";
 import { HAS_IN_PAGE } from "./support/build";
@@ -23,6 +25,31 @@ const OF_THIS_BUILD = ["OB2 mode", "ST4 appearance"];
 const buildOf = (name: string) =>
   !HAS_IN_PAGE && OF_THIS_BUILD.includes(name) ? `${name} side-panel-build` : name;
 
+/** These have no font of their own, so each computer would draw them in another one. */
+const IN_SYSTEM_FONT = ["privacy draft"];
+const INTER = readFileSync(
+  fileURLToPath(
+    import.meta.resolve("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2"),
+  ),
+).toString("base64");
+
+/** Draws the page, or only what Luddy has put into it, in the same font on every computer. */
+const pinFont = (page: Page, place: "page" | "card") =>
+  page.evaluate(
+    async ([data, where]) => {
+      const bytes = Uint8Array.from(atob(data), (sign) => sign.charCodeAt(0));
+      const font = new FontFace("Pinned", bytes, { weight: "100 900" });
+      document.fonts.add(await font.load());
+      const root =
+        where === "page" ? document : document.querySelector("[data-luddy=card]")?.shadowRoot;
+      if (!root) throw new Error("There is no card to draw");
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync("* { font-family: Pinned !important; }");
+      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    },
+    [INTER, place] as const,
+  );
+
 test.describe.configure({ mode: "parallel" });
 
 /** Nothing under the mouse, nothing moving, the whole page. */
@@ -42,6 +69,7 @@ for (const [name, { path, setup = READY, reach }] of Object.entries(SCREENS)) {
     await page.goto(`chrome-extension://${extensionId}/${path}`);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await reach?.({ page, provider });
+    if (IN_SYSTEM_FONT.includes(name)) await pinFont(page, "page");
     const widths = path.startsWith("sidepanel") ? PANEL_WIDTHS : PAGE_WIDTHS;
     for (const colorScheme of THEMES) {
       await page.emulateMedia({ colorScheme });
@@ -68,6 +96,7 @@ for (const theme of THEMES) {
         await triggersIn(page).nth(index).click();
         await cardIn(page).getByRole("button", { name: "Draft comments", exact: true }).click();
         await expect(cardIn(page).getByRole("heading", { level: 3 })).toHaveCount(3);
+        await pinFont(page, "card");
         for (const width of [1_024, 1_440]) {
           // High enough for the whole card below the bar of the page.
           await page.setViewportSize({ width, height: 1_400 });
