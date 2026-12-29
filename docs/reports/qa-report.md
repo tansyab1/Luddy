@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Build / commit | **2cae822** (`build/luddy`), which holds the fixes for the first QA round. The commits after it change documents only. Earlier rounds: ab848b9, 5ff0990 and 48cc683 (first report) |
+| Build / commit | **462ce7a** (`build/luddy`). Since 2cae822 it changes one line of the app (the announcement of drafts), tests and documents. Complete suites by QA ran on 2cae822; on 462ce7a QA ran a part, and CI ran everything (2.1). Earlier rounds: ab848b9, 5ff0990, 48cc683 |
 | Environment | Local, Linux, fresh clones outside the project folder. Chromium 160.0.8195.19, Chrome 116.0.5845.96, Chrome 159.0.8154.112, Edge 159.0.4402.72. Mocks and made-up data only: no real provider, key, paid call or LinkedIn access |
 | Tester(s) | `qa-engineer` agent; did not write the app |
 | Date | 2026-12-29 |
@@ -20,10 +20,32 @@
 
 **Second round (2cae822).** I read `git diff 48cc683..2cae822 -- src tests`, tried each fix by my own steps (2.7), ran every suite completely, and ran my own browser probes again.
 
+**Third round (462ce7a).** I read `git diff 2cae822..462ce7a -- src tests`, tried D-013 by my own steps, judged the change of the pictures (2.8), ran the suites for drafting, edits and pictures, and read the first runs of CI.
+
 **Not tested, and why:** section 10.
 
 ## 2. Functional verification
-### 2.1 Complete runs on 2cae822, all by QA
+### 2.1 Runs
+**On 462ce7a, by QA.** The complete suites were left out on purpose, because the conductor ran them on the same computer at that time. I have not seen those results.
+
+| Command | Real output | Exit |
+|---|---|---|
+| Unit tests of `src/features/drafting` and `tests/wiring/drafting.test.ts` | `Test Files 13 passed (13)`, `Tests 909 passed (909)` | 0 |
+| `drafting.spec.ts` and `edits.spec.ts`, Chromium and Chrome 116 | `26 passed (1.9m)`, `2 skipped` | 0 |
+| `pnpm test:visual` | `29 passed (17.5s)` | 0 |
+| QA's own probe of the announcements, first-release build | `3 passed (45.1s)` | 0 |
+
+**On 462ce7a, by CI and not by QA:** GitHub Actions, pull request 1, run 52526363636. The run is **red**: 7 of 8 jobs passed.
+
+| Job | Result |
+|---|---|
+| `security`, `e2e`, `e2e-116`, `e2e-first-release`, `visual`, `performance`, `lighthouse` | success |
+| `quality` | **failure** in the step "Unit and integration tests with coverage". One test is named: `tests/lint/rules.test.ts:305`, "applies no-floating-promises, which needs type information": `Test timed out in 30000ms`. Format, lint, types and tokens passed. **Size and manifest were skipped** |
+
+The same test took 2.1 s here (`68 passed (68)` for its file). It checks a lint rule and not the app, so I take it for a slow runner (D-015). The first CI run, 52523139714 on d5db017, was red too: `visual` failed, the other 7 jobs passed. I read only the results and the one error note of these runs; the full logs need a sign-in.
+
+**Complete runs on 2cae822, all by QA**
+
 | Command | Real output | Exit |
 |---|---|---|
 | `pnpm format:check`, `lint`, `typecheck` | no finding | 0 |
@@ -115,7 +137,7 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 | R-024 Unknown and messaging pages | partly, D-002 | `drafting.spec.ts`; own check of private paths |
 | R-025 See and delete everything | pass | `privacy-data.spec.ts` |
 | R-026 Usage summary | pass | `summary.spec.ts` |
-| R-027 Draft from findings | pass in the panel, by the owner's decision of 2026-12-25 | `findings.spec.ts` |
+| R-027 Draft from findings | pass in the panel, by the owner's decision of 2026-12-25, with D-014 | `findings.spec.ts` |
 | R-028 Drafting next to the comment box | not in it | `in-page.spec.ts`, `card-changes.spec.ts` |
 | R-029 Search source settings | pass for this build | `build-parts.spec.ts`. The Tavily part passed in the full build |
 | R-030 Builds with and without parts | pass | `build-parts.spec.ts` on two browsers; package check |
@@ -126,7 +148,7 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 | R-035 Release check fails closed | pass | `check-release.test.ts`, `package-release.test.ts`. No real package was made |
 | NR-001 Page impact | not in it | Longest task 33.5 of 50 ms on 2cae822, 19.7 on 48cc683, added CLS 0. It was missed in earlier runs of the project |
 | NR-002, NR-003 Speed, own overhead | pass | Section 6 |
-| NR-004 WCAG 2.2 AA | **partly** | Section 5: screen readers not run; D-004, D-012 and D-013 are small |
+| NR-004 WCAG 2.2 AA | **partly** | Section 5: screen readers not run; D-004 and D-012 are small |
 | NR-005 ASVS Level 2 | pass by chapter | Section 7 |
 | NR-006, NR-007 Keys and voice; untrusted content | pass; real models not run | `markers.spec.ts`; the injection tests are in the unit run |
 | NR-008, NR-009 Network limits, privacy | pass | `security-core.spec.ts`, `guarded-fetch.test.ts`, `markers.spec.ts` |
@@ -145,7 +167,7 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 | NR-109 to NR-114 Destination, least data, clean output, sources, verdicts, no remote content | pass, mock | `jobs.test.ts`, `text.test.ts`, `evidence.test.ts`, `verdict.test.ts`, `research.spec.ts` |
 | NR-115 to NR-119 CSP, endpoints, encryption, deletion, logs | pass | `bundle.production.spec.ts`, `address-rules.test.ts`, `vault.test.ts`, `privacy-data.spec.ts`, `usage-rules.test.ts` |
 | NR-120 to NR-122 `store: false`, limits, Ollama advice | pass, mock | Contract tests, `streams.test.ts`, `connect-own.test.tsx` |
-| NR-123 Supply chain | partly | Audit and secret scan pass. **CI has never run** |
+| NR-123 Supply chain | partly | Audit and secret scan pass, here and in CI. **No CI run is green yet** (2.1) |
 | NR-124, NR-126 to NR-129 Release check, state, "on this device", budget, findings | pass, mock | `check-release.test.ts`, `security-core.spec.ts`, `destination.test.ts`, `text-budget.test.ts`, `findings-intent.test.ts` |
 
 ### 2.6 Checks that the project had listed as "not run"
@@ -161,15 +183,43 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 |---|---|---|
 | D-001 Chosen radio in forced colours | Chrome with `--force-high-contrast`. Colour of the middle of each radio, and a look at the picture, on: comment and reply in the panel, the panel with an error, OB2, ST1 (OpenAI and Ollama), ST2, ST4. Chosen: black (0,0,0). Not chosen: grey (239,239,239) | **fixed.** What stays of it, tabs and settings menu, is D-012 |
 | D-003 "Use new text" in a reply | Six fillings of the fields, each with both answers. If the post was empty or only blanks, the comment and the other comments stay, and post and comment both reach the request. If there was a post, its comments go with it. "Keep my text" changes nothing | **fixed** |
-| D-004 Announcement of the sample warning | Region with `role=status` after three new drafts: "Three drafts are ready. Ask a question: This draft may repeat words from one of your writing samples. …" | **partly fixed:** it is announced, by the name of the draft. A closed draft still shows no sign. The fix brings D-013 |
+| D-004 Announcement of the sample warning | Region with `role=status` after three new drafts: "Three drafts are ready. Ask a question: This draft may repeat words from one of your writing samples. …" | **partly fixed:** it is announced, by the name of the draft. A closed draft still shows no sign. The fix brought D-013, which is fixed in 462ce7a |
 | D-005 Buttons of OB1 | At 320, 640, 767, 768, 1024 and 1440 px both have the same width and height (for example 230×44 and 230×44); no overflow, axe 0 | **fixed** |
 | D-011 Test "dialog" | Read the change; repeated 40 times on Chrome 116 | **fixed** |
 
 The new tests for D-001 and D-005 do find the fault: with the old code of the two parts they were red in 20 of 20 runs on Chromium and Chrome 116, and with the new code green in 20 of 20.
 
+### 2.8 Third round, 462ce7a
+**D-013, announcements.** I recorded each change of the live regions in the first-release build, in three flows. In each one a draft of the set repeats a writing sample.
+
+| Step | What is announced | Result |
+|---|---|---|
+| Three drafts | "Three drafts are ready. Ask a question: This draft may repeat words …" | right |
+| "Shorter" on another draft, whose answer repeats the sample too | "Making this draft shorter", then "Shortened." with the warning. **No second "Three drafts are ready"** | **D-013 fixed** |
+| "Undo", then "Shorter" again | Nothing after "Undo"; then as above | right |
+| "New drafts" | The warnings of the new set only, and none if the new set has none | right |
+| "Shorter" on the second set | As on the first one | right |
+| The same with a source link left out | "Three drafts are ready. 1 source link was left out because it does not fit. Ask a question: …", once | right |
+| To Research and back | The regions are made again with their words in them. Screen readers mostly say nothing then; not heard in one | no finding |
+
+**New finding on the way, D-014:** "New drafts" after "Draft with 1 finding" sends a request without the finding. In my run the first request held the finding and the first draft its link; the second request and draft held neither, and the panel said nothing about it. This is older than 462ce7a.
+
+**The pictures with a fixed font (8772c44).** The change is sound, and it hides one small thing. I changed the app in my own clone and looked at what goes red:
+
+| Change made for the test | Pictures | Another test |
+|---|---|---|
+| Line height of the card's text | red | |
+| Line height of the privacy page | red | |
+| Font of the card: `serif` | **green** | `card-frame.spec.ts:106` red |
+| Font of the privacy page: `serif` | **green** | none of the tests with "privacy" in their name |
+
+- Layout, sizes and spacing of both are still found. All other pages keep their real font in the pictures.
+- A wrong font family of the card is caught by another test. For the privacy page nothing catches it. That page is a draft in the system font, so I count this as a remark and not as a defect.
+- What the pictures cannot show for these two is a text that breaks differently in the real system font of a computer. The checks for overflow and axe still use the real font.
+
 ## 3. Product review vs PRD & UX spec
 - **The question before typed text is replaced:** good. It takes the focus. "Keep my text" comes first, and Esc keeps the text. "Use new text" puts the new one in. axe finds nothing, and it fits at 320 and 400 px, light and dark. Weak point: D-007. In a reply it no longer empties the comments that belong to the new post. The question also stays if the user empties the field or drafts meanwhile.
-- **The warning about a writing sample:** visible at the open draft and part of the description of its field. Since 2cae822 it is also announced after three new drafts, by the name of the draft. A closed draft shows no sign of it (D-004), and a changed draft can repeat the announcement (D-013).
+- **The warning about a writing sample:** visible at the open draft and part of the description of its field. Since 2cae822 it is also announced after three new drafts, by the name of the draft. A closed draft shows no sign of it (D-004), and since 462ce7a a changed draft no longer repeats the announcement.
 - **OB1 of the first release:** five points are fully visible without opening anything, and nothing is preselected. The texts are true for this build: no word about in-page mode, Gemini or Tavily. Title, language and Tab order are right. "Not now" leads to "Luddy is off". The two buttons have the same size since 2cae822.
 - **Empty, loading and error states** are there on each screen, and each error names a way on. E6 names the wrong cause when only the network changed (D-008).
 - **The owner decided on 2026-12-29** (as the conductor told me; answers to single questions, no sign-off of QA):
@@ -197,7 +247,7 @@ The new tests for D-001 and D-005 do find the fault: with the old code of the tw
 | axe (0 serious/critical) | pass | 0 violations of any level in 34 of 34 runs (17 screens and states, light and dark), besides the project's own tests |
 | Lighthouse a11y ≥ 95 | pass | 100 on the app page (first start, stored data) and the side panel, in the full and in the first-release build |
 | Keyboard-only core journeys | pass | `keyboard.spec.ts`, `onboarding.spec.ts`, `findings.spec.ts`; own walk: each stop has a visible focus and is not covered |
-| Names, roles, announcements | pass in the accessibility tree, with D-007 and D-013 | Read for OB1, the question and the warning |
+| Names, roles, announcements | pass in the accessibility tree, with D-007 | Read for OB1, the question and the warning |
 | Screen reader smoke (NVDA, VoiceOver) | **not run** | No Windows or macOS here. Orca is installed, but would have spoken into the user's running session. A person has to do it |
 | Zoom 200%/400% reflow | pass | Real zoom of Chrome, every screen: no overflow, nothing cut off. Larger text spacing: the same |
 | Reduced motion | pass | No skeleton animation and nothing endless. Some colour fades stay |
@@ -205,7 +255,7 @@ The new tests for D-001 and D-005 do find the fault: with the old code of the tw
 | Contrast | pass | 194 pairs |
 
 ## 6. Performance
-Run alone; on 2cae822; the load on the computer was 22 to 46 on 32 cores. Laboratory values of a desktop. There are no field data, so no p75 on phones; the extension does not run on phones.
+Run alone; on 2cae822 by QA; the load on the computer was 22 to 46 on 32 cores. Laboratory values of a desktop. There are no field data, so no p75 on phones; the extension does not run on phones.
 
 | Metric | Budget | Measured | Pass |
 |---|---|---|---|
@@ -236,7 +286,7 @@ The sizes are those of the full build. The parts of the first release are not la
 | V5 Files | One file is written: the usage summary, after a click | pass (`summary.spec.ts`) |
 | V8 Authorization | 14 private paths refused, also `/%6Dessaging/` and `/feed/../messaging/`; a web page has no way in | pass, with D-002 |
 | V11 Cryptography | AES-GCM 256, new IV for each write, key cannot be exported, context bound | pass |
-| V13 Configuration, V15 Architecture | Manifest snapshot, audit, secret scan. CI: not run | pass locally, with D-006 |
+| V13 Configuration, V15 Architecture | Manifest snapshot, audit, secret scan. In CI audit and secret scan passed; the manifest step was skipped | pass, with D-006 |
 | V14 Data protection | Marker search in the profile; delete everything; no `storage.local` or `sync` | pass |
 | V16 Logging | No `console` in the code; only allowed fields | pass |
 | V6, V7, V9, V10, V17 | No accounts, server sessions, tokens, OAuth or WebRTC | N/A |
@@ -265,15 +315,17 @@ The severity is on the scale of the template. No defect was fixed by QA.
 | D-010 | The first-release suite leaves out drafting, research, slice, security-core and Chrome 116, and does not say so | minor (tests) | Read the script in `package.json`; section 2.2 | open; the implementation report describes it now | none |
 | D-011 | `in-page-safety.spec.ts:56` "dialog" takes the last button before the one in the dialog is there | minor (tests), in-page only | Section 2.3. The test should wait for the button in the dialog | **fixed**, checked by QA | 2cae822 |
 | D-012 | In forced colours only bold type marks the current tab and the current entry of the settings menu; all of them carry the same line | minor | Start Chrome with `--force-high-contrast`; look at the tabs of the panel and the menu of ST1. This was the smaller part of D-001. Both are marked for screen readers | open | none |
-| D-013 | A changed draft can bring back "Three drafts are ready" with all sample warnings, before "Shortened. …" says the same | minor, **new in 2cae822** | Get three drafts, one with the sample warning; press "Shorter" on another one, and let its answer repeat the sample too. The words of the `role=status` line in `draft-parts.tsx` follow the set of drafts, so they change without three new drafts. Seen in the live region, not heard in a screen reader | open | none |
+| D-013 | A changed draft can bring back "Three drafts are ready" with all sample warnings, before "Shortened. …" says the same | minor, came with 2cae822 | Get three drafts, one with the sample warning; press "Shorter" on another one, and let its answer repeat the sample too. The words of the `role=status` line in `draft-parts.tsx` follow the set of drafts, so they change without three new drafts. Seen in the live region, not heard in a screen reader | **fixed**, checked by QA (2.8) | d598d6a |
+| D-014 | "New drafts" after drafts from findings leaves out the chosen findings and their links, and says nothing | minor, **new** | Research a post; "Use findings in a comment"; choose a claim and "Include source links"; "Draft with 1 finding"; then "New drafts". The second request holds no finding. "Try again" after an error does keep them. No criterion of R-027 speaks about this | open | none |
+| D-015 | A lint test runs into its limit of 30 s on the CI runner, which makes the job `quality` red and skips size and manifest | minor (tests), **new** | CI run 52526363636, `tests/lint/rules.test.ts:305` | open | none |
 
 Open blocker/critical: **0** in the first release. **1** critical (H1) for every build with in-page mode.
 
-Open in the first release: **0 blocker, 0 critical, 1 major** (D-002, accepted by the owner), **8 minor** (D-004, D-006 to D-010, D-012, D-013). In-page only: 1 critical (H1).
+Open in the first release: **0 blocker, 0 critical, 1 major** (D-002, accepted by the owner), **9 minor** (D-004, D-006 to D-010, D-012, D-014, D-015). In-page only: 1 critical (H1).
 
-Before the fixes, on 48cc683, it was 2 major and 8 minor, and in-page only 1 critical and 1 minor.
+Earlier: on 48cc683 2 major and 8 minor, in-page only 1 critical and 1 minor; on 2cae822 1 major and 8 minor.
 
-**Advice:** nothing open has to be repaired before this build leaves QA. D-013 is a small follow-up of a fix. D-006 should be done before the store review, because the store asks for the narrowest permissions.
+**Advice:** nothing open has to be repaired before this build leaves QA. But CI has to be green on the commit that is released, as `docs/release/checklist.md` asks, so D-015 comes first. D-006 should be done before the store review, because the store asks for the narrowest permissions.
 
 ## 9. Sign-off
 | Role | Name | Decision | Date |
@@ -285,7 +337,8 @@ Nobody has accepted this release candidate yet.
 ## 10. Not run
 | Check | Why | Who |
 |---|---|---|
-| CI workflows | The repository is not on GitHub | Owner pushes, then QA reads the runs |
+| Every suite on 462ce7a by QA | The conductor ran them at that time on the same computer. CI is the source for the others; its job `quality` is red | Conductor; QA on request |
+| A green CI run; the nightly workflow in CI | Both runs so far are red; I saw no nightly run | Conductor, then QA reads it |
 | NVDA, VoiceOver, Windows and macOS in general | No machines; Orca was not tried | A person with those systems |
 | Real Ollama, KoboldCpp | Not installed here | QA on such a machine |
 | Real providers and their searches | Keys, cost and terms | Owner authorises |
