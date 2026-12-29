@@ -43,12 +43,6 @@
   fill: var(--primary);
 }
 .brand path {
-  fill: none;
-  stroke: var(--primary-foreground);
-  stroke-width: 2.75;
-  stroke-linecap: square;
-}
-.brand circle {
   fill: var(--primary-foreground);
 }
 /* The title has a line of its own until there is room beside the mark. */

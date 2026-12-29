@@ -3,6 +3,7 @@
  * can neither look inside nor change how that looks (NR-104).
  */
 import { BUILD_MODE } from "@/shared/config/build-parts";
+import { MARK_GLYPH, MARK_RADIUS, MARK_SIZE, MARK_VIEW_BOX } from "@/shared/ui/luddy-mark-shape";
 import { isReal } from "./is-real";
 import tokens from "@/shared/styles/tokens.in-page.css?inline";
 
@@ -91,11 +92,11 @@ export function createMark(): Element {
     for (const [key, value] of Object.entries(attributes)) shape.setAttribute(key, value);
     return shape;
   };
-  const mark = draw("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" });
+  const mark = draw("svg", { viewBox: MARK_VIEW_BOX, "aria-hidden": "true" });
+  const size = String(MARK_SIZE);
   mark.append(
-    draw("rect", { width: "24", height: "24", rx: "5" }),
-    draw("path", { d: "M8 5.5v12h7.5" }),
-    draw("circle", { cx: "16", cy: "7", r: "2" }),
+    draw("rect", { width: size, height: size, rx: String(MARK_RADIUS) }),
+    draw("path", { d: MARK_GLYPH }),
   );
   return mark;
 }

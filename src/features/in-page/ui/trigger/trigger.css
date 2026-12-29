@@ -39,12 +39,6 @@ rect {
   fill: var(--primary);
 }
 path {
-  fill: none;
-  stroke: var(--primary-foreground);
-  stroke-width: 2.75;
-  stroke-linecap: square;
-}
-circle {
   fill: var(--primary-foreground);
 }
 .compact {
