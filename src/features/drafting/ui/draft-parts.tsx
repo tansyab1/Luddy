@@ -69,8 +69,12 @@ type StatusProps = Readonly<{ work: DraftWork; destination: Destination; isDisca
 export const StatusWords = ({ work, destination, isDiscarded = false }: StatusProps) => {
   const { providerLabel: provider, model } = destination;
   const leftOut = work.set?.linksLeftOut ?? 0;
-  const ready =
-    leftOut > 0 ? `${drafting.ready} ${findings.linksLeftOut({ count: leftOut })}` : drafting.ready;
+  const quoting = work.set?.drafts.filter(({ quotesSample }) => quotesSample) ?? [];
+  const ready = [
+    drafting.ready,
+    ...(leftOut > 0 ? [findings.linksLeftOut({ count: leftOut })] : []),
+    ...quoting.map(({ angle }) => `${drafting.angles[angle]}: ${drafting.quotesSample}`),
+  ].join(" ");
   const words: Partial<Record<DraftWork["status"], string>> = {
     running: drafting.writing({ provider, model }),
     cancelled: common.cancelled,

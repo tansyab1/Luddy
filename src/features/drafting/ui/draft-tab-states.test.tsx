@@ -211,6 +211,26 @@ describe("text of the card in the page (M1)", () => {
     expect(document.activeElement).toBe(field("Post text"));
   });
 
+  it("a post does not empty the comment that the user has typed for a reply", async () => {
+    const { change } = show();
+    await user.click(screen.getByRole("radio", { name: "A reply" }));
+    await paste(COMMENT_FIELD, "The comment I answer.");
+    change({ incoming: ofCard({ origin: "selection" }) });
+    await press("Use new text");
+    expect(field("Post text").value).toBe("The post of the card.");
+    expect(field(COMMENT_FIELD).value).toBe("The comment I answer.");
+  });
+
+  it("a comment that belongs to another post goes with that post", async () => {
+    const { change } = show();
+    await user.click(screen.getByRole("radio", { name: "A reply" }));
+    await paste("Post text", "My words.");
+    await paste(COMMENT_FIELD, "The comment I answer.");
+    change({ incoming: ofCard({ origin: "selection" }) });
+    await press("Use new text");
+    expect(field(COMMENT_FIELD).value).toBe("");
+  });
+
   it("asks also after a request that ran when it came", async () => {
     const { change } = show();
     await paste("Post text", "My words.");

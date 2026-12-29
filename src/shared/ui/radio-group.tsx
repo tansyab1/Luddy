@@ -57,7 +57,8 @@ const Option = ({
           if (isDisabled) event.preventDefault();
         }}
       >
-        <RadioGroupPrimitive.Indicator className="size-2.5 rounded-full bg-primary" />
+        {/* All border: with forced colours a browser drops backgrounds, but never borders. */}
+        <RadioGroupPrimitive.Indicator className="size-2.5 rounded-full border-5 border-primary" />
       </RadioGroupPrimitive.Item>
       <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">
         <span id={titleId} className={cn(isFramed && "font-medium", isDisabled && "opacity-50")}>

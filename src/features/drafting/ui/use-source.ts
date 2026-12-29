@@ -67,7 +67,14 @@ function useFields({ workspace, incoming, isRunning }: Options) {
   const newText = !isRunning &&
     waiting && {
       keep: () => setWaiting(null),
-      use: () => take(baseOf(waiting, fields.task), false),
+      use: () => {
+        const next = baseOf(waiting, fields.task);
+        take(next, false);
+        // A post that was missing: the comments of the user belong to it, and it says nothing of them.
+        const isPostOnly = waiting.target === null && waiting.comments.length === 0;
+        if (fields.post.trim() !== "" || next.task !== fields.task || !isPostOnly) return;
+        setFields({ ...fieldsOf(next), target: fields.target, comments: fields.comments });
+      },
     };
   return { base, fields, setFields, isFolded, setFolded, isChanged, newText };
 }

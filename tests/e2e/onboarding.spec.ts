@@ -80,6 +80,20 @@ test("OB2 says in words that it is saving, for as long as that takes", async ({ 
   await expect(h1(page)).toHaveText("Connect an AI");
 });
 
+test("both answers have the same size (AC-016a)", async ({ context }) => {
+  const page = await installTab(context);
+  for (const width of [320, 1024]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [agree, decline] = await Promise.all(
+      ["I am 18 or older and I agree", "Not now"].map((name) =>
+        page.getByRole("button", { name, exact: true }).boundingBox(),
+      ),
+    );
+    expect(decline?.width).toBeCloseTo(agree?.width ?? 0, 0);
+    expect(decline?.height).toBeCloseTo(agree?.height ?? 0, 0);
+  }
+});
+
 test("Not now keeps Luddy off, and nothing is sent", async ({ context, provider }) => {
   const page = await installTab(context);
   await page.getByRole("button", { name: "Not now" }).click();

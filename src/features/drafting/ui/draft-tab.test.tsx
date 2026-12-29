@@ -149,6 +149,19 @@ describe("source links that had no room", () => {
 describe("a draft that repeats a writing sample", () => {
   const NOTICE = /^This draft may repeat words from one of your writing samples\./;
 
+  it("is announced with three new drafts, by its name", async () => {
+    show();
+    await start();
+    const drafts = result.drafts.map((one, index) =>
+      index === 1 ? { ...one, quotesSample: true as const } : one,
+    );
+    await answer({ type: "result", result: { ...result, drafts } });
+
+    const announced = screen.getByText(/^Three drafts are ready\./);
+    expect(announced.getAttribute("role")).toBe("status");
+    expect(announced.textContent).toMatch(/\. Ask a question: This draft may repeat words /);
+  });
+
   it("says so at the draft, and its field refers to it", () => {
     const draftSet = stored.draftSet && {
       ...stored.draftSet,

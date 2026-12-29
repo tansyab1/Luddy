@@ -77,6 +77,9 @@ for (const name of Object.keys(PAGES) as PageName[]) {
     await watchChanges(page);
     const address = page.url();
     // A dialog lies over the page behind it, and its own trigger is the last one.
+    if (name === "dialog") {
+      await expect(page.getByRole("dialog").locator("[data-luddy=trigger]")).toBeAttached();
+    }
     await triggersIn(page).last().click();
     await expect(cardIn(page)).toBeVisible();
     const drafting = cardIn(page).getByRole("button", { name: /^Draft / });

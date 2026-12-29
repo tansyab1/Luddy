@@ -16,7 +16,7 @@ import { TextLink } from "@/shared/ui/text-link";
 import { Disclosure } from "./disclosure";
 
 const text = onboarding.disclosure;
-const BUTTON_CLASSES = "w-full md:w-auto";
+const BUTTON_CLASSES = "w-full";
 
 type Saving = "idle" | "saving" | "failed";
 
@@ -32,7 +32,8 @@ const Choice = ({ onDecline }: { onDecline: () => void }) => {
   return (
     <>
       {saving === "failed" && <Alert variant="danger">{text.notSaved}</Alert>}
-      <div className="flex flex-col gap-3 md:flex-row">
+      {/* Columns of one width: no answer may look like the better one (AC-016a). */}
+      <div className="grid gap-3 md:w-fit md:grid-cols-2">
         <Button
           size="lg"
           className={BUTTON_CLASSES}

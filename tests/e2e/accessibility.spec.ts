@@ -3,11 +3,11 @@
  * states; for each one axe in both themes and at 320 px, then targets, focus, larger text, forced
  * colours and reduced motion. The specs of each screen look at more states with axe.
  */
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { violationsOf } from "./support/axe";
 import { HAS_IN_PAGE } from "./support/build";
 import { cardIn, openLinkedIn, triggersIn } from "./support/in-page";
-import { expectFitAndAccessible } from "./support/screens";
+import { expectFitAndAccessible, openPanelPage } from "./support/screens";
 import { expect, test } from "./support/setup";
 import { ANSWER, button, draft, READY, SCREENS } from "./support/states";
 import {
@@ -55,6 +55,34 @@ for (const [name, { path, setup = READY, reach }] of Object.entries(SCREENS)) {
     },
   );
 }
+
+/** How light the middle of an element is on the screen, from 0 to 255. */
+const middleOf = async (page: Page, element: Locator) => {
+  const picture = (await element.screenshot()).toString("base64");
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (sign) => sign.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    canvas?.drawImage(image, 0, 0);
+    return canvas?.getImageData(image.width / 2, image.height / 2, 1, 1).data[1] ?? 0;
+  }, picture);
+};
+
+test(
+  "a choice is seen with forced colours",
+  { tag: "@a11y" },
+  async ({ context, extensionId, readyExtension }) => {
+    await readyExtension(READY);
+    const page = await openPanelPage(context, extensionId);
+    await page.emulateMedia({ forcedColors: "active" });
+    const chosen = page.getByRole("radio", { name: "A comment", exact: true });
+    const other = page.getByRole("radio", { name: "A reply", exact: true });
+    await expect(chosen).toBeChecked();
+
+    const [dot, empty] = [await middleOf(page, chosen), await middleOf(page, other)];
+    expect(Math.abs(dot - empty)).toBeGreaterThan(128);
+  },
+);
 
 test("each check sees the fault that it is for", { tag: "@a11y" }, async ({ page }) => {
   await page.setViewportSize({ width: 400, height: 800 });
