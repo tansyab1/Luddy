@@ -1,0 +1,172 @@
+# Single source of truth for stage order, ownership, artifacts and gates.
+# scripts/orchestrator.py reads this file; do not duplicate stage config elsewhere.
+#
+# Artifact rules (enforced by `orchestrator.py check`):
+#   - path ending in "/" must be a non-empty directory
+#   - files must exist, be non-empty and contain no "{{placeholder}}" left from templates
+#   - *.json files must parse
+# If a framework writes to its own native location (e.g. Spec Kit), either copy the
+# result to the path below or change the path here (through a change proposal once approved).
+
+name: master-ai-app-workflow
+version: 2.1
+mode: human-gated-agentic
+
+stages:
+  - id: intake
+    title: Intake
+    owner: orchestrator
+    depends_on: []
+    outputs: [docs/idea.md]
+    templates: [templates/idea.md]
+    standards: []
+    gate: intake_complete
+    approval: none
+    evidence_required: false
+
+  - id: product
+    title: Product discovery
+    owner: bmad
+    roles: [analyst, pm]
+    depends_on: [intake]
+    outputs: [docs/product/brief.md, docs/product/prd.md]
+    templates: [templates/product-brief.md, templates/prd.md]
+    standards: [standards/definition-of-done.md]
+    gate: product_approved
+    approval: human
+    evidence_required: false
+
+  - id: design
+    title: UX & design system
+    owner: bmad
+    roles: [ux-designer]
+    depends_on: [product]
+    outputs:
+      - docs/design/ux-spec.md
+      - docs/design/design-system.md
+      - docs/design/accessibility.md
+      - design/tokens.json
+    templates:
+      - templates/ux-spec.md
+      - templates/design-system.md
+      - templates/accessibility-plan.md
+      - templates/tokens.json
+    standards: [standards/design-system.md, standards/accessibility.md]
+    gate: design_approved
+    approval: human
+    evidence_required: false
+
+  - id: architecture
+    title: Architecture
+    owner: bmad
+    roles: [architect]
+    depends_on: [design]
+    outputs:
+      - docs/architecture/architecture.md
+      - docs/architecture/threat-model.md
+      - docs/architecture/adr/
+    templates: [templates/architecture.md, templates/threat-model.md, templates/adr.md]
+    standards: [standards/security.md, standards/api-design.md, standards/performance.md]
+    gate: architecture_approved
+    approval: human
+    evidence_required: false
+
+  - id: specification
+    title: Specification & tasks
+    owner: spec-kit
+    depends_on: [architecture]
+    outputs: [specs/constitution.md, specs/requirements.md, specs/plan.md, specs/tasks.md]
+    templates:
+      - templates/constitution.md
+      - templates/requirements.md
+      - templates/plan.md
+      - templates/tasks.md
+    standards: [standards/coding-standards.md, standards/testing.md, standards/definition-of-done.md]
+    gate: spec_approved
+    approval: human
+    evidence_required: false
+
+  - id: implementation
+    title: Implementation (TDD)
+    owner: superpowers
+    depends_on: [specification]
+    execution: dependency_ordered_tasks
+    outputs: [docs/reports/implementation-report.md]
+    templates: [templates/implementation-report.md]
+    standards:
+      - standards/coding-standards.md
+      - standards/testing.md
+      - standards/security.md
+      - standards/git-workflow.md
+      - standards/design-system.md
+      - standards/accessibility.md
+      - standards/definition-of-done.md
+    gate: implementation_passed
+    approval: none
+    evidence_required: true
+
+  - id: qa
+    title: QA & release review
+    owner: gstack
+    depends_on: [implementation]
+    outputs: [docs/reports/qa-report.md]
+    templates: [templates/qa-report.md]
+    standards: [standards/testing.md, standards/accessibility.md, standards/performance.md, standards/security.md]
+    gate: qa_passed
+    approval: human
+    evidence_required: true
+
+  - id: deployment
+    title: Deployment
+    owner: cicd
+    depends_on: [qa]
+    outputs: [docs/reports/deployment-report.md, docs/runbook.md]
+    templates: [templates/deployment-report.md, templates/runbook.md]
+    standards: [standards/security.md, standards/git-workflow.md]
+    gate: deployment_verified
+    approval: human
+    evidence_required: true
+
+  - id: maintenance
+    title: Change management
+    owner: openspec
+    depends_on: [deployment]
+    outputs: [openspec/changes/]
+    templates: [templates/change-proposal.md]
+    standards: [standards/definition-of-done.md]
+    gate: change_approved
+    approval: human
+    evidence_required: false
+    # After approval, `orchestrator.py route <stage> --change <name>` reopens one of these.
+    route_targets: [product, design, architecture, specification, implementation]
+
+# Autopilot: `/build-app <idea>` runs every stage with subagents. For stages listed in
+# auto_approve_stages, an independent gate-reviewer subagent writes
+# docs/reports/gates/<stage>.md; `orchestrator.py auto-approve` accepts only a PASS report.
+# human_only_stages always stop for `approve` by a human (deploy = infrastructure, credentials, cost).
+# Set mode: manual to require a human at every gate.
+automation:
+  mode: autopilot
+  auto_approve_stages: [product, design, architecture, specification, qa]
+  human_only_stages: [deployment, maintenance]
+  gate_reports_dir: docs/reports/gates/
+  subagents:
+    product: product-manager
+    design: ux-designer
+    architecture: architect
+    specification: spec-author
+    implementation: implementer
+    qa: qa-engineer
+    gate_review: gate-reviewer
+
+cross_cutting:
+  owner: ecc
+  scope: [agent_config, hooks, memory, security, coding_conventions]
+  may_orchestrate_lifecycle: false
+
+policy:
+  max_retries: 3
+  preserve_artifacts: true
+  never_skip_gate: true
+  production_deploy_requires_explicit_approval: true
+  approvals_require_interactive_terminal: true

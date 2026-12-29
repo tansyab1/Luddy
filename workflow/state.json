@@ -1,0 +1,280 @@
+{
+  "workflow": "master-ai-app-workflow",
+  "version": "2.1",
+  "current_stage": "qa",
+  "status": "not_started",
+  "cycle": 1,
+  "stages": {
+    "intake": {
+      "status": "completed",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [
+        "docs/idea.md"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-23T13:31:14+00:00",
+          "text": "Artifacts verified."
+        }
+      ]
+    },
+    "product": {
+      "status": "completed",
+      "approved": true,
+      "approved_by": "auto:gate-reviewer",
+      "approved_at": "2026-12-23T13:42:13+00:00",
+      "approval_type": "auto",
+      "gate_report": "docs/reports/gates/product.md",
+      "attempts": 1,
+      "artifacts": [
+        "docs/product/brief.md",
+        "docs/product/prd.md"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-23T13:42:13+00:00",
+          "text": "check product: brief.md ok, prd.md ok; gate review 1 FAIL (2 major, 5 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 4 minor non-blocking); report docs/reports/gates/product.md"
+        }
+      ]
+    },
+    "design": {
+      "status": "completed",
+      "approved": true,
+      "approved_by": "auto:gate-reviewer",
+      "approved_at": "2026-12-23T14:00:45+00:00",
+      "approval_type": "auto",
+      "gate_report": "docs/reports/gates/design.md",
+      "attempts": 1,
+      "artifacts": [
+        "docs/design/ux-spec.md",
+        "docs/design/design-system.md",
+        "docs/design/accessibility.md",
+        "design/tokens.json"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-23T14:00:45+00:00",
+          "text": "check design: 4/4 ok; gate review 1 FAIL (2 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 3 minor); reviewer recomputed 93 contrast pairs per theme, 0 failures; 206 tokens typed, aliases resolve; report docs/reports/gates/design.md"
+        }
+      ]
+    },
+    "architecture": {
+      "status": "completed",
+      "approved": true,
+      "approved_by": "auto:gate-reviewer",
+      "approved_at": "2026-12-23T14:48:13+00:00",
+      "approval_type": "auto",
+      "gate_report": "docs/reports/gates/architecture.md",
+      "attempts": 1,
+      "artifacts": [
+        "docs/architecture/architecture.md",
+        "docs/architecture/threat-model.md",
+        "docs/architecture/adr/"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-23T14:48:13+00:00",
+          "text": "check architecture: 3/3 ok; gate review 1 FAIL (3 major, 9 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 5 minor); R1, R6, Q7, Q8, C1 and scope decision S1 remain open and unaccepted, release-blocking; report docs/reports/gates/architecture.md"
+        }
+      ]
+    },
+    "specification": {
+      "status": "completed",
+      "approved": true,
+      "approved_by": "auto:gate-reviewer",
+      "approved_at": "2026-12-23T15:17:32+00:00",
+      "approval_type": "auto",
+      "gate_report": "docs/reports/gates/specification.md",
+      "attempts": 1,
+      "artifacts": [
+        "specs/constitution.md",
+        "specs/requirements.md",
+        "specs/plan.md",
+        "specs/tasks.md"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-23T15:17:32+00:00",
+          "text": "check specification: 4/4 ok; gate review 1 FAIL (4 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 4 minor); reviewer recomputed traceability, no cycles, no [P] overlaps; owner decisions R1, R6, Q7, Q8, C1, S1 remain open; report docs/reports/gates/specification.md"
+        }
+      ]
+    },
+    "implementation": {
+      "status": "completed",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 1,
+      "artifacts": [
+        "docs/reports/implementation-report.md"
+      ],
+      "evidence": [
+        {
+          "time": "2026-12-29T11:36:02+00:00",
+          "text": "Gate review 4 PASS (docs/reports/gates/implementation.md, a88b523); all checks on ab848b9 in docs/reports/implementation-report.md section 2"
+        }
+      ]
+    },
+    "qa": {
+      "status": "failed",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 1,
+      "artifacts": [],
+      "evidence": []
+    },
+    "deployment": {
+      "status": "pending",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    },
+    "maintenance": {
+      "status": "pending",
+      "approved": false,
+      "approved_by": null,
+      "approved_at": null,
+      "approval_type": null,
+      "gate_report": null,
+      "attempts": 0,
+      "artifacts": [],
+      "evidence": []
+    }
+  },
+  "history": [
+    {
+      "time": "2026-12-23T13:30:32+00:00",
+      "event": "init",
+      "stage": "intake"
+    },
+    {
+      "time": "2026-12-23T13:31:14+00:00",
+      "event": "completed",
+      "stage": "intake",
+      "evidence": ""
+    },
+    {
+      "time": "2026-12-23T13:39:56+00:00",
+      "event": "failed",
+      "stage": "product",
+      "reason": "No FR requires drafts to appear in LinkedIn's page in in-page mode (FR-1/4/7); activation metric not computable from FR-26 data; 5 minor findings in docs/reports/gates/product.md",
+      "attempts": 1
+    },
+    {
+      "time": "2026-12-23T13:42:13+00:00",
+      "event": "approved",
+      "stage": "product",
+      "by": "auto:gate-reviewer",
+      "kind": "auto",
+      "report": "docs/reports/gates/product.md",
+      "note": ""
+    },
+    {
+      "time": "2026-12-23T13:42:13+00:00",
+      "event": "completed",
+      "stage": "product",
+      "evidence": "check product: brief.md ok, prd.md ok; gate review 1 FAIL (2 major, 5 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 4 minor non-blocking); report docs/reports/gates/product.md"
+    },
+    {
+      "time": "2026-12-23T13:56:27+00:00",
+      "event": "failed",
+      "stage": "design",
+      "reason": "Destination line omits provider/model and lacks cloud+Tavily variant (FR-20); private-message warning missing in Ready state and SP2 (FR-24); 6 minor findings in docs/reports/gates/design.md",
+      "attempts": 1
+    },
+    {
+      "time": "2026-12-23T14:00:45+00:00",
+      "event": "approved",
+      "stage": "design",
+      "by": "auto:gate-reviewer",
+      "kind": "auto",
+      "report": "docs/reports/gates/design.md",
+      "note": ""
+    },
+    {
+      "time": "2026-12-23T14:00:45+00:00",
+      "event": "completed",
+      "stage": "design",
+      "evidence": "check design: 4/4 ok; gate review 1 FAIL (2 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 3 minor); reviewer recomputed 93 contrast pairs per theme, 0 failures; 206 tokens typed, aliases resolve; report docs/reports/gates/design.md"
+    },
+    {
+      "time": "2026-12-23T14:34:17+00:00",
+      "event": "failed",
+      "stage": "architecture",
+      "reason": "Consent/mode/provider state writable by content scripts in storage.local and keys not bound to origin; R6 legal basis blocks only public release though exposure starts at beta; scope effect of dropping Tavily not stated (FR-14, Brave alternative PRD A5); 9 minor findings in docs/reports/gates/architecture.md",
+      "attempts": 1
+    },
+    {
+      "time": "2026-12-23T14:48:13+00:00",
+      "event": "approved",
+      "stage": "architecture",
+      "by": "auto:gate-reviewer",
+      "kind": "auto",
+      "report": "docs/reports/gates/architecture.md",
+      "note": ""
+    },
+    {
+      "time": "2026-12-23T14:48:13+00:00",
+      "event": "completed",
+      "stage": "architecture",
+      "evidence": "check architecture: 3/3 ok; gate review 1 FAIL (3 major, 9 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 5 minor); R1, R6, Q7, Q8, C1 and scope decision S1 remain open and unaccepted, release-blocking; report docs/reports/gates/architecture.md"
+    },
+    {
+      "time": "2026-12-23T15:09:55+00:00",
+      "event": "failed",
+      "stage": "specification",
+      "reason": "Reversed dependency T-065/T-066 and no owner for page.open-setup; usage counts miss draft.used and installedAt (T-071); constitution commands not exact, CI jobs lack build step; 23 UI tasks name no tokens (DoR); 6 minor findings in docs/reports/gates/specification.md",
+      "attempts": 1
+    },
+    {
+      "time": "2026-12-23T15:17:32+00:00",
+      "event": "approved",
+      "stage": "specification",
+      "by": "auto:gate-reviewer",
+      "kind": "auto",
+      "report": "docs/reports/gates/specification.md",
+      "note": ""
+    },
+    {
+      "time": "2026-12-23T15:17:32+00:00",
+      "event": "completed",
+      "stage": "specification",
+      "evidence": "check specification: 4/4 ok; gate review 1 FAIL (4 major, 6 minor), all fixed; gate review 2 PASS (0 blocker, 0 major, 4 minor); reviewer recomputed traceability, no cycles, no [P] overlaps; owner decisions R1, R6, Q7, Q8, C1, S1 remain open; report docs/reports/gates/specification.md"
+    },
+    {
+      "time": "2026-12-24T22:54:42+00:00",
+      "event": "failed",
+      "stage": "implementation",
+      "reason": "Gate FAIL: a model answer can change where a withheld address leads (withheld-links.ts:66-72); 211 of 212 deviations have no approver",
+      "attempts": 1
+    },
+    {
+      "time": "2026-12-29T11:36:02+00:00",
+      "event": "completed",
+      "stage": "implementation",
+      "evidence": "Gate review 4 PASS (docs/reports/gates/implementation.md, a88b523); all checks on ab848b9 in docs/reports/implementation-report.md section 2"
+    },
+    {
+      "time": "2026-12-29T22:58:41+00:00",
+      "event": "failed",
+      "stage": "qa",
+      "reason": "Gate review docs/reports/gates/qa.md: FAIL. Nobody has used a screen reader (checklist, accessibility standard section 6, accessibility plan section 7), and the product owner sign-off is not recorded as a decision. No open blocker or critical defect in the first release. Next: a person does appendix A of the QA report, the owner signs off, QA records both, the gate is reviewed again.",
+      "attempts": 1
+    }
+  ]
+}

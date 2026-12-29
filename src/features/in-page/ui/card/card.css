@@ -1,0 +1,15 @@
+/* Styles of what the card script draws. They live in the card's shadow root, never in the page. */
+@import "tailwindcss" source(none);
+@import "../../../../shared/styles/tokens.in-page.css";
+@import "../../../../shared/styles/motion.css";
+
+@source "../../../../shared/ui";
+@source "../../../../features/drafting/ui";
+@source ".";
+@source not "../../../../**/*.test.*";
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+}

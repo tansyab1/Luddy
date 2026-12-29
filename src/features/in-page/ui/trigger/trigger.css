@@ -1,0 +1,71 @@
+/* The Luddy trigger (design-system §8). The tokens come from tokens.in-page.css. */
+button {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--ds-component-trigger-height);
+  min-width: var(--ds-component-trigger-height);
+  padding-inline: 6px 10px;
+  border: 1px solid var(--input);
+  border-radius: 9999px;
+  background: var(--background);
+  color: var(--foreground);
+  font:
+    500 13px/1 system-ui,
+    sans-serif;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--ds-motion-duration-fast);
+}
+button:is(:hover, :active, [aria-expanded="true"]) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--background);
+}
+svg {
+  flex: none;
+  width: var(--ds-component-trigger-mark);
+  height: var(--ds-component-trigger-mark);
+}
+rect {
+  fill: var(--primary);
+}
+path {
+  fill: var(--primary-foreground);
+}
+.compact {
+  padding-inline: 0;
+}
+.compact span {
+  display: none;
+}
+/* Drafts wait. The full form says it in words. */
+.compact.kept::after {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--background);
+  border-radius: 9999px;
+  background: var(--primary);
+  content: "";
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}
+@media print {
+  button {
+    display: none;
+  }
+}

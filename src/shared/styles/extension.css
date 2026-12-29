@@ -1,0 +1,19 @@
+/* Styles of the side panel and the app page. The in-page card has its own entry. */
+@import "tailwindcss" source("../..");
+@import "@fontsource-variable/inter";
+@import "./tokens.extension.css";
+@import "./motion.css";
+
+@source not "../../**/*.test.*";
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+}
+
+/* Not in a layer: Chrome gives the body of extension pages its own font and size, and a rule in a
+   layer always loses against that. */
+body {
+  @apply bg-background font-sans text-base text-foreground antialiased;
+}

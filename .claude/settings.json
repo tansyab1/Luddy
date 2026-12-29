@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(python3 scripts/orchestrator.py approve:*)",
+      "Bash(python scripts/orchestrator.py approve:*)",
+      "Bash(./scripts/orchestrator.py approve:*)",
+      "Bash(python3 scripts/orchestrator.py unblock:*)",
+      "Bash(python scripts/orchestrator.py unblock:*)",
+      "Bash(./scripts/orchestrator.py unblock:*)",
+      "Bash(python3 scripts/orchestrator.py init --force:*)",
+      "Edit(workflow/state.json)",
+      "Write(workflow/state.json)",
+      "Edit(workflow/workflow.yaml)",
+      "Write(workflow/workflow.yaml)",
+      "Edit(.claude/settings.json)",
+      "Write(.claude/settings.json)"
+    ]
+  }
+}

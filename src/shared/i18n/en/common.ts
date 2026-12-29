@@ -1,0 +1,63 @@
+/** Texts that several areas share. Button labels follow RS-09 and live under `buttons`. */
+export const common = {
+  productName: "Luddy",
+  opensInNewTab: "opens in new tab",
+  loading: "Loading",
+  saving: "Saving",
+  saved: "Saved.",
+  stillWorking: "Still working. Local models can take longer.",
+  cancelled: "Cancelled. The provider may still charge for work already done.",
+  optional: "(optional)",
+  source: {
+    note: "Public posts and comments only. Do not select or paste private messages. Selected or pasted text is sent as it is, including any names.",
+    tooLong:
+      "Only part of the text will be used. It is longer than this model can take. The first part will be sent.",
+    visibleOnly: "Using visible text only.",
+  },
+  /** The frame of the app page. A page's title is also its heading. */
+  app: {
+    titles: {
+      consent: "Before you start",
+      mode: "Where should Luddy appear?",
+      connect: "Connect an AI",
+      finish: "How should drafts sound?",
+      providers: "AI providers",
+      search: "Evidence search",
+      voice: "Your voice",
+      appearance: "Where Luddy appears",
+      data: "Privacy and data",
+    },
+    setupTitle: ({ title }: { title: string }) => `${title} – Luddy setup`,
+    settingsTitle: ({ title }: { title: string }) => `${title} – Luddy settings`,
+    step: ({ step, total }: { step: number; total: number }) => `Step ${step} of ${total}`,
+    settings: "Settings",
+    skipToContent: "Skip to content",
+    disclosure: "What Luddy does with your data",
+    privacyPolicy: "Privacy policy",
+    cannotRead: "Luddy could not read its settings.",
+    /** Before another page replaces one with work that is not saved. */
+    leave: {
+      title: "Discard your changes?",
+      text: "You have changes on this page that are not saved.",
+    },
+  },
+  copied: "Copied.",
+  copyFailed: "Copying did not work. The text is selected: press Ctrl+C or Command+C.",
+  neverPosts: "Luddy never posts for you.",
+  buttons: {
+    cancel: "Cancel",
+    change: "Change",
+    close: "Close",
+    continue: "Continue",
+    copy: "Copy",
+    discardChanges: "Discard changes",
+    dismiss: "Dismiss",
+    editText: "Edit text",
+    hide: "Hide",
+    openData: "Open Privacy and data",
+    show: "Show",
+    switchProvider: "Switch provider",
+    tryAgain: "Try again",
+    undo: "Undo",
+  },
+} as const;

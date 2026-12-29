@@ -1,0 +1,25 @@
+# Written and approved outside the code workflow
+.claude/
+CLAUDE.md
+README.md
+LICENSE
+design/
+docs/
+specs/
+standards/
+templates/
+workflow/
+scripts/orchestrator.py
+.github/ISSUE_TEMPLATE/
+.github/pull_request_template.md
+
+# Generated
+.output/
+.tools/
+.vitest/
+.wxt/
+coverage/
+playwright-report/
+test-results/
+pnpm-lock.yaml
+src/shared/styles/tokens.*.css

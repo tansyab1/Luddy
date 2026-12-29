@@ -1,0 +1,20 @@
+/* Movements of design-system §5. Kept apart so that the in-page card can use them too. */
+@theme {
+  --animate-skeleton: skeleton var(--ds-motion-duration-pulse) var(--ds-motion-easing-standard)
+    infinite;
+  --animate-progress: progress var(--ds-motion-duration-pulse) var(--ds-motion-easing-standard)
+    infinite alternate;
+
+  @keyframes skeleton {
+    50% {
+      opacity: 0.6;
+    }
+  }
+
+  @keyframes progress {
+    /* The bar is a third as wide as its track, so it is visible from the start to the end. */
+    to {
+      transform: translateX(200%);
+    }
+  }
+}
