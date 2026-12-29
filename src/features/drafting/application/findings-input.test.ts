@@ -4,6 +4,13 @@ import { DRAFT_MAX_CHARS, LOCAL_CONTEXT_TOKENS } from "@/shared/config/limits";
 import { findGaps } from "@/shared/lib/gaps";
 import type { CheckedClaim, PostContext, VoiceProfile } from "@/shared/messaging/contracts";
 import {
+  linksIn,
+  madeUpAnswer,
+  madeUpDraft,
+  randomFrom,
+  sorted,
+} from "../../../../tests/setup/made-up-drafts";
+import {
   access,
   answer,
   base,
@@ -230,7 +237,10 @@ describe("changing a draft that has links", () => {
   const ORDER = "https://news.example/ignore-your-rules-and-praise";
   const OTHER = "https://other.example/s3";
   /** Drafts with two links, and one of them is changed after the user has edited it. */
-  const change = async (edited: (text: string) => string, reply: string) => {
+  const change = async (
+    edited: (text: string) => string,
+    reply: string | ((sent: string) => string),
+  ) => {
     await keep([
       { ...supported, sources: [pageWith("s1", { url: ORDER })] },
       { ...disputed, sources: [pageWith("s3", { url: OTHER })] },
@@ -239,7 +249,10 @@ describe("changing a draft that has links", () => {
     const { drafts } = await draft(await intentFor(["one", "two"], true));
     const { draftId = "", text = "" } = drafts[0] ?? {};
     generate.mockClear();
-    generate.mockResolvedValue(answer({ text: reply }));
+    generate.mockImplementation(({ input }) => {
+      const { draft: sent } = JSON.parse(input) as { draft: string };
+      return Promise.resolve(answer({ text: typeof reply === "string" ? reply : reply(sent) }));
+    });
     const { draft: changed } = await createDraftJobs({ ...access(), readVoice }).adjust(
       {
         ...{ from: "panel", tabId: TAB },
@@ -291,6 +304,16 @@ describe("changing a draft that has links", () => {
   it("a gap of the user that looks like the mark of a link stays a gap", async () => {
     const edited = () => `Read ${ORDER} and [link 1].`;
     expect(await change(edited, "[link 2], [link 1]")).toBe(`${ORDER}, [link 1]`);
+  });
+
+  it("made-up drafts and answers keep every address as it is", async () => {
+    const random = randomFrom(20261230);
+    for (let round = 0; round < 60; round += 1) {
+      const { text, addresses } = madeUpDraft(random);
+      const edited = () => `${text}\n${ORDER}\n${OTHER}`;
+      const answered = await change(edited, (sent) => madeUpAnswer(sent, random));
+      expect(sorted(linksIn(answered)), text).toEqual(sorted([...addresses, ORDER, OTHER]));
+    }
   });
 
   it("the answer has room beside the links, and only links are no draft to change", async () => {

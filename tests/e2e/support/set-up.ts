@@ -3,7 +3,8 @@
  * can reach. It does not import Playwright's test runner: `demo.ts` uses it too.
  */
 import type { Page } from "@playwright/test";
-import { DISCLOSURE_VERSION } from "../../../src/shared/config/disclosure";
+import { DISCLOSURE_VERSIONS } from "../../../src/shared/config/disclosure-versions";
+import { HAS_IN_PAGE } from "./build";
 
 /** All that the setup needs, so that a tab without Playwright can be set up too. */
 export type App = Pick<Page, "evaluate">;
@@ -142,7 +143,9 @@ export async function setUp(
   { mode, provider, search }: Setup,
   report?: BrowserReport,
 ): Promise<void> {
-  await send(app, { type: "consent.agree", disclosureVersion: DISCLOSURE_VERSION });
+  const { withInPage, withoutInPage } = DISCLOSURE_VERSIONS;
+  const disclosureVersion = HAS_IN_PAGE ? withInPage : withoutInPage;
+  await send(app, { type: "consent.agree", disclosureVersion });
   await send(app, { type: "mode.set", mode });
   if (provider) await connect(app, provider, report);
   if (search) await connectSearch(app, search, report);

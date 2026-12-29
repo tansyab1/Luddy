@@ -8,7 +8,6 @@ import {
   readAnswer,
 } from "@/features/providers/domain/provider";
 import type { ReadVoice } from "@/features/voice/application/voice-for-drafts";
-import { DRAFT_MAX_CHARS } from "@/shared/config/limits";
 import type { Draft, PostContext, VoiceProfile, Workspace } from "@/shared/messaging/contracts";
 import { AppFailure, type ProviderType } from "@/shared/messaging/errors";
 import type { JobContext, JobHandlers } from "@/shared/messaging/jobs";
@@ -210,11 +209,8 @@ const createDraft =
     return { kind: "draft", setId, drafts, ...(linksLeftOut > 0 && { linksLeftOut }) };
   };
 
-/** Without links that code has added, the whole draft is the user's, and so are its addresses. */
+/** Of every draft, with source links or without: a model could turn an address into another one. */
 function wordsOf(text: string, added: readonly string[]) {
-  if (added.length === 0) {
-    return { words: text, maxChars: DRAFT_MAX_CHARS, restore: (answer: string) => answer };
-  }
   const { hasRoom, ...withheld } = withholdLinks(text, added);
   if (withheld.words === "") throw new AppFailure({ code: "policy", reason: "only_links" });
   if (!hasRoom) throw new AppFailure({ code: "E14", reason: "text_too_long" });

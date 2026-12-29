@@ -19,7 +19,7 @@ Questions and requests: [OWNER: contact address]
 
 ## What Luddy reads
 
-- Text that you type, paste, or select on LinkedIn and pass on with "Use selection in Luddy" in the right-click menu. This text is sent as it is, with any names in it. Text selected on LinkedIn's messaging pages, in the chat of Sales Navigator or on the page with invitations is refused, because Chrome tells Luddy the address of the page. Luddy cannot see where pasted text comes from, or that a selection was made in a chat window that floats over another page. Do not use private messages.
+- Text that you type, paste, or select on LinkedIn and pass on with "Use selection in Luddy" in the right-click menu. This text is sent as it is, with any names in it. Text selected on LinkedIn's messaging pages, in the chat of Sales Navigator, anywhere in My Network or on the page where you write a note to an invitation is refused, because Chrome tells Luddy the address of the page. Luddy cannot see where pasted text comes from, or that a selection was made in a chat window that floats over another page. Do not use private messages.
 - [OWNER: keep this point only if the published version contains in-page mode. The first release does not.] In in-page mode, and only after you open Luddy on a post: the text of that post and of the comments you can see. Author and commenter names are removed from the page details before sending. Names written inside a post or comment can still be sent.
 
 Luddy does not read in the background.

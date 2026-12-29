@@ -10,6 +10,14 @@ import { AppFailure } from "@/shared/messaging/errors";
 import type { JobContext, JobDestination } from "@/shared/messaging/jobs";
 import { LOCAL_CONTEXT_TOKENS } from "@/shared/config/limits";
 import { createSessionStore, type SessionStore } from "@/shared/storage/session-store";
+import {
+  linksIn,
+  madeUpAnswer,
+  madeUpDraft,
+  randomFrom,
+  SIGNS,
+  sorted,
+} from "../../../../tests/setup/made-up-drafts";
 import { createFakeSessionArea } from "../../../../tests/setup/session-area";
 import { createDraftJobs } from "./draft-jobs";
 
@@ -520,6 +528,63 @@ describe("an adjust job", () => {
     expect(sentRequest().input).toContain("My words, just typed.");
     expect(sentRequest().input).not.toContain(TEXTS.insight);
     expect(generate).toHaveBeenCalledTimes(2);
+  });
+
+  describe("the user's own address, without source links (SR-11, NR-111)", () => {
+    /** The model answers with what `reply` makes of the draft that it got. */
+    const changed = async (text: string, reply: (sent: string) => string): Promise<string> => {
+      session = createSessionStore(createFakeSessionArea().area);
+      answerWith(TEXTS);
+      const { drafts } = await draft();
+      generate.mockImplementation(({ input }) => {
+        const { draft: sent } = JSON.parse(input) as { draft: string };
+        return Promise.resolve({
+          text: JSON.stringify({ text: reply(sent) }),
+          stopReason: "complete",
+        });
+      });
+      const result = await adjust(drafts[0]?.draftId ?? "", text);
+      const { drafts: stored = [] } = (await workspace()).draftSet ?? {};
+      expect(stored[0]?.editedText).toBe(result.draft.text);
+      return result.draft.text;
+    };
+
+    it.each(
+      ["https://example.com", "example.com"].flatMap((address) =>
+        [...SIGNS, "(x)", ".", ",", "!", ""].flatMap((sign) =>
+          ["@1249763844", ":x@1249763844", "@0x4a7de204/login"].map((tail) => [
+            address,
+            sign + tail,
+          ]),
+        ),
+      ),
+    )("%s does not lead elsewhere if the model writes %s behind it", async (address, tail) => {
+      const text = await changed(`Read ${address} today.`, (sent) =>
+        sent.replace(/\[link 1\]|(?:https:\/\/)?example\.com/, (one) => one + tail),
+      );
+      const words = text.split(/\s+/).filter((word) => word.includes("example.com"));
+      expect(words).toHaveLength(1);
+      expect(words[0]).not.toMatch(/@|\d/);
+      expect(words[0]).toContain(address);
+    });
+
+    it("made-up drafts and answers keep every address as it is", async () => {
+      const random = randomFrom(20261229);
+      for (let round = 0; round < 100; round += 1) {
+        const { text, addresses } = madeUpDraft(random);
+        const answered = await changed(text, (sent) => madeUpAnswer(sent, random));
+        expect(sorted(linksIn(answered)), text).toEqual(sorted(addresses));
+      }
+    });
+
+    it("a draft of nothing but the user's links has nothing to change, and nothing is sent", async () => {
+      const { drafts } = await draft();
+      generate.mockClear();
+      await expect(adjust(drafts[0]?.draftId ?? "", "https://example.com")).rejects.toMatchObject({
+        error: { code: "policy", reason: "only_links" },
+      });
+      expect(generate).not.toHaveBeenCalled();
+    });
   });
 
   it("a draft that this tab does not have is refused before anything is sent", async () => {

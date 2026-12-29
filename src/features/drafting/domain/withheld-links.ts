@@ -1,6 +1,7 @@
 /**
- * Changing a draft that has source links (SR-10, SR-29). A page chooses the words of its own address,
- * so an address can carry an instruction. The model gets the words only, and code puts every address
+ * Changing a draft (SR-10, SR-11, SR-29). A page chooses the words of its own address, so an address
+ * can carry an instruction, and what a model writes against an address of the user can make it lead to
+ * another server. The model gets the words only, and code puts every address
  * back as the user left it: one that was removed stays away, one that was changed stays changed.
  */
 import { DRAFT_MAX_CHARS } from "@/shared/config/limits";

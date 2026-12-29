@@ -41,4 +41,13 @@ describe("what the disclosure says that Luddy reads (R-016, R-030)", () => {
     expect(points[0]).toContain("When you open Luddy on a post, it reads that post");
     expect(points[3]).toContain("removes author and commenter names from the page details");
   });
+
+  it("has a version of its own for each of the two texts, so that a consent counts for one only", async () => {
+    const versionOf = async (hasInPage: boolean) => {
+      parts.hasInPage = hasInPage;
+      vi.resetModules();
+      return (await import("@/shared/config/disclosure")).DISCLOSURE_VERSION;
+    };
+    expect(await versionOf(false)).not.toBe(await versionOf(true));
+  });
 });
