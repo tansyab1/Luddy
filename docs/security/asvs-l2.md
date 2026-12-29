@@ -13,7 +13,7 @@
 | V2 Validation and Business Logic | Yes | Strict message schemas with length limits; a verdict needs a source; one job at a time and a limit on requests of a page (SR-3, SR-13, SR-21) | `src/shared/messaging/contracts.test.ts`, `src/shared/messaging/page-rate.test.ts`, `src/features/research/domain/verdict.test.ts`, `src/features/drafting/application/draft-jobs.test.ts` |
 | V3 Web Frontend Security | Partly | CSP; no code from a text, no remote script, no source map; sender checks (SR-1, SR-14, SR-15). Cookies, HSTS and CORS headers: N/A, no web server | `scripts/check-manifest.test.ts`, `tests/e2e/bundle.production.spec.ts`, `src/shared/messaging/gate.test.ts`, `tests/e2e/hostile-page.spec.ts` |
 | V4 API and Web Service | Partly | As a client: one destination, no redirect, limits of time and size (SR-9, SR-21). Serving: N/A, no HTTP API | `src/shared/net/guarded-fetch.test.ts`, `tests/e2e/security-core.spec.ts` |
-| V5 File Handling | N/A | No uploads, and this version writes no file: the usage export of the threat model does not exist | |
+| V5 File Handling | Partly | No uploads: N/A. One file is written, the usage summary of T-084, and only after the user chooses "Save file". It holds counts and no post, draft or name. The page makes it itself, without the permission `downloads` and without the network | `src/features/usage/ui/usage-summary.test.tsx`, `tests/e2e/summary.spec.ts` |
 | V6 Authentication | N/A | No Luddy accounts or passwords | |
 | V7 Session Management | N/A | No server sessions | |
 | V8 Authorization | Yes | The gate in the worker: sender, consent and mode (SR-1, SR-7, SR-26) | `src/shared/messaging/gate.test.ts`, `tests/wiring/messages.test.ts`, `tests/e2e/security-core.spec.ts` |

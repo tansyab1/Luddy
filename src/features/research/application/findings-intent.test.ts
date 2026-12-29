@@ -24,19 +24,21 @@ const { supported, disputed, insufficient, nothing, notChecked } = CLAIMS;
 const RESULT = searchResult([supported, disputed, insufficient, nothing, notChecked]);
 
 let session: SessionStore;
+let storedKeys: () => readonly string[];
 const store = (workspace: Workspace, tabId = TAB) => session.saveWorkspace(tabId, workspace);
 const create = (change: Partial<typeof wanted> = {}) =>
   createFindingsIntent(session)({ ...wanted, ...change });
 
 beforeEach(async () => {
-  session = createSessionStore(createFakeSessionArea().area);
+  const { area, contents } = createFakeSessionArea();
+  storedKeys = () => Object.keys(contents());
+  session = createSessionStore(area);
   await store(workspaceOf(RESULT));
 });
 
 describe("an intent to draft with findings (AC-027c)", () => {
   it("is stored for its tab and names the claims, never their words", async () => {
     const intentId = await create();
-    expect(await session.pendingIntentId(TAB)).toBe(intentId);
     expect(await session.takeIntent(TAB, intentId)).toEqual({
       ...{ intentId, researchId: "research-1", claimIds: ["two", "one"], includeLinks: true },
     });
@@ -60,7 +62,7 @@ describe("an intent to draft with findings (AC-027c)", () => {
     ["a claim that was not checked", { claimIds: ["one", "six"] }],
   ])("is refused for %s, and nothing is stored", async (_name, change) => {
     await expect(create(change)).rejects.toMatchObject(REFUSED);
-    for (const tabId of [TAB, TAB + 1]) expect(await session.pendingIntentId(tabId)).toBeNull();
+    expect(storedKeys().toSorted()).toEqual(["workspace-order", `workspace:${TAB}`]);
   });
 
   it("is refused if the tab has no research, or claims without a search", async () => {

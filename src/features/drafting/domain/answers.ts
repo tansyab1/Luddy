@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DRAFT_MAX_CHARS } from "@/shared/config/limits";
 import { DRAFT_ANGLES, type Draft } from "@/shared/messaging/contracts";
 import { addressesIn, cleanDraft } from "./text";
+import { withoutTargets } from "./withheld-links";
 
 export type DraftText = Pick<Draft, "angle" | "text">;
 
@@ -51,5 +52,5 @@ export const draftsAnswer = (maxChars = DRAFT_MAX_CHARS): z.ZodType<DraftText[]>
 export const adjustedAnswer = (editedText: string, maxChars = DRAFT_MAX_CHARS): z.ZodType<string> =>
   z
     .strictObject({ text: rawText })
-    .transform(({ text }) => cleanDraft(text, addressesIn(editedText)))
+    .transform(({ text }) => cleanDraft(withoutTargets(text, editedText), addressesIn(editedText)))
     .pipe(shownText(maxChars));

@@ -196,7 +196,7 @@ describe("workspaces", () => {
 
     expect(await textOf(1)).toBe("missing");
     expect(await textOf(2)).toBe("two");
-    expect(await store.pendingIntentId(1)).toBeNull();
+    expect(await store.takeIntent(1, "intent-1")).toBeNull();
   });
 
   it("reports a damaged one and does not change it", async () => {
@@ -237,13 +237,11 @@ describe("workspaces", () => {
 describe("drafts from findings", () => {
   it("can be used once, by the tab they were made for", async () => {
     await store.putIntent(1, intent);
-    expect(await store.pendingIntentId(1)).toBe("intent-1");
 
     expect(await store.takeIntent(2, "intent-1")).toBeNull();
     expect(await store.takeIntent(1, "intent-2")).toBeNull();
     expect(await store.takeIntent(1, "intent-1")).toEqual(intent);
     expect(await store.takeIntent(1, "intent-1")).toBeNull();
-    expect(await store.pendingIntentId(1)).toBeNull();
   });
 
   it("only one of two requests at the same moment gets it", async () => {

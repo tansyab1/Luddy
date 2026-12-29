@@ -1,6 +1,6 @@
 # Implementation history — Luddy
 
-The report as it grew with each task, up to commit 53931b7. It was moved here with T-087, word for word below this note. The final report is `implementation-report.md`. **Results here belong to earlier runs, and sentences about open work can be out of date.** Where the two differ, the final report counts.
+The report as it grew with each task, up to commit 53931b7. It was moved here with T-087, word for word below this note. The final report is `implementation-report.md`. **Results here belong to earlier runs, and sentences about open work can be out of date.** Where the two differ, the final report counts. Only the last section, "Red browser runs after this report", was added later.
 
 ---
 
@@ -1110,3 +1110,9 @@ Nobody has approved these. They are listed for the conductor and the project own
 - **Owner:** whether drafts from findings should ever open in the card.
 - A release command that was killed leaves its folder in `~/.cache/luddy-release/`. A `.ignore` file in the home folder or above stops the command until it is moved.
 - `test:e2e:first-release` should name `summary` and `findings`; that is a change of `package.json`.
+
+## Red browser runs after this report
+Moved here from the final report, or added for it, after the gate review of 9519e6f.
+
+- **First-release suite of T-087, on 53931b7:** `1 failed`, `3 skipped`, `118 passed (1.9m)`. `side-panel.spec.ts:100` "another provider while the panel is open: new line, new notice, new place" reached its limit of 30 s in the last step. Its trace shows that starting the browser took 26.1 s of them. The seven other tests of that moment took 24 to 30 s, and needed 3 to 7 s in the full run above. All five expected requests went to the right provider, but the test had 1 ms left to look. So the evidence points to a standstill of the computer and not to Luddy. It is still counted as **failed**: the trace shows no `ERR_NETWORK_CHANGED`, which is the only outside cause that was agreed. It was not repeated and no limit was changed. The same test passed in both full runs above, on the same code but in the full build. It passed in the conductor's later run on 9519e6f: `119 passed`.
+- **Complete browser suite of the conductor, on 9519e6f, first run:** `713 passed`, `1 failed`. The test ran out of time while its browser was set up, so its steps had not begun. The next complete run, with the recordings in memory: `714 passed`, `0 failed`.

@@ -372,7 +372,7 @@ describe("what is refused, with nothing sent (AC-027c)", () => {
     });
     const intentId = await intentFor(["one"]);
     await expect(draft(intentId)).rejects.toMatchObject({ error: { reason: "edited_drafts" } });
-    expect(await setup.session.pendingIntentId(TAB)).toBe(intentId);
+    expect(await setup.session.takeIntent(TAB, intentId)).not.toBeNull();
   });
 });
 

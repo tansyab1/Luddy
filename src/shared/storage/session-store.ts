@@ -184,7 +184,6 @@ function intentsPart({ area, inTurn }: Tools) {
     /** Replaces an earlier one of the same tab. */
     putIntent: (tabId: number, intent: DraftIntent) =>
       inTurn(() => set(area, { [intentKey(tabId)]: intent })),
-    pendingIntentId: async (tabId: number) => (await inTurn(() => read(tabId)))?.intentId ?? null,
     /** Null if it belongs to another tab or was used before. It can be taken once. */
     takeIntent: (tabId: number, intentId: string) =>
       inTurn(async () => {

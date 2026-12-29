@@ -3,20 +3,18 @@
 | Field | Value |
 |---|---|
 | Period | 2026-12-23 → 2026-12-24 |
-| Commit range | From the first commit of branch `build/luddy` to 53931b7, plus the changes of T-087, which are **not committed yet** (28 files, listed in section 2) |
+| Commit range | From the first commit of branch `build/luddy` to 9519e6f, plus the fixes after the security review and the gate review of 9519e6f, which are **not committed yet** (listed in section 2) |
 | CI run | **Not run.** CI needs a push to GitHub by the project owner. All results below are local runs |
 
-**In short.** All 87 tasks are built. Every check of T-087 passed on a clean clone: `pnpm verify`, Chrome 116, visual, performance, Lighthouse and nightly. **One further suite is red:** `pnpm test:e2e:first-release` had 1 failed test of 119: starting the browser took 26 of its 30 seconds. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. The deviations in section 5 are open. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
+**In short.** All 87 tasks are built. Every check of T-087 passed on a clean clone: `pnpm verify`, Chrome 116, visual, performance, Lighthouse and nightly. The suite of the first release had one red test then and passed later, in the conductor's run on 9519e6f. **The gate review of 9519e6f failed** (`docs/reports/gates/implementation.md`). Its major finding 1, a changed address in a changed draft, and its minor findings 3, 4, 5, 7, 8 and 9 are dealt with here. Major finding 2, deviations without an approver, is open. After these fixes the complete browser suites have not been run again. The unit suite takes longer than its limit of 60 s on this busy computer. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. The deviations in section 5 are open. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
 
-**How to read it.** Results in section 2 come from one run of T-087 on a clean clone. Every other number, above all the RED and GREEN columns of section 1, comes from the earlier run in which that task was built. The full history with every review, screenshot note and old check result is in [implementation-history.md](implementation-history.md); nothing was dropped from it.
+**How to read it.** Results in section 2 come from one run of T-087 on a clean clone, if they do not name another run. Every other number, above all the RED and GREEN columns of section 1, comes from the earlier run in which that task was built. The full history with every review, screenshot note and old check result is in [implementation-history.md](implementation-history.md); nothing was dropped from it.
 
 "Against the mock" means: a made-up provider on this computer answered. "On made-up pages" means: a page written for the tests stood in for LinkedIn. No real provider, no real Ollama, no search service and no LinkedIn page was ever used.
 
 ## 1. Task status
 All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR column says "none". No task meets the two points of the definition of done that need a pull request and a CI run.
 
-| Task | Requirement | Status | PR | RED evidence | GREEN evidence |
-|---|---|---|---|---|---|
 | Task | Requirement | Status | PR | RED evidence | GREEN evidence |
 |---|---|---|---|---|---|
 | T-001 | NR-013, NR-123 | done | none | `pnpm exec vitest run tests/setup src/shared/lib`: `Cannot find module './assert-never'`; network guard `5 failed \| 1 passed (6)`, "fetch failed" instead of "Tests may only use loopback" | `pnpm test`: `8 passed (8)`. Clean install, format, typecheck and build exit 0 |
@@ -62,7 +60,6 @@ All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR c
 | T-038 | R-019, R-020, NR-116, NR-127 | done | none | `68 failed \| 399 passed \| 11 skipped (478)` | `2375 passed \| 11 skipped`. The skipped cases belong to the other kind of provider (with or without a key) |
 | T-039 | R-018, R-031, NR-128 | done | none | `text-budget.test.ts`: "Cannot find module './text-budget'" | `41 passed` |
 | Review of T-026 to T-034 | AC-005d, R-006, R-019, R-033, NR-013 | done | none | See the table "Review of T-026 to T-034" in the history | See the same table |
-
 | T-040 | R-019, R-021, R-030, R-031 | done | none | Worker part: `37 failed \| 192 passed`, 4 files without their module. Forms: `31 failed \| 27 passed`, 3 files without their module | `164 passed` in the folders of the providers and the components; `tests/e2e/ai-services.spec.ts`: 2 passed |
 | T-041 | R-019, R-020, R-025 | done | none | Worker part: 2 files without their module. Page: `26 failed` | `1270 passed` (node), `247 passed` (dom); `tests/wiring/messages.test.ts` runs removal and switching through the whole worker |
 | T-042 | R-018, R-024, R-031, R-034, NR-107 | done | none | `src/features/panel`: 3 files without their module | `106 passed` with the session store, 8 in `tests/wiring/messages.test.ts`; `tests/e2e/drafting.spec.ts`: a selection reaches the panel, one from `/messaging/` is not stored, a page opens the setup in one tab |
@@ -115,7 +112,30 @@ All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR c
 | Security review of T-035 to T-039 | AC-005d, AC-006c, SR-9, SR-11, SR-21 | done | none | See the table "Security review of T-035 to T-039" in the history | See the same table |
 | Unstable test, `finish-setup.test.tsx` | T-033 | fixed | none | Failed once under load in the batch before: it checked a call without waiting | It waits for the call. No time limit was changed |
 | Security review of 53931b7 | R-027, R-035, NR-110, NR-111, NR-129 | done | none | 21 tests failed before the code: 18 in 6 files (`18 failed \| 667 passed (685)`) and 3 of the release command (`3 failed \| 41 passed (44)`) | `669 passed (669)` in the release command and `src/features/drafting`; the rest in section 2. `findings`, `security-core` and `drafting` in Chromium: `33 passed`, old pictures unchanged |
-| T-087 | NR-005, NR-013, NR-014, NR-123 | done; `test:e2e:first-release` has one red test (section 2) | none | N/A, no new code but one list in `package.json`: `scripts/ci-workflow.test.ts` `1 failed \| 17 passed (18)` | `18 passed (18)`, and section 2 |
+| T-087 | NR-005, NR-013, NR-014, NR-123 | done; the red test of `test:e2e:first-release` passed in a later run (section 2) | none | N/A, no new code but one list in `package.json`: `scripts/ci-workflow.test.ts` `1 failed \| 17 passed (18)` | `18 passed (18)`, and section 2 |
+| Security review and gate review of 9519e6f | R-027, NR-005, NR-111 | done; major finding 2 of the gate is open | none | `vitest run --project node src/features/drafting/domain/withheld-links.test.ts` against the code of 9519e6f: `36 failed \| 10 passed (46)`, for example "expected 'https://example.com:x@1249763844' to be 'https://example.com: x@1249763844'" | Same command: `46 passed (46)`; the rest in section 2 |
+
+### Security review and gate review of 9519e6f
+M and "low" are findings of the security review, "gate" those of `docs/reports/gates/implementation.md`.
+
+| Finding | What was done |
+|---|---|
+| M1, and gate 1 (major): text that the model writes against a mark becomes a part of the address, and `[link 1]:x@1249763844` even leads to another server | Two steps in `withheld-links.ts`, without a list of endings. Only the marks of a sentence may touch a link, and only with a space behind them; all other text gets a space, also the full stops of other scripts. Then the addresses of the finished text are read again. If they are not exactly those of the user's draft, all links that stood between the words go below the draft |
+| M2, and gate 5: an address lost its last `)` | A `)` at the end belongs to the address if its `(` is in the address too |
+| Low a: `[link 999999]` in a draft led to a mark with seven digits, which stayed in the text | Marks take the first free numbers |
+| Low b: in `(see https://a.example.org).Then` the next word travelled with the link | If the sentence opened a bracket before the address, its `)` ends the address. Otherwise the words behind a `)` still travel with it, on purpose: a page could have chosen them |
+| Low c: `[link 1](x)` left stray words | The target is dropped. If the user has written the bracket, it stays, with a space |
+| Low d: a draft of links only ends in "Luddy could not use this request. Nothing was sent." | **Open.** No existing text says it better: the others are about length, settings or a provider. It needs a new text and somebody to approve it |
+| No caller for `pendingIntentId` in `session-store.ts` | True, only tests used it. Removed |
+| Gate 3: AC-029d had no status | Named at R-029 and in the list of criteria without an ID |
+| Gate 4: R-030 was marked "yes" | "partly", until the owner has decided about the consent text |
+| Gate 7: the limit of 60 s for the unit suite was not mentioned | Times in section 2. **The limit is not shown as met** |
+| Gate 8: `asvs-l2.md` said that Luddy writes no file | V5 is corrected and names the tests of the file |
+| Gate 9: outdated places | Updated; the red browser runs are kept in the history |
+| Gate 2 (major): deviations without an approver | **Open**, the column is unchanged. It follows separately |
+| Gate 6: tests written after the code | Nothing to repair, as the gate says. The tests for M1, M2 and low a to c failed first |
+
+One test makes 3,000 drafts and answers with a fixed seed and reads the results as a site would: no address is sent, none is lost, changed or new, and the user's words stay.
 
 ### Security review of 53931b7
 | Finding | What was done |
@@ -128,6 +148,50 @@ All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR c
 | 6: what `stay-inside.mjs` covers | Tried: Vite took a script, and Tailwind a style, from a `node_modules` above the build folder into a package. Such a folder now stops the command. `release/README.md` names this, what is still open, and that deleting `.output` removes the lock |
 
 ## 2. Checks actually run
+### Runs of the fixes after 9519e6f
+**State that was checked.** A `git clone` at 9519e6f with these changes, installed with `pnpm install --frozen-lockfile --offline`. Chrome 116 was copied from the project folder. 10 Vitest and 4 Playwright workers.
+
+- `docs/security/asvs-l2.md`
+- `src/features/drafting/application/findings-input.test.ts`
+- `src/features/drafting/domain/answers.ts`
+- `src/features/drafting/domain/withheld-links.ts`
+- `src/features/drafting/domain/withheld-links.test.ts` (new)
+- `src/features/research/application/findings-intent.test.ts`
+- `src/shared/storage/session-store.ts` and its test
+
+| Check | Command | Result | Output |
+|---|---|---|---|
+| Format, lint, types | `pnpm format:check`, `pnpm lint`, `pnpm typecheck` | pass | exit 0 each |
+| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 168 passed (168)`, `Tests 5156 passed \| 11 skipped (5167)`. Lines 95.71 %, branches 92.22 %, functions 95.83 %, statements 94.74 % |
+| Unit | `pnpm test --maxWorkers=10` | pass | the same counts |
+| Build, full version | `pnpm build:all` | pass | exit 0, for the test build and the production build |
+| `findings`, `drafting` and `edits`, Chromium 160 and Chrome 116 | `playwright test --project=chromium --project=chrome-116 --workers=4 --grep-invert "@nightly\|@perf\|@visual"` | pass | `44 passed (1.1m)`, `2 skipped` (typing that an old Chrome loses, section 6) |
+| Pictures of the same specs, Chromium | `playwright test --project=chromium --workers=4 --grep @visual` | pass | `3 passed (15.7s)`, pictures unchanged |
+
+- **One red run before that:** the same specs without `--grep-invert`: `3 failed`, `2 skipped`, `47 passed (58.9s)`. The three are picture tests on Chrome 116, for which no pictures exist; the project's own command leaves them out. It was a mistake in the command.
+- **Not run after the fixes:** the complete browser suites, first release, performance, Lighthouse, sizes, manifest, audit and secret scan.
+
+### Runs of the conductor on 9519e6f
+Reported by the conductor, before the fixes above.
+
+| Check | Result |
+|---|---|
+| Unit | `5110 passed`, `11 skipped` |
+| Complete browser suite, first run | **`1 failed`**, `713 passed`. The failed test ran out of time while its browser was set up |
+| Complete browser suite, second run, recordings kept in memory | `714 passed`, `0 failed`, `9 skipped` |
+| First release | `119 passed`, `3 skipped` |
+| Visual | `29 passed` |
+
+### Time of the unit suite
+Constitution §3 sets a limit of 60 s for the unit and contract suite. **No run here met it**, and all were on a busy shared computer. It has to be measured on a quiet one or in CI.
+
+| Run | Time | Load of 32 cores |
+|---|---|---|
+| Conductor, 9519e6f | 137 s | high, no number given |
+| Fixes, with coverage | 144 s | 94 at the start, 59 at the end |
+| Fixes, without coverage | 96 s | 89 at the end |
+
+### Run of T-087 on 53931b7
 **State that was checked.** A fresh `git clone` at 53931b711a4f57a03f62198fc2827d33584bff275b929fd5845439cb02a13dcf with the uncommitted changes of T-087 applied, installed with `pnpm install --frozen-lockfile --offline` (exit 0). The changed files:
 
 - `package.json`
@@ -182,14 +246,14 @@ Two things do not come with an offline installation and were copied from the pro
 | Accessibility (axe) | part of both runs above, tag `@a11y` | pass | 110 tests in each browser, 0 serious or critical |
 | Visual regression | `pnpm test:visual --workers=8` | pass | `29 passed (18.9s)` |
 | Nightly | `pnpm test:e2e:nightly --workers=8` | pass | `4 passed (4.4m)` |
-| **E2E of the first release** | `pnpm test:e2e:first-release --workers=8` | **fail** | **`1 failed`**, `3 skipped` (no part in the page), `118 passed (1.9m)`. See below |
+| **E2E of the first release** | `pnpm test:e2e:first-release --workers=8` | **fail**, passed in the conductor's later run | **`1 failed`**, `3 skipped` (no part in the page), `118 passed (1.9m)`. See below |
 | Performance, alone | `pnpm test:perf` (one worker) | pass | `6 passed (1.5m)`, load 87 to 124. Numbers below |
 | Lighthouse, alone | `pnpm test:lighthouse` | pass | App page (first start and with data) and side panel page: performance 100 of 90, accessibility 100 of 95 each. Load 111 to 115 |
 | CI (`ci.yml`, `nightly.yml`) | — | **not run** | Needs a push by the project owner |
 
 Every Playwright command also had `--output=<folder>`, to keep the recordings. In each browser three tests of `smoke.spec.ts` are marked with a cross in the output: they must fail, to prove that the harness reports a fault, and Playwright counts them as passed.
 
-**The red test.** `side-panel.spec.ts:100` "another provider while the panel is open: new line, new notice, new place" reached its limit of 30 s in the last step. Its trace shows that starting the browser took 26.1 s of them. The seven other tests of that moment took 24 to 30 s, and needed 3 to 7 s in the full run above. All five expected requests went to the right provider, but the test had 1 ms left to look. So the evidence points to a standstill of the computer and not to Luddy. It is still counted as **failed**: the trace shows no `ERR_NETWORK_CHANGED`, which is the only outside cause that was agreed. It was not repeated and no limit was changed. The same test passed in both full runs above, on the same code but in the full build. For the first-release build it is open until a new run.
+**The red test.** `side-panel.spec.ts:100` reached its limit of 30 s, because starting the browser took 26.1 s of them. It passed in the conductor's later run of the same suite on 9519e6f. The details are at the end of the history.
 
 **Outside interference.** One case, no test failed by it: in `pnpm test:e2e` the opening of the made-up feed (`?fixture=open-boxes`) was reported as `net::ERR_NETWORK_CHANGED` and tried a second time by the harness.
 
@@ -208,7 +272,7 @@ Every Playwright command also had `--output=<folder>`, to keep the recordings. I
 **The trigger budget was missed in earlier runs** (up to 59.2 ms, 3 of 7 runs in T-074) and is met in this one run. One run does not settle it. The trigger is not in the first release.
 
 ## 3. Acceptance criteria status
-Each test named here ran in section 2. Many criteria have their ID in the title of a test. These have none, and were matched by what the test does: AC-003b, 004b, 005a, 005d, 009c, 011a, 012c, 013a to c, 014a, 014c, 015c, 016a to c, 017a, 017b, 018c, 018d, 019a to d, 020a to c, 021a to c, 023a, 023c, 031a, 031c, 032b, 033b, 033d, 034a to d, 035d.
+Each test named here ran in section 2. Many criteria have their ID in the title of a test. These have none, and were matched by what the test does: AC-003b, 004b, 005a, 005d, 009c, 011a, 012c, 013a to c, 014a, 014c, 015c, 016a to c, 017a, 017b, 018c, 018d, 019a to d, 020a to c, 021a to c, 023a, 023c, 029d, 031a, 031c, 032b, 033b, 033d, 034a to d, 035d.
 
 | Requirement | Criteria met? | Evidence |
 |---|---|---|
@@ -240,8 +304,8 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | R-026 Usage summary | yes | AC-026a to c: `usage-summary.test.tsx`, `summary.spec.ts` |
 | R-027 Draft from findings | partly: in the panel, not in the card | AC-027a, b, d: `findings-picker.test.tsx`, `findings.spec.ts`. AC-027c: `findings-intent.test.ts`, `findings-input.test.ts`, `tests/wiring/research.test.ts`. The specification wants the card if the post is still there |
 | R-028 Drafting next to the comment box | yes, on made-up pages; **not in the first release** | AC-028a: `in-page.spec.ts`. AC-028b: `card-frame.spec.ts`. AC-028c: `card-changes.spec.ts`. AC-028d: `card-insert.spec.ts` |
-| R-029 Search source settings | yes, against the mock | AC-029a to c: `search-settings.spec.ts`, `search-settings.test.tsx`. Tavily was never called and is not in the first release |
-| R-030 Builds with and without parts | yes | AC-030a to d: `build-parts.spec.ts`. AC-030e: `search-services.test.ts` |
+| R-029 Search source settings | yes, against the mock | AC-029a to c: `search-settings.spec.ts`, `search-settings.test.tsx`. AC-029d: `search-settings.test.tsx`, "keeps the own search of … within reach, with the reason why it cannot be chosen". Tavily was never called and is not in the first release |
+| R-030 Builds with and without parts | partly | AC-030a to d: `build-parts.spec.ts`. AC-030e: `search-services.test.ts`. The consent text is not honest in a build without in-page mode: it says that Luddy reads a post when it is opened on one (section 6, decision 3) |
 | R-031 Text that is too long | yes, against the mock | AC-031a: `draft-tab-states.test.tsx`. AC-031b, d: the same and `fit-source.test.ts`. AC-031c: `draft-tab-states.test.tsx`, `draft-jobs.test.ts`. AC-031e: `card-changes.spec.ts`. What a real Ollama does was not run |
 | R-032 Open screens follow changes | partly | AC-032a, c, d: `card-changes.spec.ts` (card). AC-032b: `card-changes.spec.ts`, `panel.test.tsx`. In the panel: `side-panel.spec.ts` |
 | R-033 Work is kept for the session | yes | AC-033a: `draft-tab-states.test.tsx`. AC-033b: `panel.test.tsx`. AC-033c: `session-store.test.ts`. AC-033d: `markers.spec.ts` |
@@ -260,7 +324,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | NR-011 Works without the provider | yes | `side-panel.spec.ts` (offline and each error) |
 | NR-012 Replaceable page logic | yes, on made-up pages | `rules.test.ts`, `find-posts.test.ts`, `composer.test.ts` |
 | NR-013 Offline tests | yes | `pnpm test:coverage`, `network-guard.test.ts`, `smoke.spec.ts`, secret scan |
-| NR-014 Chrome 116 and later | yes for Chrome 116 and Chromium 160; one red test in the first-release build (section 2) | `pnpm test:e2e` and `pnpm test:e2e:116`. **Branded Chrome and Edge: not run** |
+| NR-014 Chrome 116 and later | yes for Chrome 116 and Chromium 160 | `pnpm test:e2e` and `pnpm test:e2e:116`. **Branded Chrome and Edge: not run** |
 | NR-015 Languages | yes | `rules.test.ts`, `en.test.ts`, `insert.spec.ts`, `visible-text.test.ts`. Mixed directions: see section 6 |
 | NR-016 Evaluation kit | the kit: yes. **The evaluations: not run** | `tests/evaluation/evaluation.test.ts` |
 | NR-101 Sender check | yes | `gate.test.ts`, `types.test.ts` |
@@ -629,6 +693,10 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | Review of 53931b7, 3 | New text: "1 source link was left out because it does not fit." and "N source links were left out because they do not fit." It stands below the heading of the drafts and is announced with "Three drafts are ready." | No document has words for it | **text not approved** |
 | Review of 53931b7, 4 | `intentId` is no longer in the page's draft request and `pendingIntentId` no longer in `page.view-state`; architecture §7.1 still names `intentId` for both | No card uses them. In-page findings would need them again | not approved |
 | Review of 53931b7, 5 | The space of Ogham stays like a letter, also in rows. Up to two wide spaces (U+3000) stay at the start of a line | It is drawn as a line; Chinese paragraphs begin with two | not approved |
+| Review of 9519e6f, M1 | Text that touches a link gets a space, also in Chinese or Japanese text and behind the user's own words; if the addresses would still read differently, every link from between the words goes below the draft | An address must never change. The place of a link and its spacing matter less | not approved |
+| Review of 9519e6f, low c | If a model writes `[link 1](words)`, the words in the brackets are dropped | They are the target of a Markdown link and no text of the user | not approved |
+| Review of 9519e6f, low d | A draft of links only still ends in "Luddy could not use this request. Nothing was sent." | No existing text fits better, and a new one needs an approval | not approved |
+| Review of 9519e6f | `pendingIntentId` is gone from the session store | Only tests used it | not approved |
 
 ## 6. Known issues & risks
 ### Cut and moved
@@ -637,7 +705,6 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 - **Left out of the first release because nobody has approved them:** Gemini (Q7) and Tavily (Q8).
 
 ### Open defects
-- **Open, test only:** the red test of the first-release suite (section 2). It needs a new run on a quiet computer before a release.
 - **High, blocks any release with in-page mode (H1):** a page can find out what stands in the card with `window.find()`, letter by letter, and can write into the draft box with `document.execCommand` while the card has the focus. A page can also lay something over the card, so that a real click of the user costs money. The sentence "Page scripts cannot read the shadow root" in `docs/architecture/architecture.md` is wrong and needs an approved correction.
 - **Medium, in-page only:** text selected in LinkedIn's floating message window is accepted by the worker. In side-panel-only mode Luddy cannot see where a selection was made, so the gap is in the first release too.
 - **Low:** browser tests can fail when the network of this computer changes during a request (`ERR_NETWORK_CHANGED`), see section 2.
