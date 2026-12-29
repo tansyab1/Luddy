@@ -169,31 +169,44 @@ describe("a draft job", () => {
     const quoted = { ...TEXTS, question: `The writing samples say: ${SAMPLE}` };
     beforeEach(() => readVoice.mockResolvedValue({ ...VOICE, samples: ["Mine.", SAMPLE] }));
 
-    it("does not come back in a draft: the answer counts as unusable, after one request", async () => {
+    it("marks only the draft that repeats it, and the paid drafts stay", async () => {
       answerWith(quoted);
+      const { drafts } = await draft();
 
-      await expect(draft()).rejects.toMatchObject({
-        error: { code: "E9", reason: "wrong_shape", provider: "openai" },
-      });
+      expect(drafts.map((one) => one.quotesSample)).toEqual([undefined, true, undefined]);
       expect(generate).toHaveBeenCalledOnce();
-      expect(store).not.toHaveBeenCalled();
+      expect((await workspace()).draftSet?.drafts).toEqual(
+        drafts.map((one) => ({ ...one, editedText: null })),
+      );
     });
 
     it("may come back if the user has written it in the field for expertise too", async () => {
       readVoice.mockResolvedValue({ ...VOICE, expertise: SAMPLE, samples: ["Mine.", SAMPLE] });
       answerWith(quoted);
 
-      expect((await draft()).drafts).toHaveLength(3);
+      for (const one of (await draft()).drafts) expect(one).not.toHaveProperty("quotesSample");
     });
 
-    it("does not come back in a change either", async () => {
+    it("marks a changed draft too", async () => {
       const { drafts } = await draft();
       answerWith({ text: SAMPLE });
 
-      await expect(adjust(drafts[0]?.draftId ?? "", "A thought.")).rejects.toMatchObject({
-        error: { reason: "wrong_shape" },
+      const changed = await adjust(drafts[0]?.draftId ?? "", "A thought.");
+      expect(changed.draft).toMatchObject({ text: SAMPLE, quotesSample: true });
+      expect((await workspace()).draftSet?.drafts[0]).toMatchObject({
+        editedText: SAMPLE,
+        quotesSample: true,
       });
-      expect((await workspace()).draftSet?.drafts[0]).toMatchObject({ editedText: null });
+    });
+
+    it("the mark stays through a later change, because Undo can bring the words back", async () => {
+      answerWith(quoted);
+      const { drafts } = await draft();
+      answerWith({ text: "Something else." });
+
+      const changed = await adjust(drafts[1]?.draftId ?? "", quoted.question);
+      expect(changed.draft).toMatchObject({ text: "Something else.", quotesSample: true });
+      expect((await workspace()).draftSet?.drafts[1]).toMatchObject({ quotesSample: true });
     });
 
     it("may be there if the post or the user's own draft has these words", async () => {
@@ -203,6 +216,7 @@ describe("a draft job", () => {
 
       const changed = await adjust(drafts[0]?.draftId ?? "", `${SAMPLE} And more.`);
       expect(changed.draft.text).toBe(SAMPLE);
+      for (const one of [...drafts, changed.draft]) expect(one).not.toHaveProperty("quotesSample");
     });
   });
 

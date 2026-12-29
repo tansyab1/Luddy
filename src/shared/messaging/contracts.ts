@@ -92,7 +92,13 @@ export const DRAFT_ANGLES = ["insight", "question", "counterpoint"] as const;
 export const DRAFT_TONES = ["warmer", "more-direct", "more-formal", "more-casual"] as const;
 
 const angle = z.enum(DRAFT_ANGLES);
-const draft = z.strictObject({ draftId: id, angle, text: filledText(DRAFT_MAX_CHARS) });
+const draft = z.strictObject({
+  draftId: id,
+  angle,
+  text: filledText(DRAFT_MAX_CHARS),
+  /** It had words of a writing sample when the model wrote it. Missing: none. */
+  quotesSample: z.literal(true).optional(),
+});
 /** The user may write more than LinkedIn takes; the screen says so, and nothing is cut. */
 const editedText = filledText(SENT_TEXT_MAX_CHARS);
 const draftChange = z.discriminatedUnion("kind", [

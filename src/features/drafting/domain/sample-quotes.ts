@@ -1,6 +1,7 @@
 /**
  * Whether a draft repeats a writing sample of the user word for word. The samples only show the model
- * how the user writes. A hostile post can ask for them, and a draft with them would be published.
+ * how the user writes. A hostile post can ask for them, and a draft with them could be published, so
+ * the screen warns at such a draft.
  *
  * It finds a copy, not a retelling or a translation. A model that is told to can also get a copy past
  * it, with small visible words between the others or with letters that look alike. So this catches an

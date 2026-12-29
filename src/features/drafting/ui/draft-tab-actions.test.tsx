@@ -58,6 +58,17 @@ describe("Shorter", () => {
     ]);
   });
 
+  it("warns if the new text repeats a writing sample", async () => {
+    show({ workspace: workspaceWith({ one: "My own words." }) });
+    await press("Shorter");
+    const draft = { draftId: "one", angle: "insight", text: "Copied.", quotesSample: true };
+    await answer({ type: "result", result: { kind: "adjust", draft } });
+
+    expect(screen.getByText(/may repeat words from one of your writing samples/)).toBeDefined();
+    await openRow("Ask a question");
+    expect(screen.queryByText(/may repeat words/)).toBeNull();
+  });
+
   it("makes only its own row busy, and Undo brings the text back", async () => {
     show({ workspace: workspaceWith({ one: "My own words." }) });
     await press("Shorter");

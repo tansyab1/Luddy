@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ask } from "@/shared/messaging/client";
-import type { DraftChange, PostContext, Workspace } from "@/shared/messaging/contracts";
+import type { Draft, DraftChange, PostContext, Workspace } from "@/shared/messaging/contracts";
 import type { JobState } from "@/shared/messaging/use-job";
 import type { ShownDraft } from "@/shared/ui/draft-ledger";
 import { ofTab, useEditSaver } from "./use-edit-saver";
@@ -39,14 +39,13 @@ const newSet = (job: JobState, source: PostContext | null): DraftSet | null =>
       }
     : null;
 
-const newTextOf = (job: JobState): string | null =>
-  job.status === "done" && job.result.kind === "adjust" ? job.result.draft.text : null;
+const newDraftOf = (job: JobState): Draft | null =>
+  job.status === "done" && job.result.kind === "adjust" ? job.result.draft : null;
 
-const withText = (set: DraftSet, draftId: string, text: string): DraftSet => ({
+type Change = Readonly<{ editedText: string }> & Pick<Draft, "quotesSample">;
+const withChange = (set: DraftSet, draftId: string, change: Change): DraftSet => ({
   ...set,
-  drafts: set.drafts.map((draft) =>
-    draft.draftId === draftId ? { ...draft, editedText: text } : draft,
-  ),
+  drafts: set.drafts.map((draft) => (draft.draftId === draftId ? { ...draft, ...change } : draft)),
 });
 const without = (undos: typeof NO_UNDO, draftId: string) =>
   undos.has(draftId) ? new Map([...undos].filter(([key]) => key !== draftId)) : undos;
@@ -79,11 +78,12 @@ const untouched = (set: DraftSet | null, before?: Shown): Shown => ({
 
 /** The new version of one draft, with the way back. */
 function withAdjusted(shown: Shown, { adjustJob, adjustment }: Sources): Shown {
-  const text = newTextOf(adjustJob);
-  if (!shown.set || !adjustment || text === null) return shown;
+  const changed = newDraftOf(adjustJob);
+  if (!shown.set || !adjustment || !changed) return shown;
+  const { text: editedText, quotesSample } = changed;
   const { draftId, change, before } = adjustment;
   return {
-    set: withText(shown.set, draftId, text),
+    set: withChange(shown.set, draftId, { editedText, ...(quotesSample && { quotesSample }) }),
     undos: new Map([...shown.undos, [draftId, { kind: change.kind, before }]]),
     isTouched: true,
   };
@@ -124,7 +124,7 @@ export function useDraftSet(sources: Sources) {
   const { set, undos } = shown;
   const edit = (draftId: string, text: string) => {
     if (!set) return;
-    const next = withText(set, draftId, text);
+    const next = withChange(set, draftId, { editedText: text });
     setShown({ set: next, undos: without(undos, draftId), isTouched: true });
     saveEdit({ setId: set.setId, draftId, text });
   };

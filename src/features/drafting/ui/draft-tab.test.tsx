@@ -146,6 +146,28 @@ describe("source links that had no room", () => {
   });
 });
 
+describe("a draft that repeats a writing sample", () => {
+  const NOTICE = /^This draft may repeat words from one of your writing samples\./;
+
+  it("says so at the draft, and its field refers to it", () => {
+    const draftSet = stored.draftSet && {
+      ...stored.draftSet,
+      drafts: stored.draftSet.drafts.map((one, index) =>
+        index === 0 ? { ...one, quotesSample: true as const } : one,
+      ),
+    };
+    const { unmount } = show({ ...stored, draftSet });
+    const notice = screen.getByText(NOTICE);
+    const describedBy = screen
+      .getByRole("textbox", { name: "Draft: Add insight" })
+      .getAttribute("aria-describedby");
+    expect(describedBy?.split(" ")).toContain(notice.id);
+    unmount();
+    show(stored);
+    expect(screen.queryByText(NOTICE)).toBeNull();
+  });
+});
+
 describe("before drafting", () => {
   it("explains what to do, and shows note and destination before the button", () => {
     show();

@@ -16,7 +16,7 @@ import {
   type Surface,
 } from "./draft-actions";
 import { DraftRowContext } from "./draft-row";
-import { FillInNotice } from "./fill-in-notice";
+import { FillInNotice, SampleNotice } from "./fill-in-notice";
 import { InlineQuestion } from "./inline-question";
 
 const COPIED_MS = 4_000;
@@ -146,7 +146,9 @@ const DraftField = (props: DraftFieldProps) => {
   const { status, reset, gaps, goToGap } = props.copying;
   const idOf = (what: string) => `${what}-${draft.draftId}`;
   const [copyErrorId, saveErrorId, gapId] = [idOf("copy-failed"), idOf("unsaved"), idOf("gap")];
+  const sampleId = idOf("sample");
   const describedBy = [
+    draft.quotesSample && sampleId,
     isFilled(gaps) && gapId,
     status === "failed" && copyErrorId,
     isUnsaved && saveErrorId,
@@ -166,6 +168,7 @@ const DraftField = (props: DraftFieldProps) => {
           if (status === "failed") reset();
         }}
       />
+      {draft.quotesSample && <SampleNotice id={sampleId} />}
       {isFilled(gaps) && <FillInNotice id={gapId} text={text} gaps={gaps} onGo={goToGap} />}
       {isUnsaved && (
         <FieldError id={saveErrorId} isAlert>

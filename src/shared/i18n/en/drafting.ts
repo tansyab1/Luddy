@@ -62,6 +62,8 @@ export const drafting = {
         : `Fill ${count} gaps before you use this: ${gap}`,
     left: "This draft still has a gap.",
   },
+  quotesSample:
+    "This draft may repeat words from one of your writing samples. Check it before you use it.",
   replaceEdits: "New drafts will replace your edits.",
   /** Text has come from another place while the user was writing. */
   replaceText: "The new text will replace yours.",

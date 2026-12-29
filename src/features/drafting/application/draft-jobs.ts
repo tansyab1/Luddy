@@ -14,7 +14,7 @@ import { AppFailure, type ProviderType } from "@/shared/messaging/errors";
 import type { JobContext, JobHandlers } from "@/shared/messaging/jobs";
 import { isSameText, textOfResearch } from "@/shared/messaging/same-text";
 import type { SessionStore } from "@/shared/storage/session-store";
-import { adjustedAnswer, draftsAnswer, type DraftText } from "../domain/answers";
+import { adjustedAnswer, draftsAnswer } from "../domain/answers";
 import { draftBudget } from "../domain/draft-budget";
 import { budgetBeside, findingData, withLinks, wordsBeside } from "../domain/findings";
 import { fitSource } from "../domain/fit-source";
@@ -87,29 +87,29 @@ type Question<T> = Readonly<{
   answer: z.ZodType<T>;
 }>;
 
-type Answered = string | readonly DraftText[];
+/** Whether a text of the model has words of a writing sample that the user does not see already. */
+type QuotesSample = (text: string) => boolean;
+type Answer<T> = Readonly<{ value: T; isQuoted: QuotesSample }>;
 
-/** An answer with the words of a writing sample is as wrong as one with a wrong shape. */
-function withoutSamples<T extends Answered>(
-  answer: z.ZodType<T>,
+function quotesOf(
   voice: VoiceProfile | null,
   { source, draft = "", claims = [] }: Asked,
-): z.ZodType<T> {
+): QuotesSample {
   const { text, target, comments } = source;
   const found = claims.map((claim) => JSON.stringify(findingData(claim)));
   const seen = [draft, text, target?.text ?? "", ...comments.map((one) => one.text), ...found];
   // Sent as facts about the user, so a draft may use them, also if a sample has the same sentence.
   const known = [...seen, voice?.expertise ?? ""];
-  return answer.refine((value: Answered) => {
-    const drafts = typeof value === "string" ? [value] : value.map((one) => one.text);
-    return !quotesSample(drafts, voice?.samples ?? [], known);
-  });
+  return (answer) => quotesSample([answer], voice?.samples ?? [], known);
 }
+
+/** The user has paid for the draft, so it is shown, with a warning at it (owner, 2026-12-29). */
+const mark = (isQuoted: boolean) => (isQuoted ? { quotesSample: true as const } : {});
 
 /** The only place that sends. The runner has checked `to` right before. */
 const createAsk =
   ({ providers, withKeyOf, contextTokensOf, readVoice }: Options) =>
-  <T extends Answered>({ send }: JobContext, { asked, request, answer }: Question<T>): Promise<T> =>
+  <T>({ send }: JobContext, { asked, request, answer }: Question<T>): Promise<Answer<T>> =>
     send(async (signal, to) => {
       const { providerType, model, baseUrl } = to;
       const provider = providerType && providers.get(providerType);
@@ -119,7 +119,8 @@ const createAsk =
       const texts = fitted(asked, tokens, voice);
       const context = contextFor(to, signal, withKeyOf(providerType));
       const { text } = await provider.generate(request(texts), context);
-      return readAnswer(providerType, text, withoutSamples(answer, texts.voice, asked));
+      const value = readAnswer(providerType, text, answer);
+      return { value, isQuoted: quotesOf(texts.voice, asked) };
     });
 
 const draftIn = (workspace: Workspace, draftId: string) =>
@@ -133,7 +134,9 @@ function withDraft(workspace: Workspace, changed: Draft): Workspace | null {
   const { draftSet } = workspace;
   if (!draftSet || !draftIn(workspace, changed.draftId)) return null;
   const drafts = draftSet.drafts.map((draft) =>
-    draft.draftId === changed.draftId ? { ...draft, editedText: changed.text } : draft,
+    draft.draftId === changed.draftId
+      ? { ...draft, ...mark(changed.quotesSample === true), editedText: changed.text }
+      : draft,
   );
   return { ...workspace, draftSet: { ...draftSet, drafts } };
 }
@@ -176,13 +179,14 @@ const createDraft =
     const maxChars = wordsBeside(added);
     const incoming = await session.readIncoming(tabId);
     context.report({ type: "progress", step: "drafting" });
-    const texts = await ask(context, {
+    const { value: texts, isQuoted } = await ask(context, {
       asked: { source, isPartKnown, claims },
       request: (texts) => draftRequest({ task, ...texts, findings: claims, maxChars }),
       answer: draftsAnswer(maxChars),
     });
     const drafts = texts.map(({ angle, text }) => ({
       ...{ draftId: crypto.randomUUID(), angle, text: withLinks(text, added) },
+      ...mark(isQuoted(text)),
     }));
     const setId = crypto.randomUUID();
     await context.store(async () => {
@@ -228,12 +232,16 @@ const createAdjust =
     if (!found) throw unknownDraft();
     const { words, maxChars, restore } = wordsOf(text, workspace.draftSet?.links?.added ?? []);
     context.report({ type: "progress", step: "adjusting" });
-    const answer = await ask(context, {
+    const { value, isQuoted } = await ask(context, {
       asked: { source, isPartKnown, draft: words },
       request: (texts) => adjustRequest({ ...texts, text: words, change, maxChars }),
       answer: adjustedAnswer(words, maxChars),
     });
-    const changed: Draft = { draftId, angle: found.angle, text: restore(answer) };
+    const changed: Draft = {
+      ...{ draftId, angle: found.angle, text: restore(value) },
+      // It stays through later changes, because Undo can bring the words back.
+      ...mark(found.quotesSample === true || isQuoted(value)),
+    };
     const isStored = await context.store(() =>
       session.updateWorkspace(tabId, (current) => withDraft(current, changed)),
     );
