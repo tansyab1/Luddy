@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Build / commit | **48cc683** (`build/luddy`). The one later commit, 9aa380f, changes only the implementation report. Earlier rounds on ab848b9 and 5ff0990 are named where they count |
+| Build / commit | **2cae822** (`build/luddy`), which holds the fixes for the first QA round. The commits after it change documents only. Earlier rounds: ab848b9, 5ff0990 and 48cc683 (first report) |
 | Environment | Local, Linux, fresh clones outside the project folder. Chromium 160.0.8195.19, Chrome 116.0.5845.96, Chrome 159.0.8154.112, Edge 159.0.4402.72. Mocks and made-up data only: no real provider, key, paid call or LinkedIn access |
 | Tester(s) | `qa-engineer` agent; did not write the app |
 | Date | 2026-12-29 |
@@ -11,61 +11,81 @@
 ## 1. Scope
 **Judged:** the build of `LUDDY_IN_PAGE=off LUDDY_GEMINI=off LUDDY_SEARCH_SERVICES=none`. The full build was tested too, because the project's suites use it.
 
-**H1 (a page can read and write Luddy's card) does not touch the first release.** I checked the production package of 48cc683 (21 files):
+**H1 (a page can read and write Luddy's card) does not touch the first release.** I checked the production package:
 - There is no `trigger.js` and no `card.js`. No file holds `registerContentScripts`, `attachShadow`, `execCommand` or `contenteditable`, a Google AI or Tavily address, or a source map.
 - The manifest has no `content_scripts`, `web_accessible_resources` or `host_permissions`.
 - In the browser, a made-up web page found no node of Luddy, no `runtime.sendMessage`, and could not load its files. So there is no card to read or cover.
+- On 2cae822 the package is the same in all these points (21 files, checked again). The test with the web page ran again too.
 - Left over: the worker still has the function that would inject `card.js`, a file that is not there, and the permission `scripting` is unused (D-006).
+
+**Second round (2cae822).** I read `git diff 48cc683..2cae822 -- src tests`, tried each fix by my own steps (2.7), ran every suite completely, and ran my own browser probes again.
 
 **Not tested, and why:** section 10.
 
 ## 2. Functional verification
-### 2.1 Complete runs on 48cc683, all by QA
+### 2.1 Complete runs on 2cae822, all by QA
 | Command | Real output | Exit |
 |---|---|---|
 | `pnpm format:check`, `lint`, `typecheck` | no finding | 0 |
-| `pnpm test:coverage` | `Test Files 170 passed (170)`, `Tests 5413 passed \| 11 skipped (5424)`; statements 94.78 %, branches 92.3 %, functions 95.84 %, lines 95.73 % | 0 |
-| `pnpm test:e2e` | `374 passed (1.9m)`, `7 skipped` | 0 |
-| `pnpm test:e2e:116` | `340 passed (2.3m)`, `2 skipped` | 0 |
-| `pnpm test:e2e:first-release` | `119 passed (58.7s)`, `3 skipped` (all three are tests in LinkedIn's page) | 0 |
-| The same files on Chrome 116 (no script exists for this) | `117 passed (44.3s)`, `5 skipped` | 0 |
-| `pnpm test:visual` | `29 passed (20.5s)` | 0 |
-| `pnpm test:e2e:nightly` | `4 passed (4.4m)`: jobs of 216 s and the 240 s limit, on both browsers | 0 |
+| `pnpm test:coverage` | `Test Files 170 passed (170)`, `Tests 5416 passed \| 11 skipped (5427)`; statements 94.78 %, branches 92.31 %, functions 95.84 %, lines 95.74 % | 0 |
+| `pnpm test:e2e`, first run | **`2 failed`**, `374 passed (2.3m)`, `7 skipped` (2.2) | **1** |
+| `pnpm test:e2e`, second complete run | `376 passed (1.8m)`, `7 skipped` | 0 |
+| `pnpm test:e2e:116` | `342 passed (2.4m)`, `2 skipped` | 0 |
+| `pnpm test:e2e:first-release`, first run | **`1 failed`**, `120 passed (1.4m)`, `3 skipped` (2.2) | **1** |
+| `pnpm test:e2e:first-release`, second complete run | `121 passed (1.6m)`, `3 skipped` (all three are tests in LinkedIn's page) | 0 |
+| The same files on Chrome 116 (no script exists for this) | `119 passed (1.2m)`, `5 skipped` | 0 |
+| `pnpm test:visual` | `29 passed (11.4s)` | 0 |
+| `pnpm test:e2e:nightly` | `4 passed`: jobs of 216 s and the 240 s limit, on both browsers | 0 |
 | `pnpm test:perf`, `pnpm test:lighthouse` | `6 passed (1.2m)`; section 6 | 0 |
 | `pnpm tokens:check` | `Contrast: 194 pairs pass WCAG 2.2 AA.` | 0 |
 | `pnpm check:manifest` | `both builds match the snapshot. 9 packaged files scanned.` | 0 |
 | `pnpm audit:deps`, `pnpm secrets:scan` | `No known vulnerabilities found`; `no leaks found` (twice) | 0 |
 | `node scripts/probe-context-menu.mjs`, first-release package | `Chrome 116.0.5845.96: passed`, `Chrome 160.0.8195.19: passed` | 0 |
-| QA's own browser probes, first-release build | `37 passed (1.3m)` | 0 |
+| QA's own browser probes, first-release build | `53 passed (2.4m)` | 0 |
 
-The project's own suites were also complete and green on ab848b9 and 5ff0990, except performance, Lighthouse and nightly, which I ran on 48cc683 only.
+**Earlier runs.** On 48cc683 all of these were green at the first try: `5413 passed`, `374 passed`, `340 passed`, first release `119 passed` and on Chrome 116 `117 passed`, visual `29 passed`, nightly `4 passed`, performance `6 passed`. The project's own suites were also green on ab848b9 and 5ff0990, except performance, Lighthouse and nightly, which I did not run there.
 
 ### 2.2 Red runs
-- **First-release build with the test files that its command leaves out** (drafting, research, slice, security-core, search-settings, providers, smoke, hostile-page, harness): `79 passed`, `21 failed`, exit 1, the same 21 on ab848b9 and 48cc683. I read all 21. Each one sets up in-page mode, Gemini or Tavily, which this build refuses, or expects another refusal word than its `mode_off`. **None shows a defect of Luddy.** But the project's command does not say that these files are left out (D-010).
+**On 2cae822, four tests were red once, all on Chromium:**
+
+| Test | Run | What the log shows |
+|---|---|---|
+| `edits.spec.ts:19` "an edit is stored if the page closes right after it" | first release, first run | No drafts after the one request; the test ended before it typed the edit |
+| `drafting.spec.ts:63` "a changed draft survives the panel" | `test:e2e`, first run | "Shorter" did not change the draft |
+| `slice.spec.ts:32` "install, agree, … three drafts, copy" | `test:e2e`, first run | No "Continue" after "Test connection" |
+| `slice.spec.ts:240` "OB4 with the voice" | the extra run below | The same step |
+
+- Each of them waits for the answer to **one request**, and in all four no answer came. Meanwhile another project started dozens of containers on this computer (kernel log, 13:42 to 13:49), and the load was 72 to 120. This fits `ERR_NETWORK_CHANGED` (D-008), which recordings proved in earlier red runs of the first two files.
+- **For these four the cause is likely, not proven:** the next suite in the same folder deleted the recordings. That was QA's mistake.
+- Repeated: `edits.spec.ts:19` `60 passed (35.2s)`; the other three, 30 times each, `90 passed (44.9s)`; and both suites completely, green. The fixes of 2cae822 do not touch the way of a request.
+
+**The first-release build with the test files that its command leaves out** (drafting, research, slice, security-core, search-settings, providers, smoke, hostile-page, harness): `78 passed`, `22 failed`, exit 1. One of the 22 is `slice.spec.ts:240` above. The other 21 are the same as on ab848b9 and 48cc683 (`79 passed`, `21 failed`), where I read each one: it sets up in-page mode, Gemini or Tavily, which this build refuses, or expects another refusal word than its `mode_off`. **None shows a defect of Luddy** (D-010).
+
+**Others**
 - `pnpm check:release` without a channel (ab848b9): exit 1, "Name one channel". This refusal is intended.
-- QA's own mistakes, not Luddy's: one call with a wrong file list (`No tests found`), and two runs at once in one clone, which lost one recording.
-- **By the conductor on 5ff0990:** `in-page-safety.spec.ts:56` "dialog" on Chrome 116. Rated in 2.3.
+- QA's own mistakes in the first round: one call with a wrong file list (`No tests found`), and two runs at once in one clone, which lost one recording.
+- By the conductor on 5ff0990: `in-page-safety.spec.ts:56` "dialog" on Chrome 116. Rated in 2.3.
 
 ### 2.3 Unstable tests
-| Test, Chrome 116 | Repeated on 48cc683 | Judgement |
+| Test, Chrome 116 | Repeated | Judgement |
 |---|---|---|
-| `in-page-safety.spec.ts:56` "named-box" | `40 passed (40.7s)` | Not seen again. Why the page crashed once stays unknown |
-| `slice.spec.ts:240` "OB4 at the end" | `40 passed (39.5s)` | Not seen again; a matter of load |
-| `in-page-safety.spec.ts:56` "dialog" | `40 passed (27.0s)` | **A fault of the test, not of Luddy** (D-011) |
+| `in-page-safety.spec.ts:56` "named-box" | 48cc683: `40 passed (40.7s)` | Not seen again. Why the page crashed once stays unknown |
+| `slice.spec.ts:240` "OB4 at the end" | 48cc683: `40 passed (39.5s)` | Not seen again; a matter of load |
+| `in-page-safety.spec.ts:56` "dialog" | 48cc683: `40 passed (27.0s)`; 2cae822, with the corrected test: `40 passed (27.7s)` | **A fault of the test, not of Luddy** (D-011, fixed) |
 
-On "dialog": the recording shows one button, on the post *behind* the dialog, when the test took "the last button". The button *inside* the dialog came 58 ms later. The test went on trying the covered one until its time was over. A probe of my own that waits for the button in the dialog opened the card in 40 of 40 runs (20 on each browser). The race itself did not come back. It is in-page only, and the first release has no such button.
+On "dialog": the recording shows one button, on the post *behind* the dialog, when the test took "the last button". The button *inside* the dialog came 58 ms later. The test went on trying the covered one until its time was over. A probe of my own that waits for the button in the dialog opened the card in 40 of 40 runs (20 on each browser). The race itself did not come back. It is in-page only, and the first release has no such button. Since 2cae822 the test waits for the button in the dialog.
 
 ### 2.4 Journeys, first-release build
 | Journey | Result | Evidence |
 |---|---|---|
 | J1 Comment suggestions | pass | `side-panel.spec.ts` "J1, a comment"; `slice.spec.ts` from the install to a copied draft; three drafts in branded Chrome 159 and Edge 159; native right-click probe |
-| J2 Reply suggestions | pass, with D-003 | `side-panel.spec.ts` "J2, a reply"; `drafting.spec.ts` "a reply, with a long text"; own probe of the question |
+| J2 Reply suggestions | pass | `side-panel.spec.ts` "J2, a reply"; `drafting.spec.ts` "a reply, with a long text"; own probe of the question (2.7) |
 | J3 Research and fact-check | pass against the mock | `side-panel.spec.ts` "J3"; `research.spec.ts` with the own search of OpenAI and Anthropic; `build-parts.spec.ts` "the first release" |
 | J4 Risks, mode, connecting an AI | pass | `onboarding.spec.ts`, `ai-services.spec.ts`, `privacy-data.spec.ts`; Chrome's permission prompt (2.6) |
 | J5 Voice | pass | `voice.spec.ts`, `side-panel.spec.ts` "J5" |
 
 ### 2.5 Requirements
-"pass" means that the tests named for the requirement in section 3 of the implementation report exist, that I found them in my own runs, and that they passed on 48cc683. All 106 test files listed there exist. "mock" means that no real service was asked. "Not in it" means that the part is not in the first release; its tests passed in the full build, on made-up pages only.
+"pass" means that the tests named for the requirement in section 3 of the implementation report exist, that I found them in my own runs, and that they passed on 2cae822, some only in the second complete run (2.2). All 106 test files listed there exist. "mock" means that no real service was asked. "Not in it" means that the part is not in the first release; its tests passed in the full build, on made-up pages only.
 
 | Requirement | Result for the first release | Evidence and remarks |
 |---|---|---|
@@ -78,13 +98,13 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 | R-007 Insert only on request | not in it | `insert.spec.ts`; the panel offers no insert (`side-panel.spec.ts`) |
 | R-008 Never operate LinkedIn's controls | pass: no script in the page | `build-parts.spec.ts`, package check |
 | R-009 Copy is always there | pass | `slice.spec.ts`, `draft-tab.test.tsx` |
-| R-010 Reply to the right comment | pass in the panel (AC-010d), with D-003 | `drafting.spec.ts`; AC-010a to c are not in it |
+| R-010 Reply to the right comment | pass in the panel (AC-010d) | `drafting.spec.ts`; AC-010a to c are not in it |
 | R-011 Summary, claims, opinions | pass, mock | `research.spec.ts`, `research-jobs.test.ts` |
 | R-012 Four statuses with sources | pass, mock | `verdict.test.ts`, `search-job.test.ts` |
 | R-013 Sources beside the claim | pass, mock | `research.spec.ts`, `evidence.test.ts` |
 | R-014 Search after a notice | pass, mock | `research.spec.ts`, `research-run.test.tsx`, `nightly.spec.ts` |
 | R-015 No verdict without a source | pass, mock | `verdict.test.ts`, `build-parts.spec.ts` |
-| R-016 Disclosure and consent | pass, with D-005 | `onboarding.spec.ts`, `privacy-data.spec.ts`; OB1 by eye (section 3) |
+| R-016 Disclosure and consent | pass | `onboarding.spec.ts`, `privacy-data.spec.ts`; OB1 by eye (section 3) |
 | R-017 Choose where Luddy appears | pass for the one place there is | `build-parts.spec.ts`; AC-017c and d are not in it |
 | R-018 Side-panel-only mode | pass | `side-panel.spec.ts`, native right-click probe |
 | R-019 Provider types | pass, mock, four types | `ai-services.spec.ts`, contract tests. Gemini is not in it |
@@ -104,9 +124,9 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 | R-033 Work is kept for the session | pass | `slice.spec.ts`, `markers.spec.ts` |
 | R-034 Ways in, missing setup | pass | `slice.spec.ts`, `panel.test.tsx` |
 | R-035 Release check fails closed | pass | `check-release.test.ts`, `package-release.test.ts`. No real package was made |
-| NR-001 Page impact | not in it | Longest task 19.7 of 50 ms, added CLS 0. It was missed in earlier runs of the project |
+| NR-001 Page impact | not in it | Longest task 33.5 of 50 ms on 2cae822, 19.7 on 48cc683, added CLS 0. It was missed in earlier runs of the project |
 | NR-002, NR-003 Speed, own overhead | pass | Section 6 |
-| NR-004 WCAG 2.2 AA | **partly** | Section 5: D-001; screen readers not run |
+| NR-004 WCAG 2.2 AA | **partly** | Section 5: screen readers not run; D-004, D-012 and D-013 are small |
 | NR-005 ASVS Level 2 | pass by chapter | Section 7 |
 | NR-006, NR-007 Keys and voice; untrusted content | pass; real models not run | `markers.spec.ts`; the injection tests are in the unit run |
 | NR-008, NR-009 Network limits, privacy | pass | `security-core.spec.ts`, `guarded-fetch.test.ts`, `markers.spec.ts` |
@@ -136,24 +156,39 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 | Native right-click item | **pass** on Chrome 116 and Chromium 160, in the first-release package |
 | Branded Chrome 159 and Edge 159 | **pass for one flow:** setup and three drafts, headless, new profile, e2e build. Previous Chrome: not run |
 
+### 2.7 The fixes in 2cae822, tried by QA
+| Finding | Own steps | Result |
+|---|---|---|
+| D-001 Chosen radio in forced colours | Chrome with `--force-high-contrast`. Colour of the middle of each radio, and a look at the picture, on: comment and reply in the panel, the panel with an error, OB2, ST1 (OpenAI and Ollama), ST2, ST4. Chosen: black (0,0,0). Not chosen: grey (239,239,239) | **fixed.** What stays of it, tabs and settings menu, is D-012 |
+| D-003 "Use new text" in a reply | Six fillings of the fields, each with both answers. If the post was empty or only blanks, the comment and the other comments stay, and post and comment both reach the request. If there was a post, its comments go with it. "Keep my text" changes nothing | **fixed** |
+| D-004 Announcement of the sample warning | Region with `role=status` after three new drafts: "Three drafts are ready. Ask a question: This draft may repeat words from one of your writing samples. …" | **partly fixed:** it is announced, by the name of the draft. A closed draft still shows no sign. The fix brings D-013 |
+| D-005 Buttons of OB1 | At 320, 640, 767, 768, 1024 and 1440 px both have the same width and height (for example 230×44 and 230×44); no overflow, axe 0 | **fixed** |
+| D-011 Test "dialog" | Read the change; repeated 40 times on Chrome 116 | **fixed** |
+
+The new tests for D-001 and D-005 do find the fault: with the old code of the two parts they were red in 20 of 20 runs on Chromium and Chrome 116, and with the new code green in 20 of 20.
+
 ## 3. Product review vs PRD & UX spec
-- **The question before typed text is replaced:** good. It takes the focus. "Keep my text" comes first, and Esc keeps the text. "Use new text" puts the new one in. axe finds nothing, and it fits at 320 and 400 px, light and dark. Weak points: D-003 and D-007. The question also stays if the user empties the field or drafts meanwhile.
-- **The warning about a writing sample:** visible at the open draft and part of the description of its field. It is announced after "Shorter", but not after three new drafts (D-004).
-- **OB1 of the first release:** five points are fully visible without opening anything, and nothing is preselected. The texts are true for this build: no word about in-page mode, Gemini or Tavily. Title, language and Tab order are right. "Not now" leads to "Luddy is off". The two buttons are equally high but not equally wide (D-005).
+- **The question before typed text is replaced:** good. It takes the focus. "Keep my text" comes first, and Esc keeps the text. "Use new text" puts the new one in. axe finds nothing, and it fits at 320 and 400 px, light and dark. Weak point: D-007. In a reply it no longer empties the comments that belong to the new post. The question also stays if the user empties the field or drafts meanwhile.
+- **The warning about a writing sample:** visible at the open draft and part of the description of its field. Since 2cae822 it is also announced after three new drafts, by the name of the draft. A closed draft shows no sign of it (D-004), and a changed draft can repeat the announcement (D-013).
+- **OB1 of the first release:** five points are fully visible without opening anything, and nothing is preselected. The texts are true for this build: no word about in-page mode, Gemini or Tavily. Title, language and Tab order are right. "Not now" leads to "Luddy is off". The two buttons have the same size since 2cae822.
 - **Empty, loading and error states** are there on each screen, and each error names a way on. E6 names the wrong cause when only the network changed (D-008).
-- **The owner decided on 2026-12-29** (as the conductor told me; no sign-off of QA): Luddy stays off on all of `/mynetwork` and on custom-invite, and the mark is direction A of `design/logo`.
-- **Still open with the owner:** the one approved change for approved documents that hold old statements: `ux-spec.md` (old consent text) and `design-system.md` §6 (old mark). The second is recorded as a deviation, so it is no defect of the code.
+- **The owner decided on 2026-12-29** (as the conductor told me; answers to single questions, no sign-off of QA):
+  - Luddy stays off on all of `/mynetwork` and on custom-invite.
+  - The mark is direction A of `design/logo`.
+  - D-002 is accepted for the first release.
+  - The permission `scripting` is to be removed (D-006).
+- **Still open with the owner:** the one approved change for approved documents that hold old statements: `ux-spec.md` (old consent text) and `design-system.md` §6 (old mark). The second is recorded as a deviation, so it is no defect of the code. The change is proposed in `openspec/changes/first-release-documents` and not approved.
 
 ## 4. Design system & visual review
 | Check | Result | Notes |
 |---|---|---|
 | Tokens only (no hardcoded values) | pass | My search found no hex colour and no fixed size in brackets in components and styles; `pnpm lint` and `pnpm tokens:check` pass |
 | shadcn components, Inter | pass | `onboarding.spec.ts` "has the font and size of the design system"; font files are in the package |
-| All component states present | pass, except in forced colours | Seen on OB1 to OB4, SP1 to SP3, ST1 to ST5, the questions and the draft policy. D-001 |
+| All component states present | pass | Seen on OB1 to OB4, SP1 to SP3, ST1 to ST5, the questions and the draft policy |
 | Responsive 320/768/1024/1440 | pass | No overflow on any screen at any width; screenshots looked at |
 | Light/dark (if scoped) | pass | Both looked at on every screen |
-| Forced colours | **fail** | D-001, shown with Chrome's `--force-high-contrast` |
-| New mark (48cc683) | pass | Sharp at 16, 32, 48 and 128 px; readable in light, dark and forced colours. On a dark toolbar the tile has little contrast, but the white sign stays clear |
+| Forced colours | pass, with D-012 | Failed on 48cc683 (D-001). Looked at again with Chrome's `--force-high-contrast` |
+| New mark (since 5ff0990) | pass | Sharp at 16, 32, 48 and 128 px; readable in light, dark and forced colours. On a dark toolbar the tile has little contrast, but the white sign stays clear |
 | Visual regression diffs reviewed | pass | `29 passed`; a picture may differ by 1 % |
 
 ## 5. Accessibility
@@ -162,30 +197,30 @@ On "dialog": the recording shows one button, on the post *behind* the dialog, wh
 | axe (0 serious/critical) | pass | 0 violations of any level in 34 of 34 runs (17 screens and states, light and dark), besides the project's own tests |
 | Lighthouse a11y ≥ 95 | pass | 100 on the app page (first start, stored data) and the side panel, in the full and in the first-release build |
 | Keyboard-only core journeys | pass | `keyboard.spec.ts`, `onboarding.spec.ts`, `findings.spec.ts`; own walk: each stop has a visible focus and is not covered |
-| Names, roles, announcements | pass in the accessibility tree, with D-004 and D-007 | Read for OB1, the question and the warning |
+| Names, roles, announcements | pass in the accessibility tree, with D-007 and D-013 | Read for OB1, the question and the warning |
 | Screen reader smoke (NVDA, VoiceOver) | **not run** | No Windows or macOS here. Orca is installed, but would have spoken into the user's running session. A person has to do it |
 | Zoom 200%/400% reflow | pass | Real zoom of Chrome, every screen: no overflow, nothing cut off. Larger text spacing: the same |
 | Reduced motion | pass | No skeleton animation and nothing endless. Some colour fades stay |
-| Forced colours | **fail** | D-001 |
+| Forced colours | pass, with D-012 | D-001 is fixed (2.7) |
 | Contrast | pass | 194 pairs |
 
 ## 6. Performance
-Run alone; the load of other programs on the computer was 33 to 67 on 32 cores. Laboratory values of a desktop. There are no field data, so no p75 on phones; the extension does not run on phones.
+Run alone; on 2cae822; the load on the computer was 22 to 46 on 32 cores. Laboratory values of a desktop. There are no field data, so no p75 on phones; the extension does not run on phones.
 
 | Metric | Budget | Measured | Pass |
 |---|---|---|---|
-| LCP (highest of 3 loads) | < 2.5 s | app page 100 ms, side panel 244 ms | yes |
-| INP | < 200 ms | 48 ms, 40 ms | yes |
+| LCP (highest of 3 loads) | < 2.5 s | 104 ms on both pages | yes |
+| INP | < 200 ms | 48 ms, 24 ms | yes |
 | CLS | < 0.1 | 0.012, 0 | yes |
-| FCP / TBT | < 1.5 s / < 200 ms | 76 ms and 128 ms / 0 ms | yes |
-| JS bundle (gz), app page | 300 kB | 195.43 kB | yes |
-| JS bundle (gz), side panel | 300 kB | 165.41 kB | yes |
+| FCP / TBT | < 1.5 s / < 200 ms | 68 ms and 64 ms / 0 ms | yes |
+| JS bundle (gz), app page | 300 kB | 195.44 kB | yes |
+| JS bundle (gz), side panel | 300 kB | 165.54 kB | yes |
 | Service worker (gz) | 120 kB | 85.9 kB | yes |
-| CSS (gz), each page | 50 kB | 7.99 kB | yes |
-| Loading state, p95 of 20 | 200 ms | 15.4 ms | yes |
-| Own overhead of a request, p95 of 50 | 300 ms | 43.6 ms | yes |
+| CSS (gz), each page | 50 kB | 8 kB | yes |
+| Loading state, p95 of 20 | 200 ms | 15.3 ms | yes |
+| Own overhead of a request, p95 of 50 | 300 ms | 39.7 ms | yes |
 | Lighthouse performance | 90 | 100 on all three pages, in both builds | yes |
-| In-page only: trigger, card frame p95 | 50 ms, 200 ms | 19.7 ms, 66.1 ms | yes |
+| In-page only: trigger, card frame p95 | 50 ms, 200 ms | 33.5 ms, 59.5 ms | yes |
 
 The sizes are those of the full build. The parts of the first release are not larger.
 
@@ -206,7 +241,9 @@ The sizes are those of the full build. The parts of the first release are not la
 | V16 Logging | No `console` in the code; only allowed fields | pass |
 | V6, V7, V9, V10, V17 | No accounts, server sessions, tokens, OAuth or WebRTC | N/A |
 
-**Links in drafts, the fix of 48cc683.** I tried the real functions with my own data:
+**Second round.** 2cae822 touches no border of trust. My browser probes of private paths and of a web page against Luddy ran again with the same result.
+
+**Links in drafts, the fix of 48cc683** (that code has not changed since). I tried the real functions with my own data:
 - 960 drafts with the user's own addresses and other names glued to them: no address was lost or changed. 80 of them hold nothing but addresses. There the answer is refused, because no words are left to change.
 - 60,090 made-up answers of a hostile model with addresses in 15 spellings, also glued to each other and to the user's link: no address that can be opened stayed. "evil .com" with a space stays as words. The sign for a link in this check is mine, so it is strong evidence but no proof.
 
@@ -216,23 +253,27 @@ The severity is on the scale of the template. No defect was fixed by QA.
 | ID | Title | Severity (blocker/critical/major/minor) | Repro steps | Status | Fix ref |
 |---|---|---|---|---|---|
 | H1 | A page can read the card with `window.find()`, write into it and cover it | critical, **only builds with in-page mode** | Implementation report, section 6 | open; not in the first release (section 1) | none |
-| D-001 | In forced colours a chosen radio button looks like one that is not chosen | major | Start Chrome with `--force-high-contrast`; open the panel (comment or reply), OB2, ST1, ST2 or ST4. The dot is only a background colour (`src/shared/ui/radio-group.tsx`), which becomes white. Tabs and the settings menu are weak too: only bold type marks the current one. Checkboxes are fine | open | none |
-| D-002 | Text selected in LinkedIn's floating message window on a public page is accepted | major | On a public page select text in the floating window and choose "Use selection in Luddy". This build cannot see where a selection was made. A note at the field asks for no private messages, and nothing is sent before the user drafts. Known to the project; I confirmed the cause in the code | open | none |
-| D-003 | In a reply, "Use new text" also empties "Comment you are replying to" | minor | Choose "A reply", type only the comment, then send a selected post to Luddy and choose "Use new text". The post is filled in, the comment is gone. The question says only "The new text will replace yours." | open | none |
-| D-004 | The warning about a writing sample is not announced for three new drafts, and a closed draft shows no sign of it | minor | Save a sample, let the mock repeat its words, draft; listen to the live region | open | none |
-| D-005 | The two buttons of OB1 are not of equal size, as AC-016a and the UX spec ask | minor | Open OB1: 230×44 and 106×44 px | open | none |
-| D-006 | The first-release worker keeps code that would inject a missing file, and the package asks for the unused permission `scripting` | minor | Search `background.js` for `executeScript`; read the manifest. NR-108 fixes the permission, so it needs the owner's decision | open | none |
+| D-001 | In forced colours a chosen radio button looks like one that is not chosen | major | Start Chrome with `--force-high-contrast`; open the panel (comment or reply), OB2, ST1, ST2 or ST4. The dot is only a background colour (`src/shared/ui/radio-group.tsx`), which becomes white. Tabs and the settings menu are weak too: only bold type marks the current one. Checkboxes are fine | **fixed**, checked by QA (2.7) | 2cae822 |
+| D-002 | Text selected in LinkedIn's floating message window on a public page is accepted | major | On a public page select text in the floating window and choose "Use selection in Luddy". This build cannot see where a selection was made. A note at the field asks for no private messages, and nothing is sent before the user drafts. Known to the project; I confirmed the cause in the code | open as a known limit; **accepted by the owner** for the first release on 2026-12-29, as the conductor reports. The owner had been told that Luddy takes text selected in that window, that this build cannot see where a selection was made, and that nothing is sent before the user drafts | none |
+| D-003 | In a reply, "Use new text" also empties "Comment you are replying to" | minor | Choose "A reply", type only the comment, then send a selected post to Luddy and choose "Use new text". The post is filled in, the comment is gone. The question says only "The new text will replace yours." | **fixed**, checked by QA | 2cae822 |
+| D-004 | The warning about a writing sample is not announced for three new drafts, and a closed draft shows no sign of it | minor | Save a sample, let the mock repeat its words, draft; listen to the live region | **partly fixed:** announced now. A closed draft still shows no sign | 2cae822 |
+| D-005 | The two buttons of OB1 are not of equal size, as AC-016a and the UX spec ask | minor | Open OB1: 230×44 and 106×44 px | **fixed**, checked by QA | 2cae822 |
+| D-006 | The first-release worker keeps code that would inject a missing file, and the package asks for the unused permission `scripting` | minor | Search `background.js` for `executeScript`; read the manifest. NR-108 fixes the permission, so it needs the owner's decision | open. The owner agreed on 2026-12-29 to remove `scripting`. That needs an approved change of NR-108 | proposed in `openspec/changes/first-release-documents` |
 | D-007 | A second selection takes the place of a waiting one without a word | minor | Send another selection while the question is open | open | none |
 | D-008 | When only the network of the computer changes, E6 blames the provider: "OpenAI is having problems" | minor | Change the network during a request (`net::ERR_NETWORK_CHANGED`). Seen in 2 of 16 prompt runs; the next try works. The same cause can turn browser tests red | open | none |
 | D-009 | Chrome 116: up to 0.5 s of typing can be lost if the panel closes; a key kept for the session must be entered again if the worker ends between two writes | minor | Known to the project, not repeated by QA | open | none |
-| D-010 | The first-release suite leaves out drafting, research, slice, security-core and Chrome 116, and does not say so | minor (tests) | Read the script in `package.json`; section 2.2 | open | none |
-| D-011 | `in-page-safety.spec.ts:56` "dialog" takes the last button before the one in the dialog is there | minor (tests), in-page only | Section 2.3. The test should wait for the button in the dialog | open | none |
+| D-010 | The first-release suite leaves out drafting, research, slice, security-core and Chrome 116, and does not say so | minor (tests) | Read the script in `package.json`; section 2.2 | open; the implementation report describes it now | none |
+| D-011 | `in-page-safety.spec.ts:56` "dialog" takes the last button before the one in the dialog is there | minor (tests), in-page only | Section 2.3. The test should wait for the button in the dialog | **fixed**, checked by QA | 2cae822 |
+| D-012 | In forced colours only bold type marks the current tab and the current entry of the settings menu; all of them carry the same line | minor | Start Chrome with `--force-high-contrast`; look at the tabs of the panel and the menu of ST1. This was the smaller part of D-001. Both are marked for screen readers | open | none |
+| D-013 | A changed draft can bring back "Three drafts are ready" with all sample warnings, before "Shortened. …" says the same | minor, **new in 2cae822** | Get three drafts, one with the sample warning; press "Shorter" on another one, and let its answer repeat the sample too. The words of the `role=status` line in `draft-parts.tsx` follow the set of drafts, so they change without three new drafts. Seen in the live region, not heard in a screen reader | open | none |
 
 Open blocker/critical: **0** in the first release. **1** critical (H1) for every build with in-page mode.
 
-Open in the first release: 2 major, 8 minor (D-003 to D-010). In-page only: 1 critical, 1 minor.
+Open in the first release: **0 blocker, 0 critical, 1 major** (D-002, accepted by the owner), **8 minor** (D-004, D-006 to D-010, D-012, D-013). In-page only: 1 critical (H1).
 
-**Advice:** repair D-001 before publishing. It is small, and it leaves people who use high contrast without a visible choice of where their text goes. The owner should decide knowingly about D-002, because it concerns private messages.
+Before the fixes, on 48cc683, it was 2 major and 8 minor, and in-page only 1 critical and 1 minor.
+
+**Advice:** nothing open has to be repaired before this build leaves QA. D-013 is a small follow-up of a fix. D-006 should be done before the store review, because the store asks for the narrowest permissions.
 
 ## 9. Sign-off
 | Role | Name | Decision | Date |
