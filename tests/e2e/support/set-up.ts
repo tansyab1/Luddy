@@ -4,7 +4,6 @@
  */
 import type { Page } from "@playwright/test";
 import { DISCLOSURE_VERSIONS } from "../../../src/shared/config/disclosure-versions";
-import { HAS_IN_PAGE } from "./build";
 
 /** All that the setup needs, so that a tab without Playwright can be set up too. */
 export type App = Pick<Page, "evaluate">;
@@ -137,15 +136,21 @@ async function connectSearch(
   await testConnection(app, source, `search-${source}`, report);
 }
 
+/** Some tests make a build of their own, so the worker says which text it has: it refuses the other. */
+export async function agree(app: App): Promise<void> {
+  const { withInPage, withoutInPage } = DISCLOSURE_VERSIONS;
+  const agreeTo = (disclosureVersion: number) =>
+    send(app, { type: "consent.agree", disclosureVersion });
+  await agreeTo(withInPage).catch(() => agreeTo(withoutInPage));
+}
+
 /** Does the setup from `app`, a tab with the app page. The mock provider must answer the test. */
 export async function setUp(
   app: App,
   { mode, provider, search }: Setup,
   report?: BrowserReport,
 ): Promise<void> {
-  const { withInPage, withoutInPage } = DISCLOSURE_VERSIONS;
-  const disclosureVersion = HAS_IN_PAGE ? withInPage : withoutInPage;
-  await send(app, { type: "consent.agree", disclosureVersion });
+  await agree(app);
   await send(app, { type: "mode.set", mode });
   if (provider) await connect(app, provider, report);
   if (search) await connectSearch(app, search, report);

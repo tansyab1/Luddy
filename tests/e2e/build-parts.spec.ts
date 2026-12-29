@@ -10,6 +10,7 @@ import { copyWithAccess, extensionFolder, launch, untilActivated } from "./suppo
 import { startGuard } from "./support/guard";
 import { expect, test } from "./support/part-builds";
 import { expectFitAndAccessible, installTab, openPanelPage, PAGE_WIDTHS } from "./support/screens";
+import { agree } from "./support/set-up";
 import { ANSWER, button } from "./support/states";
 import { ANALYSIS } from "../mock-provider/answers";
 
@@ -298,6 +299,11 @@ const updating = test.extend<{ updated: Updated }>({
     try {
       const worker = await untilActivated(started.worker);
       const guard = await startGuard({ context: started.context, worker, linkedin, provider });
+      // The new build has another text for the consent, so the old one does not count (R-016).
+      const app = await openApp(started.context, extensionId, "");
+      await expect(h1(app)).toHaveText("Before you start");
+      await agree(app);
+      await app.close();
       const panel = await openPanelPage(started.context, extensionId);
       await use({ context: started.context, panel });
       expect(provider.requests()).toEqual([]);
