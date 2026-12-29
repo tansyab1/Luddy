@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Period | 2026-12-23 → 2026-12-29 |
-| Commit range | From the first commit of branch `build/luddy` to 529012f. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da and 529012f. This report was finished in a commit of its own after them, which changes documents only |
+| Commit range | From the first commit of branch `build/luddy` to b0e22cb. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da, 529012f, 6ca8931 and b0e22cb. This report was finished in a commit of its own after them, which changes documents only |
 | CI run | **Not run.** CI needs a push to GitHub by the project owner. All results below are local runs |
 
-**In short.** All 87 tasks are built. Every check passed on fresh clones of 529012f, the last commit that changes code: format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). The gate review of 9519e6f failed (`docs/reports/gates/implementation.md`). Its two major findings are dealt with: a changed draft keeps its addresses, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
+**In short.** All 87 tasks are built. Every check passed on fresh clones of b0e22cb, the last commit that changes code or tests: format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). Two gate reviews failed, of 9519e6f and of 529012f. Their major findings are dealt with: every changed draft, with source links or without, keeps its addresses, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
 
 **How to read it.** The first part of section 2 is the run on the final code. Results without a named run come from the run of T-087 on 53931b7. Every other number, above all the RED and GREEN columns of section 1, comes from the earlier run in which that task was built. The full history with every review, screenshot note and old check result is in [implementation-history.md](implementation-history.md); nothing was dropped from it.
 
@@ -113,7 +113,21 @@ All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR c
 | Unstable test, `finish-setup.test.tsx` | T-033 | fixed | none | Failed once under load in the batch before: it checked a call without waiting | It waits for the call. No time limit was changed |
 | Security review of 53931b7 | R-027, R-035, NR-110, NR-111, NR-129 | done | none | 21 tests failed before the code: 18 in 6 files (`18 failed \| 667 passed (685)`) and 3 of the release command (`3 failed \| 41 passed (44)`) | `669 passed (669)` in the release command and `src/features/drafting`; the rest in section 2. `findings`, `security-core` and `drafting` in Chromium: `33 passed`, old pictures unchanged |
 | T-087 | NR-005, NR-013, NR-014, NR-123 | done; the red test of `test:e2e:first-release` passed in a later run (section 2) | none | N/A, no new code but one list in `package.json`: `scripts/ci-workflow.test.ts` `1 failed \| 17 passed (18)` | `18 passed (18)`, and section 2 |
-| Security review and gate review of 9519e6f | R-027, NR-005, NR-111 | done; major finding 2 of the gate is open | none | `vitest run --project node src/features/drafting/domain/withheld-links.test.ts` against the code of 9519e6f: `36 failed \| 10 passed (46)`, for example "expected 'https://example.com:x@1249763844' to be 'https://example.com: x@1249763844'" | Same command: `46 passed (46)`; the rest in section 2 |
+| Security review and gate review of 9519e6f | R-027, NR-005, NR-111 | done | none | `vitest run --project node src/features/drafting/domain/withheld-links.test.ts` against the code of 9519e6f: `36 failed \| 10 passed (46)`, for example "expected 'https://example.com:x@1249763844' to be 'https://example.com: x@1249763844'" | Same command: `46 passed (46)`; the rest in section 2 |
+
+### Second gate review, of 529012f
+Result FAIL with one major finding. The fixes are in 6ca8931.
+
+| Finding | What was done |
+|---|---|
+| 1, major: in a draft without source links, a model could make the user's own address lead to another server, for example with `(x)@1249763844` behind it | Every changed draft takes the way that drafts with source links took: the model gets no address, and code puts each one back unchanged. RED on the old code: `106 failed \| 111 passed (217)`. GREEN: 217 of 217, and `5289 passed \| 11 skipped` for the whole suite. The cases are two addresses, 17 signs and three endings through the real job, and made-up drafts through the job with and without source links |
+| 2, minor: three outdated places in this report | Corrected |
+| 3, minor: two consent texts with one version | Each has its own, 2 and 3. After an update to a build with the other text the consent is asked again, also from in-page to side panel only; `build-parts.spec.ts` shows it |
+| 4, minor: "Private pages" was accepted by the conductor; T-014 had no date | Named as an exception in section 5; the date is there |
+| 5, minor: the privacy policy draft named only the page with invitations | It names My Network and the page for a note |
+| 6, minor: approved documents with old statements | **Open.** They need one approved change before a release (section 6) |
+
+A draft of nothing but links that the user typed cannot be changed any more, and says so. Before, it was sent.
 
 ### Independent review of e0a9a2f, eb8eb60 and db0c9da
 A reviewer that had not written the code read the three commits on 2026-12-29. No critical and no high finding. The fixes are in 529012f; each got its failing test first: `6 failed | 151 passed`, then `5183 passed | 11 skipped` for the whole suite.
@@ -159,23 +173,25 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | 6: what `stay-inside.mjs` covers | Tried: Vite took a script, and Tailwind a style, from a `node_modules` above the build folder into a package. Such a folder now stops the command. `release/README.md` names this, what is still open, and that deleting `.output` removes the lock |
 
 ## 2. Checks actually run
-### Run on the final code, 529012f
-**State that was checked.** Two fresh `git clone`s at 529012f on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The two clones ran at the same time; performance, Lighthouse and nightly ran afterwards, alone. No test was repeated and none was red.
+### Run on the final code, b0e22cb
+**State that was checked.** Three fresh `git clone`s at b0e22cb on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The three clones ran at the same time; performance and Lighthouse ran afterwards, alone. No test was repeated and none was red.
 
 | Check | Command | Result | Output |
 |---|---|---|---|
 | Format, lint, types, tokens | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check` | pass | exit 0 each |
-| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 169 passed (169)`, `Tests 5183 passed \| 11 skipped (5194)`. Lines 95.71 %, branches 92.24 %, functions 95.83 %, statements 94.75 % |
+| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 169 passed (169)`, `Tests 5289 passed \| 11 skipped (5300)`. Lines 95.71 %, branches 92.26 %, functions 95.83 %, statements 94.75 % |
 | Sizes, manifest | `pnpm size`, `pnpm check:manifest` | pass | exit 0 each |
 | Dependencies, secrets | `pnpm audit:deps`, `pnpm secrets:scan` | pass | `No known vulnerabilities found`; `no leaks found`, twice |
-| Browser, Chromium and production build | `pnpm test:e2e` | pass | `374 passed (1.7m)`, `7 skipped` |
-| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `340 passed (2.2m)`, `2 skipped` |
-| First release | `pnpm test:e2e:first-release` | pass | `119 passed (49.6s)`, `3 skipped` |
-| Pictures | `pnpm test:visual` | pass | `29 passed (12.2s)` |
+| Browser, Chromium and production build | `pnpm test:e2e` | pass | `374 passed (1.6m)`, `7 skipped` |
+| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `340 passed (1.9m)`, `2 skipped` |
+| First release | `pnpm test:e2e:first-release` | pass | `119 passed (42.8s)`, `3 skipped` |
+| Pictures | `pnpm test:visual` | pass | `29 passed (14.5s)` |
 | Performance | `pnpm test:perf` | pass | `6 passed (1.1m)` |
 | Lighthouse | `pnpm test:lighthouse` | pass | performance 100 and accessibility 100 on three pages |
 | Nightly | `pnpm test:e2e:nightly` | pass | `4 passed (4.4m)` |
 
+- **Red run on 6ca8931, the commit before:** `20 failed` on Chromium, `20 failed` on Chrome 116 and `1 failed` for the first release. The support code of the tests knew only one version of the consent text, while each kind of build has its own since that commit. b0e22cb changes test code only.
+- **An earlier complete run on 529012f** was green.
 - **An earlier run on db0c9da:** the suite on Chrome 116 ended with exit 1 after 44 s, because the browser was missing in that clone. It was a fault of the run, not of the code.
 
 ### Runs of the fixes after 9519e6f
@@ -199,7 +215,7 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | Pictures of the same specs, Chromium | `playwright test --project=chromium --workers=4 --grep @visual` | pass | `3 passed (15.7s)`, pictures unchanged |
 
 - **One red run before that:** the same specs without `--grep-invert`: `3 failed`, `2 skipped`, `47 passed (58.9s)`. The three are picture tests on Chrome 116, for which no pictures exist; the project's own command leaves them out. It was a mistake in the command.
-- The complete suites were not run on this state, but later on 529012f, see above.
+- The complete suites were not run on this state, but later on b0e22cb, see above.
 
 ### Runs of the conductor on 9519e6f
 Reported by the conductor, before the fixes above.
@@ -213,7 +229,7 @@ Reported by the conductor, before the fixes above.
 | Visual | `29 passed` |
 
 ### Time of the unit suite
-Constitution §3 sets a limit of 60 s for the unit and contract suite. **It is met on a computer that is not overloaded:** 33 s on 529012f. The older runs below, and the one with coverage beside a second clone (73 s), did not meet it. CI has not measured it.
+Constitution §3 sets a limit of 60 s for the unit and contract suite. **It is met on a computer that is not overloaded:** 33 s on 529012f and 29 s on 6ca8931, which has the same source as b0e22cb. The older runs below, and the ones with coverage beside other clones (62 to 73 s), did not meet it. CI has not measured it.
 
 | Run | Time | Load of 32 cores |
 |---|---|---|
@@ -322,7 +338,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | R-013 Sources beside the claim | yes, against the mock | AC-013a, b: `research-tab.test.tsx`, `research.spec.ts`. AC-013c: `evidence.test.ts` |
 | R-014 Search after a notice | yes, against the mock | AC-014a: `research-run.test.tsx`, `research.spec.ts`. AC-014b: `research-jobs.test.ts`. AC-014c: `destination.test.ts`, `research.spec.ts`. AC-014d: `search-job.test.ts`, `nightly.spec.ts`. AC-014e: `search-job.test.ts`. AC-014f: `check-claim.test.ts` |
 | R-015 No verdict without a source | yes, against the mock | AC-015a, b: `research-jobs.test.ts`, `verdict.test.ts`. AC-015c: `research.spec.ts`, `build-parts.spec.ts` |
-| R-016 Disclosure and consent | yes; the wording is open | AC-016a, b: `disclosure-step.test.tsx`, `onboarding.spec.ts`, `slice.spec.ts`. AC-016c: `disclosure-step.test.tsx`. AC-016d: `privacy-data.spec.ts`. The text speaks of reading a post on the page, which the first release cannot do (section 6) |
+| R-016 Disclosure and consent | yes | AC-016a, b: `disclosure-step.test.tsx`, `onboarding.spec.ts`, `slice.spec.ts`. AC-016c: `disclosure-step.test.tsx`. AC-016d: `privacy-data.spec.ts`. Each build shows the text that is true for it, with a version of its own: `disclosure.test.tsx`. The owner has approved the words (section 5) |
 | R-017 Choose where Luddy appears | partly | AC-017a: `mode-step.test.tsx`. AC-017b: `build-parts.spec.ts`, `trigger-registration.test.ts`. AC-017c: `trigger.spec.ts`, AC-017d: `card-panel.spec.ts` (page only). **Chrome's own permission prompt: not run** |
 | R-018 Side-panel-only mode | yes, against the mock | AC-018a: `draft-tab-states.test.tsx`. AC-018b: `side-panel.spec.ts`. AC-018c: `draft-tab.test.tsx`. AC-018d: `selection.test.ts`. The click in the native menu is run by a person with the probe |
 | R-019 Five provider types | yes, against the mock; **no real provider was called** | AC-019a: `tests/contract/openai.test.ts`, `anthropic.test.ts`, `gemini.test.ts`, `ollama.test.ts`, `compatible.test.ts`. AC-019b: `connect-provider.test.tsx`, `onboarding.spec.ts`. AC-019c: `addresses.test.ts`, `connect-own.test.tsx`. AC-019d: `ai-services.spec.ts`. Gemini is not in the first release |
@@ -364,7 +380,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | NR-104 Closed root, trusted events | **no, not as intended**; does not touch the first release | The measure holds in `page.production.spec.ts` and `in-page-safety.spec.ts`: the root is closed and made-up clicks do nothing. But `window.find()` tells a page what stands in the card (H1) |
 | NR-105 No LinkedIn control activated | yes, on made-up pages; not in the first release | `rules.test.ts`; the spies run after every browser test |
 | NR-106 No reading before activation | yes, on made-up pages; not in the first release | `trigger.spec.ts`, `find-posts.test.ts` |
-| NR-107 Consent and notice in the worker | yes | `gate.test.ts`, `security-core.spec.ts`. Which LinkedIn paths are allowed is open (section 6) |
+| NR-107 Consent and notice in the worker | yes | `gate.test.ts`, `security-core.spec.ts`. The owner has decided which LinkedIn paths are private; `/mynetwork` and `custom-invite` are to be confirmed (section 6) |
 | NR-108 Manifest snapshot | yes | `pnpm check:manifest`, `check-manifest.test.ts` |
 | NR-109 Only the shown destination | yes | `guarded-fetch.test.ts`, `jobs.test.ts`, `side-panel.spec.ts` |
 | NR-110 Least data per call | yes | `pnpm test:contract`: `native-search.test.ts`, `openai.test.ts`; `findings-input.test.ts` |
@@ -508,7 +524,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 - Not looked at: forced colours, and the panel inside Chrome's own side panel (one test writes drafts there; look, keyboard and axe are checked in a tab).
 
 ## 5. Deviations from spec
-219 entries: 164 accepted by the conductor, 55 decided by the owner, none open. The texts without a document stand in `docs/reports/texts-for-review.md`. The conductor is the AI that leads the build, not a person. It read each entry and accepted only technical ones: files, tests, tools, contracts and stricter rules. Entries about texts, privacy, safety, cost or scope went to the owner. "Owner" means an answer of the project owner in the session on that date. On 2026-12-29 the last 49 were put to the owner as six groups with a recommendation each, and as the list of texts, with two questions: whether the recommendations hold, and whether all texts are approved. The answer to both was "OK", without an exception. None of this approves a release.
+219 entries: 164 accepted by the conductor, 55 decided by the owner, none open. The texts without a document stand in `docs/reports/texts-for-review.md`. The conductor is the AI that leads the build, not a person. It read each entry and accepted only technical ones: files, tests, tools, contracts and stricter rules. Entries about texts, privacy, safety, cost or scope went to the owner, with one exception: "Private pages", which refuses more than the owner had named and waits for a confirmation. "Owner" means an answer of the project owner in the session on that date. On 2026-12-29 the last 49 were put to the owner as six groups with a recommendation each, and as the list of texts, with two questions: whether the recommendations hold, and whether all texts are approved. The answer to both was "OK", without an exception. None of this approves a release.
 
 | Item | Deviation | Reason | Approved by |
 |---|---|---|---|
@@ -530,7 +546,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-011 files | `common.ts` has three new texts: "(optional)", Show, Hide. `tests/gallery/parts.tsx` added | The components need them; two gallery files share the parts | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
 | T-011 Select | While the list is open the rest of the page is `inert` | Radix hides it from screen readers but leaves it focusable: a serious axe finding | conductor, 2026-12-29 |
 | T-014 spike | No fallback needed. The worker's `fetch` accepts the self-signed certificate in Chromium 160 and in Chrome 116. Names, IP addresses and other local ports that are not listed fail in both | Spike result | conductor, 2026-12-29 |
-| T-014 limits | The `e2e` build uses the real limits. A test can only shorten them, through a global that `time-limits.ts` reads. The branch is not in a production bundle: checked with a test bundle and in the built files | Gate finding 3. Plan §6 says "shortened limits in the `e2e` build". Worker code must read time limits with `timeLimit()` | decided by the conductor |
+| T-014 limits | The `e2e` build uses the real limits. A test can only shorten them, through a global that `time-limits.ts` reads. The branch is not in a production bundle: checked with a test bundle and in the built files | Gate finding 3. Plan §6 says "shortened limits in the `e2e` build". Worker code must read time limits with `timeLimit()` | conductor, 2026-12-29 |
 | T-014 checksum | The SHA-256 of Chrome 116 was computed here, not published by Google | Google states only size, MD5 and CRC32C for the archive. Size and MD5 matched. Only Linux x64 is pinned | conductor, 2026-12-29 |
 | T-014 browser folder | Chrome 116 is in `node_modules/.cache/luddy/`, not in `.tools/`. The scanner's default rules skip that folder | The secret scan read Chrome's own files and took 4 public strings for keys. The other 3 false alarms were a type name, which was changed. The scanner's rules were not touched | conductor, 2026-12-29 |
 | T-014 files | `gallery.spec.ts`, `bundle.production.spec.ts` and the time limit files added | `pnpm test:a11y` needs a first test; the limits decision needs code and proof | conductor, 2026-12-29 |
@@ -718,7 +734,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | T-087 | `test:e2e:first-release` also names `summary` and `findings`; `package.json` is a protected file | Asked for by the conductor | conductor, 2026-12-29 |
 | T-087 | The old report was moved to `docs/reports/implementation-history.md`; this one follows the template | Asked for by the conductor. The history is unchanged below its note | conductor, 2026-12-29 |
 | Review of 53931b7, 1 and 6 | `release:package` refuses if a folder above the build folder holds `node_modules`, and it goes up from the real place of the cache | Vite and Tailwind took a package from there. Somebody with a `node_modules` in the home folder must move it before a release | conductor, 2026-12-29 |
-| Review of 53931b7, 2 | New file `withheld-links.ts`. When a draft with source links is changed, the model gets **no** address of that draft, also none that the user typed. All come back as the user left them. A draft of links only is refused, and one whose links leave less than 100 characters gets E14 | A page chooses the words of its address. Which address the user has changed cannot be told apart with certainty | conductor, 2026-12-29 |
+| Review of 53931b7, 2 | New file `withheld-links.ts`. When a draft is changed, the model gets **no** address of it, also none that the user typed. Until 6ca8931 this held only for drafts with source links. All come back as the user left them. A draft of links only is refused, and one whose links leave less than 100 characters gets E14 | A page chooses the words of its address. Which address the user has changed cannot be told apart with certainty. And a model could turn an address of the user into another one (gate review 2) | conductor, 2026-12-29 |
 | Review of 53931b7, 2 | A link between the words goes to the model as a mark such as `[link 1]`. If the model drops the mark, the link stands below the draft | The place would be lost otherwise | conductor, 2026-12-29 |
 | Review of 53931b7, 2 and 3 | The contract has two more optional fields: `links` in a stored set of drafts, `linksLeftOut` in the result of a draft job | The worker must know which links code has added, and the panel how many had no room | conductor, 2026-12-29 |
 | Review of 53931b7, 3 | New text: "1 source link was left out because it does not fit." and "N source links were left out because they do not fit." It stands below the heading of the drafts and is announced with "Three drafts are ready." | No document has words for it | texts: owner, 2026-12-29, as listed in `texts-for-review.md` |
@@ -728,7 +744,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 | Review of 9519e6f, low c | If a model writes `[link 1](words)`, the words in the brackets are dropped | They are the target of a Markdown link and no text of the user | conductor, 2026-12-29 |
 | Review of 9519e6f, low d | A draft of links only says "This draft has only links, so there is nothing to change." The policy reasons have a new one, `only_links`, that RS-16 does not name | The old text gave no cause. Changed on 2026-12-29 in db0c9da | owner, 2026-12-29 |
 | Review of 9519e6f | `pendingIntentId` is gone from the session store | Only tests used it | conductor, 2026-12-29 |
-| Consent text (OB1) | A build without in-page mode says "Luddy reads only the text you select or paste. It does not read in the background, private messages or profiles." Its fourth point says "Text you select or paste is sent as it is, including any names." The version of the consent is 2. Builds with in-page mode keep the text of ux-spec | Such a build cannot read a post. ux-spec itself is unchanged and needs an approved change | owner, 2026-12-25. The words of the fourth point: owner, 2026-12-29 |
+| Consent text (OB1) | A build without in-page mode says "Luddy reads only the text you select or paste. It does not read in the background, private messages or profiles." Its fourth point says "Text you select or paste is sent as it is, including any names." The version of this text is 2; the text of a build with in-page mode has version 3, so that a consent to one never counts for the other. Builds with in-page mode keep the text of ux-spec | Such a build cannot read a post. ux-spec itself is unchanged and needs an approved change | owner, 2026-12-25. The words of the fourth point: owner, 2026-12-29 |
 | Private pages | My Network as a whole and the page for an invitation note are private too. The owner named invitations on 2026-12-25, not these addresses | The reviewer says that pending invitations and their notes are listed there. The owner had left all paths open that are not named, so this reads the word "invitations" more widely. The owner was told on 2026-12-29 and has not objected or confirmed | conductor, 2026-12-29 |
 | Private pages, text | On every private page, also with invitations and in the chat of Sales Navigator, Luddy says "Luddy is off on LinkedIn pages with private messages." ux-spec and requirements.md (AC-024) still have the older words | The older words were not true for invitations. Changed on 2026-12-29 in db0c9da | owner, 2026-12-29 |
 
