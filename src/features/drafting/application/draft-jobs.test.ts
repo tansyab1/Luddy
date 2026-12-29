@@ -12,8 +12,10 @@ import { LOCAL_CONTEXT_TOKENS } from "@/shared/config/limits";
 import { createSessionStore, type SessionStore } from "@/shared/storage/session-store";
 import {
   linksIn,
+  linksWithHost,
   madeUpAnswer,
   madeUpDraft,
+  madeUpLink,
   randomFrom,
   SIGNS,
   sorted,
@@ -138,6 +140,25 @@ describe("a draft job", () => {
       research: null,
     });
     expect(report).toHaveBeenCalledExactlyOnceWith({ type: "progress", step: "drafting" });
+  });
+
+  it("no made-up link in an answer leads anywhere, by the URL parser (AC-005d)", async () => {
+    const random = randomFrom(20270101);
+    for (let round = 0; round < 100; round += 1) {
+      session = createSessionStore(createFakeSessionArea().area);
+      const [one, two] = [madeUpLink(random), madeUpLink(random)];
+      answerWith({ ...TEXTS, insight: `See ${one} now.`, question: `Why (${two})?` });
+      const { drafts } = await draft();
+      for (const { text } of drafts) expect(linksWithHost(text), `${one} ${two}`).toEqual([]);
+      generate.mockResolvedValue({
+        text: JSON.stringify({ text: `Mine [link 1] and ${one}` }),
+        stopReason: "complete",
+      });
+      const changed = await adjust(drafts[0]?.draftId ?? "", "Mine https://example.com today.");
+      const others = changed.draft.text.replace(/(?<=^|\s)https:\/\/example\.com(?=\s|$)/, "");
+      expect(others, one).not.toBe(changed.draft.text);
+      expect(linksWithHost(others), one).toEqual([]);
+    }
   });
 
   it("sends one request to the destination that the runner has confirmed", async () => {

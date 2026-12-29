@@ -47,6 +47,9 @@ const WITH_SCHEME = new RegExp(
     `(?<![a-z\\d])(?:https?|ftp):[/\\\\][^/\\\\${NOT_IN_ADDRESS}][^${NOT_IN_ADDRESS}]*`,
     `(?<![a-z\\d])(?:mailto|javascript|vbscript):[^${NOT_IN_ADDRESS}]+`,
     `(?<![a-z\\d])data:[a-z]+/[a-z\\d.+\\-]+[;,][^${NOT_IN_ADDRESS}]*`,
+    // The URL parser of a browser takes any sign for a user name: "https://'@1249763844". It needs no
+    // slash either. So whatever stands there is an address up to the next space, if it says anything.
+    "(?:[a-z][a-z\\d+.\\-]{0,20}:(?://|\\\\\\\\)|https?:|(?<![a-z\\d])(?:ftp|wss?|mailto|javascript|vbscript):)(?=\\S*[\\p{L}\\p{N}])\\S+",
   ].join("|"),
   "giu",
 );
@@ -226,6 +229,32 @@ function joined(places: readonly Place[]): readonly Place[] {
   return done;
 }
 
+const SCHEME = /^[a-z][a-z\d+.-]*:/i;
+/** A host that ends with a path, a query or a fragment. What follows them cannot change it. */
+const HAS_PATH = /^[/\\]*[^/\\?#]+[/\\?#]/;
+const AFTER_HOST = /[@/\\?#\s]/g;
+const SPACE = /\s/g;
+
+/**
+ * With an "@" further on in the same word, all before it is only a user name: "https://a.example'@1"
+ * leads to "1". So such an address goes on to the next space. The places are in the order of the text,
+ * and each part of it is read once.
+ */
+function withRealHost(text: string, places: readonly Place[]): readonly Place[] {
+  let next = -1;
+  return places.map((place) => {
+    const address = text.slice(place.start, place.end).replace(SCHEME, "");
+    if (HAS_PATH.test(address)) return place;
+    if (next < place.end) {
+      AFTER_HOST.lastIndex = place.end;
+      next = AFTER_HOST.exec(text)?.index ?? text.length;
+    }
+    if (text.charAt(next) !== "@") return place;
+    SPACE.lastIndex = next;
+    return { start: place.start, end: SPACE.exec(text)?.index ?? text.length };
+  });
+}
+
 function withoutLastMarks(text: string, { start, end }: Place): Place {
   let last = end;
   while (last > start && LAST_MARKS.includes(text.charAt(last - 1))) last -= 1;
@@ -237,9 +266,8 @@ function placesIn(text: string): readonly Place[] {
     start: index,
     end: index + found.length,
   }));
-  return joined([...withScheme, ...placesOfNames(text)]).map((place) =>
-    withoutLastMarks(text, place),
-  );
+  const places = joined([...withScheme, ...placesOfNames(text)]);
+  return joined(withRealHost(text, places)).map((place) => withoutLastMarks(text, place));
 }
 
 export function findAddresses(text: string): readonly Place[] {

@@ -94,3 +94,39 @@ export function linksIn(text: string): readonly string[] {
   });
 }
 export const sorted = (links: readonly string[]) => links.toSorted();
+
+/**
+ * What the URL parser of a browser makes of each word, from every place on where a scheme can begin.
+ * It is the judge of the cleaning: no list of signs stands between it and the text.
+ */
+export function linksWithHost(text: string): readonly string[] {
+  return text.split(/\s+/).flatMap((word) =>
+    Array.from(word.matchAll(/(?=([a-z][a-z\d+.\-]*:.*))/giu), ([, link = ""]) => link).filter(
+      (link) => {
+        try {
+          return new URL(link).host !== "";
+        } catch {
+          return false;
+        }
+      },
+    ),
+  );
+}
+
+const SCHEMES = ["https:", "http:", "HTTPS:", "ftp:", "ws:", "xhttps:", "made-up:", "a:"];
+const SLASHES = ["//", "//", "//", "/", "", "///", "\\\\", "\\", "/\\"];
+const SERVERS = ["1249763844", "0x4a7de204", "localhost", "[::1]", "evil.com", "74.125.226.4"];
+const PATHS = ["", "/login", "/a@b", "?x=1", "#a", ":80/x", "."];
+
+/** A link that a model has made up, with signs where a careless reader of links stops. */
+export function madeUpLink({ below, one }: Random): string {
+  /** Any sign that is written, from all of the first plane. */
+  const anySign = () => {
+    const sign = String.fromCodePoint(0x21 + below(0xd7ff - 0x21));
+    return /[\s\p{C}/?#\\]/u.test(sign) ? "'" : sign;
+  };
+  const signs = Array.from({ length: below(5) }, () => (below(4) === 0 ? anySign() : one(SIGNS)));
+  const user = one(["", "x", "example.com", "https", ":p", ""]);
+  const glue = signs.length > 0 || user ? "@" : "";
+  return one(SCHEMES) + one(SLASHES) + signs.join("") + user + glue + one(SERVERS) + one(PATHS);
+}

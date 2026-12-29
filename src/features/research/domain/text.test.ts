@@ -11,6 +11,13 @@ describe("model text in research", () => {
     expect(cleanText(text)).toBe(expected);
   });
 
+  it("drops an allowed address if more signs make it lead elsewhere (SR-11)", () => {
+    for (const sign of ["'", "(", "(x)", "”", ":p"]) {
+      const text = `See https://booking.com${sign}@1249763844 now`;
+      expect(cleanText(text, ["https://booking.com"]), text).not.toMatch(/booking|1249763844/);
+    }
+  });
+
   it("keeps an address that is allowed, and only that one", () => {
     expect(cleanText("booking.com grew. evil.com did not.", ["booking.com"])).toBe(
       "booking.com grew. did not.",

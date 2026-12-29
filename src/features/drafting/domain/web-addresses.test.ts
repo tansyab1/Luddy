@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { drafting } from "@/shared/i18n/en/drafting";
+import {
+  linksWithHost,
+  madeUpLink,
+  randomFrom,
+  SIGNS,
+} from "../../../../tests/setup/made-up-drafts";
 import { cleanDraft } from "./text";
 
 const GAP = drafting.linkGap;
@@ -99,6 +105,54 @@ describe("an address with something glued to it", () => {
   ])("%s has none", (text) => {
     expect(cleanDraft(text)).toBe(text);
   });
+});
+
+describe("a made-up link, with the URL parser as the judge (AC-005d, NR-111)", () => {
+  const FORMS = ["https://", "https:/", "https:", "https:\\\\", "https:///", "ftp://"];
+
+  it.each(FORMS.flatMap((form) => [...SIGNS, "(x)", "x", "."].map((sign) => [form, sign])))(
+    "%s with %s behind it leads nowhere",
+    (form, sign) => {
+      for (const link of [
+        `${sign}@1249763844/login`,
+        `${sign}:p@0x4a7de204`,
+        `${sign}@localhost`,
+      ]) {
+        const text = `See ${form}${link} now.`;
+        const cleaned = cleanDraft(text);
+        expect(linksWithHost(cleaned), text).toEqual([]);
+        expect(cleaned, text).toMatch(/^See .*\[add your own link\].* now\.$/);
+      }
+    },
+  );
+
+  it("nor do links with any other signs", () => {
+    const random = randomFrom(20261231);
+    for (let round = 0; round < 20_000; round += 1) {
+      const text = `See ${madeUpLink(random)} now`;
+      expect(linksWithHost(cleanDraft(text)), text).toEqual([]);
+    }
+  });
+
+  it.each(["https://mine.com", "mine.com"])(
+    "%s of the user goes if more signs make it lead elsewhere",
+    (own) => {
+      for (const sign of [...SIGNS, ""]) {
+        const cleaned = cleanDraft(`See ${own}${sign}@1249763844 now`, [own]);
+        expect(cleaned, sign).not.toContain("mine.com");
+      }
+      expect(cleanDraft(`(${own}), “${own}” and ${own}. @me`, [own])).toBe(
+        `(${own}), “${own}” and ${own}. @me`,
+      );
+    },
+  );
+
+  it.each(["Type http:// before it", "Is it “http://” or (https://)?", "The news:today", "a: b"])(
+    "%s is none",
+    (text) => {
+      expect(cleanDraft(text)).toBe(text);
+    },
+  );
 });
 
 describe("the time for a very long text", () => {
