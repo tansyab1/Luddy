@@ -3,10 +3,10 @@
 | Field | Value |
 |---|---|
 | Period | 2026-12-23 → 2026-12-29 |
-| Commit range | From the first commit of branch `build/luddy` to 48cc683. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da, 529012f, 6ca8931, b0e22cb, e6a84b6, a88b523, ab848b9, 5ff0990 and 48cc683. This report was finished in a commit of its own after them, which changes documents only |
+| Commit range | From the first commit of branch `build/luddy` to 2cae822. The commits after the failed gate review of 9519e6f: de1cc2b, e0a9a2f, eb8eb60, db0c9da, 529012f, 6ca8931, b0e22cb, e6a84b6, a88b523, ab848b9, 5ff0990, 48cc683 and 2cae822. This report was finished in a commit of its own after them, which changes documents only |
 | CI run | **Not run.** CI needs a push to GitHub by the project owner. All results below are local runs |
 
-**In short.** All 87 tasks are built. Every check passed on fresh clones of 48cc683, the last commit that changes code or tests, in its first run (section 2): format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). Three gate reviews failed, of 9519e6f, 529012f and b0e22cb; the fourth, of a88b523, passed. Three commits are newer than that review: ab848b9, which a separate security reviewer read, 5ff0990 with the mark that the owner chose, and 48cc683, which fixes what that reviewer found and was read by the conductor only. The major findings are dealt with: every changed draft keeps its addresses, a link that a model makes up becomes a gap whatever signs it holds, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
+**In short.** All 87 tasks are built. Every check passed on fresh clones of 2cae822, the last commit that changes code or tests, in its first run (section 2): format, lint, types, tokens, unit with coverage, sizes, manifest, audit, secret scan, the browser suites on Chromium and Chrome 116, the suite of the first release, pictures, performance, Lighthouse and nightly (section 2). Three gate reviews failed, of 9519e6f, 529012f and b0e22cb; the fourth, of a88b523, passed. Four commits are newer than that review: ab848b9, which a separate security reviewer read, 5ff0990 with the mark that the owner chose, 48cc683, which fixes what that reviewer found and whose behaviour QA tried, and 2cae822, which fixes five findings of QA. The major findings are dealt with: every changed draft keeps its addresses, a link that a model makes up becomes a gap whatever signs it holds, and every deviation in section 5 names who approved it. In-page mode has an open security blocker and is not in the first release. No package can be made: the owner has approved nothing in `release/policy.json`. Nothing was tried with a real provider or with LinkedIn, and CI has never run.
 
 **How to read it.** The first part of section 2 is the run on the final code. Results without a named run come from the run of T-087 on 53931b7. Every other number, above all the RED and GREEN columns of section 1, comes from the earlier run in which that task was built. The full history with every review, screenshot note and old check result is in [implementation-history.md](implementation-history.md); nothing was dropped from it.
 
@@ -115,6 +115,23 @@ All 87 tasks of `specs/tasks.md` are listed. No pull requests exist, so the PR c
 | T-087 | NR-005, NR-013, NR-014, NR-123 | done; the red test of `test:e2e:first-release` passed in a later run (section 2) | none | N/A, no new code but one list in `package.json`: `scripts/ci-workflow.test.ts` `1 failed \| 17 passed (18)` | `18 passed (18)`, and section 2 |
 | Security review and gate review of 9519e6f | R-027, NR-005, NR-111 | done | none | `vitest run --project node src/features/drafting/domain/withheld-links.test.ts` against the code of 9519e6f: `36 failed \| 10 passed (46)`, for example "expected 'https://example.com:x@1249763844' to be 'https://example.com: x@1249763844'" | Same command: `46 passed (46)`; the rest in section 2 |
 
+### Findings of QA on 48cc683
+The findings are in `docs/reports/qa-report.md`. The fixes are in 2cae822.
+
+| Finding | What was done |
+|---|---|
+| D-001, major: with forced colours a chosen radio button looked like one that is not chosen | The dot is a border now, because browsers drop backgrounds there. RED: the middle of both had the same brightness (`Expected: > 128`, `Received: 0`) |
+| D-002, major: text selected in LinkedIn's floating message window is accepted | **Accepted by the owner for the first release on 2026-12-29.** This build cannot see where a selection was made, and nothing is sent before the user drafts |
+| D-003, minor: in a reply, "Use new text" emptied the comment that the user had typed | A post that was missing leaves the typed comment. If a post was there, its comment goes with it. RED: `expected '' to be 'The comment I answer.'` |
+| D-004, minor: the warning about a writing sample was not announced for three new drafts | It is announced with the name of the draft. RED: `expected 'Three drafts are ready.' to match …`. A closed draft still shows no sign of it |
+| D-005, minor: the two answers of OB1 were not of equal size | They are, at every width. RED: 230 and 106 px |
+| D-006, minor: the unused permission `scripting`, and code for it in the worker | The owner agreed on 2026-12-29 to remove it. It needs an approved change of NR-108: `openspec/changes/first-release-documents/proposal.md` |
+| D-007 to D-009, minor | **Open**, see the QA report |
+| D-010, minor (tests): the command for the first release leaves files out | Named here: it leaves out drafting, research, slice, security-core, search-settings, providers, smoke, hostile-page and harness, and Chrome 116. They set up parts that this build does not have, or run in the full build |
+| D-011, minor (tests): the dialog test took the wrong button | It waits for the button in the dialog. The fault was in the test, not in Luddy |
+
+40 stored pictures were made again, for the buttons of OB1 and the dots; ten others that differed by noise only were put back.
+
 ### Review of ab848b9, and the new mark
 A separate security reviewer compared a88b523 and ab848b9. The fixes are in 48cc683.
 
@@ -212,24 +229,24 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | 6: what `stay-inside.mjs` covers | Tried: Vite took a script, and Tailwind a style, from a `node_modules` above the build folder into a package. Such a folder now stops the command. `release/README.md` names this, what is still open, and that deleting `.output` removes the lock |
 
 ## 2. Checks actually run
-### Run on the final code, 48cc683
-**State that was checked.** Three fresh `git clone`s at 48cc683 on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The three clones ran at the same time; performance and Lighthouse ran afterwards, alone. No test was repeated and none was red.
+### Run on the final code, 2cae822
+**State that was checked.** Three fresh `git clone`s at 2cae822 on 2026-12-29, each installed with `pnpm install --frozen-lockfile --offline`, with Chrome 116 and gitleaks copied from the project folder. The three clones ran at the same time; performance and Lighthouse ran afterwards, alone. No test was repeated and none was red.
 
 | Check | Command | Result | Output |
 |---|---|---|---|
 | Format, lint, types, tokens | `pnpm format:check`, `pnpm lint`, `pnpm typecheck`, `pnpm tokens:check` | pass | exit 0 each |
-| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 170 passed (170)`, `Tests 5413 passed \| 11 skipped (5424)`. Lines 95.73 %, branches 92.30 %, functions 95.84 %, statements 94.78 % |
+| Unit with coverage | `pnpm test:coverage --maxWorkers=10` | pass | `Test Files 170 passed (170)`, `Tests 5416 passed \| 11 skipped (5427)`. Lines 95.74 %, branches 92.31 %, functions 95.84 %, statements 94.78 % |
 | Sizes, manifest | `pnpm size`, `pnpm check:manifest` | pass | exit 0 each |
 | Dependencies, secrets | `pnpm audit:deps`, `pnpm secrets:scan` | pass | `No known vulnerabilities found`; `no leaks found`, twice |
-| Browser, Chromium and production build | `pnpm test:e2e` | pass | `374 passed (3.0m)`, `7 skipped` |
-| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `340 passed (4.2m)`, `2 skipped` |
-| First release | `pnpm test:e2e:first-release` | pass | `119 passed (48.3s)`, `3 skipped` |
-| Pictures | `pnpm test:visual` | pass | `29 passed (14.4s)` |
+| Browser, Chromium and production build | `pnpm test:e2e` | pass | `376 passed (2.0m)`, `7 skipped` |
+| Browser, Chrome 116 | `pnpm test:e2e:116` | pass | `342 passed (3.0m)`, `2 skipped` |
+| First release | `pnpm test:e2e:first-release` | pass | `121 passed (50.5s)`, `3 skipped` |
+| Pictures | `pnpm test:visual` | pass | `29 passed (18.3s)` |
 | Performance | `pnpm test:perf` | pass | `6 passed (1.2m)` |
 | Lighthouse | `pnpm test:lighthouse` | pass | performance 100 and accessibility 100 on three pages |
 | Nightly | `pnpm test:e2e:nightly` | pass | `4 passed (4.4m)` |
 
-- **Red run on 5ff0990, the commit before,** Chrome 116: `1 failed`, `339 passed`. In `in-page-safety.spec.ts:56`, "dialog", the open dialog covered Luddy's button for 23 s, so the test could not click it. That may be a **real defect of in-page mode** (section 6). All other suites were green.
+- **Red run on 5ff0990,** Chrome 116: `1 failed`, `339 passed`. In `in-page-safety.spec.ts:56`, "dialog", the open dialog covered Luddy's button for 23 s, so the test could not click it. QA found a fault of the test, which is fixed. All other suites were green.
 - **The red test of the first Chromium run on ab848b9,** `edits.spec.ts:19`, "an edit is stored if the page closes right after it": the recording holds `net::ERR_NETWORK_CHANGED`. The request for the drafts was cut off, so the test ended before it typed anything; no edit was lost. Repeated 60 times with its build: `120 passed`.
 - **The red tests of the runs on a88b523 and e6a84b6.** On a88b523 Chromium was red first and green second; Chrome 116 was green first and red in a second run that was not needed. Another project ran its own browser tests and containers on this computer at the same time; the load was up to 89 on 32 cores.
   - a88b523, Chromium, `drafting.spec.ts:63`: the recording holds `net::ERR_NETWORK_CHANGED`. The system log has 28 new network interfaces of containers during that run. This is the known low defect in section 6.
@@ -261,7 +278,7 @@ One test makes 3,000 drafts and answers with a fixed seed and reads the results 
 | Pictures of the same specs, Chromium | `playwright test --project=chromium --workers=4 --grep @visual` | pass | `3 passed (15.7s)`, pictures unchanged |
 
 - **One red run before that:** the same specs without `--grep-invert`: `3 failed`, `2 skipped`, `47 passed (58.9s)`. The three are picture tests on Chrome 116, for which no pictures exist; the project's own command leaves them out. It was a mistake in the command.
-- The complete suites were not run on this state, but later on 48cc683, see above.
+- The complete suites were not run on this state, but later on 2cae822, see above.
 
 ### Runs of the conductor on 9519e6f
 Reported by the conductor, before the fixes above.
@@ -805,8 +822,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 - **High, blocks any release with in-page mode (H1):** a page can find out what stands in the card with `window.find()`, letter by letter, and can write into the draft box with `document.execCommand` while the card has the focus. A page can also lay something over the card, so that a real click of the user costs money. The sentence "Page scripts cannot read the shadow root" in `docs/architecture/architecture.md` is wrong and needs an approved correction.
 - **Medium, in-page only:** text selected in LinkedIn's floating message window is accepted by the worker. In side-panel-only mode Luddy cannot see where a selection was made, so the gap is in the first release too.
 - **Low:** browser tests can fail when the network of this computer changes during a request (`ERR_NETWORK_CHANGED`), see section 2. Seen in `drafting.spec.ts:63` and `edits.spec.ts:19`.
-- **Not rated yet, in-page only:** once, on Chrome 116, a dialog of the page covered Luddy's button for as long as the test waited (`in-page-safety.spec.ts:56`, "dialog", on 5ff0990). The button may have been placed before the dialog was there. It does not touch the first release. QA looks at it.
-- **Low, unstable tests:** `in-page-safety.spec.ts:56` "named-box" (the page crashed once on Chrome 116, cause not known) and `slice.spec.ts:240` (once too slow on Chrome 116). QA repeats both on a quiet computer; until then the conductor watches them.
+- **Low, unstable tests:** `in-page-safety.spec.ts:56` "named-box" (the page crashed once on Chrome 116, cause not known; QA repeated it 40 times without a fault) and `slice.spec.ts:240` (once too slow on Chrome 116). QA repeated both 40 times without a fault. The conductor watches them.
 - **Low:** in Chrome 116 up to half a second of typing can be lost if the panel closes while a draft has the focus.
 - **Low:** a key kept "only until Chrome closes" must be entered again if the worker ends between two writes after a test.
 
@@ -814,7 +830,7 @@ Each test named here ran in section 2. Many criteria have their ID in the title 
 1. **LinkedIn itself (R1, C1):** no one has compared Luddy with LinkedIn's terms, real markup or editor.
 2. **Allowed LinkedIn paths:** decided on 2026-12-25. Private pages, among them `/sales/chat` and `/mynetwork/invitation-manager/`, are refused; all others are accepted. Since 2026-12-29 all of `/mynetwork` and `custom-invite` are refused too (section 5): confirmed by the owner on 2026-12-29.
 3. **Consent text of the first release:** decided on 2026-12-25 and changed (section 5). `docs/design/ux-spec.md` still has the old text only and needs an approved change.
-4. **Permission `scripting`:** the first release asks for it and never uses it. NR-108 fixes it for every build.
+4. **Permission `scripting`:** the first release asks for it and never uses it. The owner agreed on 2026-12-29 to remove it. NR-108 fixes it for every build, so that needs the change proposed in `openspec/changes/first-release-documents`.
 5. **Search by OpenAI or Anthropic (S1), Gemini (Q7), Tavily (Q8).** Nothing is in `release/policy.json`, so no package can be made.
 6. **Languages:** Luddy removes direction marks and U+200B. Hebrew or Arabic mixed with other text can stand in the wrong order, and Thai and Khmer lose places for a line break. To keep them would open a place to hide text.
 7. **Changed sentence on ST5** and all other pictures: accept them.
