@@ -10,6 +10,8 @@ const ADDRESSES = [
 const WORDS = ["We", "left", "early", "(so)", "“yes”", "[your example]", "[link 2]", "这样", "50%"];
 const BEFORE = ["", "", "", "(", '"', "“"];
 const AFTER = ["", "", ".", ",", ")", ").", "?", "”", ":"];
+/** For a test with many rounds. It asks for right results; how long a text takes has its own tests. */
+export const MANY_ROUNDS = { timeout: 20_000 };
 /** Here `findAddresses` stops, and the URL parser of a browser may read on. */
 export const SIGNS = [..."()'\"[]<>’”（、"];
 const GLUE = [

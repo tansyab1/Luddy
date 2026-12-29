@@ -3,6 +3,7 @@ import {
   linksIn,
   madeUpAnswer,
   madeUpDraft,
+  MANY_ROUNDS,
   randomFrom,
   sorted,
 } from "../../../../tests/setup/made-up-drafts";
@@ -126,20 +127,24 @@ it.each(["[link 999999]", "[link 1]", "[link 0002]", `[link ${"9".repeat(30)}]`]
 describe("made-up drafts and answers", () => {
   const withoutSpaces = (text: string) => text.replace(/\s+/g, "");
 
-  it("no address is sent, none is lost, changed or new, and the user's words stay", () => {
-    const random = randomFrom(20261224);
-    for (let round = 0; round < 3_000; round += 1) {
-      const { text, addresses } = madeUpDraft(random);
-      const { words } = withholdLinks(text, []);
-      expect(linksIn(words), text).toEqual([]);
+  it(
+    "no address is sent, none is lost, changed or new, and the user's words stay",
+    MANY_ROUNDS,
+    () => {
+      const random = randomFrom(20261224);
+      for (let round = 0; round < 3_000; round += 1) {
+        const { text, addresses } = madeUpDraft(random);
+        const { words } = withholdLinks(text, []);
+        expect(linksIn(words), text).toEqual([]);
 
-      const echoed = changed(text, same);
-      expect(withoutSpaces(echoed), text).toBe(withoutSpaces(text));
-      expect(sorted(linksIn(echoed)), text).toEqual(sorted(addresses));
+        const echoed = changed(text, same);
+        expect(withoutSpaces(echoed), text).toBe(withoutSpaces(text));
+        expect(sorted(linksIn(echoed)), text).toEqual(sorted(addresses));
 
-      const reply = madeUpAnswer(words, random);
-      const answered = changed(text, reply);
-      expect(sorted(linksIn(answered)), `${text}\n-> ${reply}`).toEqual(sorted(addresses));
-    }
-  });
+        const reply = madeUpAnswer(words, random);
+        const answered = changed(text, reply);
+        expect(sorted(linksIn(answered)), `${text}\n-> ${reply}`).toEqual(sorted(addresses));
+      }
+    },
+  );
 });

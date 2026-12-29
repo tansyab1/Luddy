@@ -7,6 +7,7 @@ import {
   linksIn,
   madeUpAnswer,
   madeUpDraft,
+  MANY_ROUNDS,
   randomFrom,
   sorted,
 } from "../../../../tests/setup/made-up-drafts";
@@ -306,7 +307,7 @@ describe("changing a draft that has links", () => {
     expect(await change(edited, "[link 2], [link 1]")).toBe(`${ORDER}, [link 1]`);
   });
 
-  it("made-up drafts and answers keep every address as it is", async () => {
+  it("made-up drafts and answers keep every address as it is", MANY_ROUNDS, async () => {
     const random = randomFrom(20261230);
     for (let round = 0; round < 60; round += 1) {
       const { text, addresses } = madeUpDraft(random);

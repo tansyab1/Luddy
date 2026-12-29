@@ -3,6 +3,7 @@ import { drafting } from "@/shared/i18n/en/drafting";
 import {
   linksWithHost,
   madeUpLink,
+  MANY_ROUNDS,
   randomFrom,
   SIGNS,
 } from "../../../../tests/setup/made-up-drafts";
@@ -126,7 +127,7 @@ describe("a made-up link, with the URL parser as the judge (AC-005d, NR-111)", (
     },
   );
 
-  it("nor do links with any other signs", () => {
+  it("nor do links with any other signs", MANY_ROUNDS, () => {
     const random = randomFrom(20261231);
     for (let round = 0; round < 20_000; round += 1) {
       const text = `See ${madeUpLink(random)} now`;
