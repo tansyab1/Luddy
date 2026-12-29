@@ -22,7 +22,6 @@ import { adjustRequest, draftRequest } from "../domain/prompt";
 import { quotesSample } from "../domain/sample-quotes";
 import { withholdLinks } from "../domain/withheld-links";
 import { unknownDraft } from "./draft-set";
-import { refusedFindings } from "@/features/research/application/findings-intent";
 import { type Findings, NO_FINDINGS, takeFindings } from "./findings-input";
 
 type Options = Readonly<{
@@ -217,7 +216,7 @@ function wordsOf(text: string, added: readonly string[]) {
     return { words: text, maxChars: DRAFT_MAX_CHARS, restore: (answer: string) => answer };
   }
   const { hasRoom, ...withheld } = withholdLinks(text, added);
-  if (withheld.words === "") throw refusedFindings();
+  if (withheld.words === "") throw new AppFailure({ code: "policy", reason: "only_links" });
   if (!hasRoom) throw new AppFailure({ code: "E14", reason: "text_too_long" });
   return withheld;
 }

@@ -137,6 +137,12 @@ test("a selection reaches the panel, one from private messages does not", async 
   await expect(panel.getByLabel("Post text")).toBeVisible();
   await useSelection(worker, `${LINKEDIN_ORIGIN}/feed/`, "Selected in the feed");
   await expect(panel.getByLabel("Post text")).toHaveValue("Selected in the feed");
+  await panel.getByLabel("Post text").fill("Typed by the user");
+  await useSelection(worker, `${LINKEDIN_ORIGIN}/feed/`, "Selected later");
+  await expect(panel.getByRole("group", { name: /will replace yours/ })).toBeVisible();
+  await expect(panel.getByLabel("Post text")).toHaveValue("Typed by the user");
+  await panel.getByRole("button", { name: "Use new text" }).click();
+  await expect(panel.getByLabel("Post text")).toHaveValue("Selected later");
   await useSelection(worker, `${LINKEDIN_ORIGIN}/messaging/thread/1/`, "PRIVATE-WORDS");
   await expect(
     panel

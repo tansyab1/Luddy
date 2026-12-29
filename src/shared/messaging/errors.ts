@@ -35,6 +35,7 @@ export const POLICY_REASONS = [
   "busy",
   "rate_limited",
   "messaging_page",
+  "only_links",
   "invalid_request",
 ] as const;
 

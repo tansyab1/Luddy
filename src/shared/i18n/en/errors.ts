@@ -126,7 +126,14 @@ const policy = {
     message: "Too many requests in one minute. Wait a moment, then choose again.",
     action: null,
   },
-  messaging_page: { message: "Luddy is off on LinkedIn messages.", action: null },
+  messaging_page: {
+    message: "Luddy is off on LinkedIn pages with private messages.",
+    action: null,
+  },
+  only_links: {
+    message: "This draft has only links, so there is nothing to change.",
+    action: null,
+  },
   invalid_request: {
     message: "Luddy could not use this request. Nothing was sent.",
     action: null,

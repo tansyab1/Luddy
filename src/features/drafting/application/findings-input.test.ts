@@ -300,7 +300,9 @@ describe("changing a draft that has links", () => {
     await expect(change((text) => text, "x".repeat(room + 1))).rejects.toMatchObject({
       error: { code: "E9", reason: "wrong_shape" },
     });
-    await expect(change(() => `\n${ORDER}`, "Short.")).rejects.toMatchObject(REFUSED);
+    await expect(change(() => `\n${ORDER}`, "Short.")).rejects.toMatchObject({
+      error: { code: "policy", reason: "only_links" },
+    });
     expect(generate).not.toHaveBeenCalled();
     await expect(change(() => `Mine.\n${ORDER}${"a".repeat(1_200)}`, "S.")).rejects.toMatchObject({
       error: { code: "E14" },

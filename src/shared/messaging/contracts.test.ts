@@ -660,6 +660,7 @@ describe("errors", () => {
       "messaging_page",
       "mode_off",
       "notice_needed",
+      "only_links",
       "rate_limited",
     ]);
   });

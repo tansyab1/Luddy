@@ -5,7 +5,6 @@ import {
   baseOf,
   fieldsOf,
   firstBase,
-  isOfCard,
   isSame,
   type SourceFields,
   sourceFrom,
@@ -52,7 +51,7 @@ function useFields({ workspace, incoming, isRunning }: Options) {
   if (incoming && incoming.incomingId !== takenId && !isRunning) {
     setTakenId(incoming.incomingId);
     const { source: next } = incoming;
-    if (next && isOnlyHere && isOfCard(next)) setWaiting(next);
+    if (next && isOnlyHere) setWaiting(next);
     else if (next) take(baseOf(next, fields.task), false);
   } else if (version !== seenVersion) {
     setSeenVersion(version);

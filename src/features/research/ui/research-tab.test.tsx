@@ -126,7 +126,7 @@ describe("before a text was researched", () => {
   it("is off beside private messages", () => {
     show({ page: "messaging" });
 
-    expect(screen.getByText("Luddy is off on LinkedIn messages.")).toBeTruthy();
+    expect(screen.getByText("Luddy is off on LinkedIn pages with private messages.")).toBeTruthy();
     expect(button("Research this text").getAttribute("aria-disabled")).toBe("true");
   });
 });

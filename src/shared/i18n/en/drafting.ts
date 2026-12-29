@@ -23,8 +23,9 @@ export const drafting = {
   page: {
     unrecognised:
       "Luddy does not recognise this page. LinkedIn may have changed. You can still select or paste text here.",
-    messaging: "Luddy is off on LinkedIn messages.",
-    selectionDiscarded: "Luddy is off on LinkedIn messages. The selected text was not used.",
+    messaging: "Luddy is off on LinkedIn pages with private messages.",
+    selectionDiscarded:
+      "Luddy is off on LinkedIn pages with private messages. The selected text was not used.",
   },
   writing: ({ provider, model }: { provider: string; model: string }) =>
     `Writing three drafts with ${provider}, ${model}`,

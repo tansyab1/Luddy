@@ -481,11 +481,11 @@ describe("the page beside the panel", () => {
     await show();
     state = ok({ ...allDone, mode: "in-page", page: "messaging" });
     await update(1, { url: "https://www.linkedin.com/messaging/" });
-    expect(screen.getByText("Luddy is off on LinkedIn messages.")).toBeDefined();
+    expect(screen.getByText("Luddy is off on LinkedIn pages with private messages.")).toBeDefined();
     // On a site without access Chrome says only that something was loaded.
     state = ok(allDone);
     await update(1, { status: "complete" });
-    expect(screen.queryByText("Luddy is off on LinkedIn messages.")).toBeNull();
+    expect(screen.queryByText("Luddy is off on LinkedIn pages with private messages.")).toBeNull();
   });
 
   it("other tabs, and pages that Luddy knows nothing about, cause no question", async () => {
@@ -553,7 +553,7 @@ it("beside private messages the panel sends nothing", async () => {
   state = ok({ ...allDone, mode: "in-page", page: "messaging" });
   await show();
 
-  expect(screen.getByText("Luddy is off on LinkedIn messages.")).toBeDefined();
+  expect(screen.getByText("Luddy is off on LinkedIn pages with private messages.")).toBeDefined();
   expect(screen.getByRole("button", { name: "Draft comments" }).getAttribute("aria-disabled")).toBe(
     "true",
   );

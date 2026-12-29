@@ -162,7 +162,9 @@ describe("text that waits for the panel", () => {
   it("from a private page is not there, and the panel says why (AC-024c)", () => {
     const { change } = show({ incoming: { ...selected(""), source: null } });
     expect(
-      screen.getByText("Luddy is off on LinkedIn messages. The selected text was not used."),
+      screen.getByText(
+        "Luddy is off on LinkedIn pages with private messages. The selected text was not used.",
+      ),
     ).toBeDefined();
     expect(field("Post text").value).toBe("");
     change({ incoming: selected("Public text.", "incoming-2") });
@@ -246,11 +248,16 @@ describe("text of the card in the page (M1)", () => {
     expect(screen.queryByLabelText("Post text")).toBeNull();
   });
 
-  it("a right-click still brings its text at once: that question is open for the owner", async () => {
+  it("a right-click asks too, and brings its text at once if nothing was typed", async () => {
     const { change } = show();
-    await paste("Post text", "My words.");
     change({ incoming: selected("Selected text.") });
     expect(field("Post text").value).toBe("Selected text.");
+    await paste("Post text", " My words.");
+    change({ incoming: selected("Other text.", "incoming-2") });
+    expect(field("Post text").value).toBe("Selected text. My words.");
+    expect(screen.getByRole("group", { name: QUESTION })).toBeDefined();
+    await press("Use new text");
+    expect(field("Post text").value).toBe("Other text.");
   });
 });
 
@@ -332,7 +339,7 @@ describe("text that is too long", () => {
 describe("the page beside the panel", () => {
   it("with private messages: Luddy is off, and nothing can be sent", async () => {
     show({ page: "messaging", workspace: workspaceWith() });
-    expect(screen.getByText("Luddy is off on LinkedIn messages.")).toBeDefined();
+    expect(screen.getByText("Luddy is off on LinkedIn pages with private messages.")).toBeDefined();
     expect(button("New drafts").getAttribute("aria-disabled")).toBe("true");
     expect(button("Shorter").getAttribute("aria-disabled")).toBe("true");
     await press("New drafts");

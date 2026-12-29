@@ -119,7 +119,7 @@ test("the panel follows the page: messages, not recognised, and back (AC-024a, A
   const page = await openLinkedIn({ context }, "open-boxes");
   await expect(triggersIn(page)).toHaveCount(3);
   const panel = await openPanelBeside({ context, worker, extensionId }, page);
-  const off = panel.getByText("Luddy is off on LinkedIn messages.");
+  const off = panel.getByText("Luddy is off on LinkedIn pages with private messages.");
   const unknown = panel.getByText(/^Luddy does not recognise this page\./);
   await expect(panel.getByRole("textbox", { name: "Post text" })).toBeVisible();
   await expect(off.or(unknown)).toHaveCount(0);

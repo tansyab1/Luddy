@@ -40,12 +40,6 @@ export const withWords = (incoming: Incoming | null): Incoming | null => {
   return incoming?.source && text.trim() === "" && target === null ? null : incoming;
 };
 
-/**
- * Text of the card in the page, not of a right-click: only the card names a page or a comment. The
- * user of the card may not know that something was typed in the panel.
- */
-export const isOfCard = ({ origin, target }: PostContext) => origin === "page" || target !== null;
-
 export const firstBase = (workspace: Workspace | null, incoming: Incoming | null): Base =>
   incoming?.source
     ? baseOf(incoming.source, "comment")
