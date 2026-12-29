@@ -152,6 +152,8 @@ describe("the address of the page", () => {
   it.each([
     ["/messaging/thread/1", "/messaging/thread/1"],
     ["/sales/inbox", "/sales/inbox"],
+    ["/sales/chat/1", "/sales/chat/1"],
+    ["/mynetwork/invitation-manager/", "/mynetwork/invitation-manager/"],
     ["/talent/inbox", "/talent/inbox"],
     ["an encoded path", "/%6Dessaging/"],
   ])("%s: the text is discarded, and the panel says so", async (_name, path) => {
